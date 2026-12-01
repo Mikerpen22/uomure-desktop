@@ -1,3 +1,4 @@
+// Modified for uomure: a commit the uomure gate held gets its own approval card.
 import { createElement as h, Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { BotMark, colorOf, toolState } from './mark.js'
 import { inkText } from './inks.js'
@@ -6,6 +7,7 @@ import { Elapsed, Shimmer, workPhrase } from './cells.js'
 import { SPRING_SHAPE, SPRING_TAP, spring, useLinger } from './motion.js'
 import { alwaysAllowScopeLabel, cleanApprovalReason } from './approval-helpers.js'
 import { t } from './i18n.js'
+import { UomureCommitCard, isUomureCommit } from './uomure-commit-card.js'
 
 // -------------------------------------------------------------------------
 // What a group's members are doing: above the group's composer, one capsule for the
@@ -164,7 +166,9 @@ const cardHead = (bot, at, label) => h('div', { className: 'bt-mw-head' },
   label ? h('span', { className: 'bt-mw-tool' }, label) : null,
   typeof at === 'number' ? h(Elapsed, { at, className: 'bt-mw-time' }) : null)
 
-export function ApprovalCard({ approval, bot, actions, showBot = false, readOnly = false }) {
+export const ApprovalCard = props => h(isUomureCommit(props.approval) ? UomureCommitCard : ToolApprovalCard, props)
+
+function ToolApprovalCard({ approval, bot, actions, showBot = false, readOnly = false }) {
   const [busy, setBusy] = useState(false)
   const canAlways = Boolean(approval.alwaysAllow) && !readOnly
   const answer = (choice) => {
