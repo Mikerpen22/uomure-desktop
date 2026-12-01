@@ -1,3 +1,4 @@
+// Modified for uomure: problem reports go to uomure's repository.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -120,7 +121,7 @@ test('only the matching affirmative view reply publishes the redacted issue show
     return 'https://github.com/Fei-Craft/DS-Bot/issues/42'
   }
   const draft = await prepareIssue({ what: `Error in ${homedir()}/a with ${savedSecret}` })
-  assert.match(draft.view.children[0].text, /Fei-Craft\/DS-Bot/)
+  assert.match(draft.view.children[0].text, /Mikerpen22\/uomure-desktop/)
   const action = draft.view.children.at(-1).id
   const tampered = await show('writer-now', { ...draft, title: 'Not the approved title' })
   assert.match(tampered.text, /draft changed or expired/)
@@ -188,7 +189,7 @@ test('an unconnected report returns a capped prefilled link, and a failed follow
   const link = fallback.value.issueReportResult.match(/https:\/\/\S+/)[0]
   assert.ok(link.length <= 4000)
   const url = new URL(link)
-  assert.equal(url.origin + url.pathname, 'https://github.com/Fei-Craft/DS-Bot/issues/new')
+  assert.equal(url.origin + url.pathname, 'https://github.com/Mikerpen22/uomure-desktop/issues/new')
   assert.equal(url.searchParams.get('template'), 'bug.yml')
   assert.equal(url.searchParams.get('title'), args.title)
   assert.match(url.searchParams.get('what'), /^(?:故障😀)+故?障?…$/)
@@ -217,7 +218,8 @@ test('the capped fallback keeps a complete field when dropping its ellipsis make
   t.after(stop)
   rt.diagnostics.issueFacts = () => 'OS: mocked'
   const steps = 'x'.repeat(443) + 'turn automatic refresh off.'
-  const args = await prepareIssue({ what: '故'.repeat(365) + 'x'.repeat(405), steps })
+  // Nine characters shorter than the default title, as uomure's issue address is nine longer than upstream's.
+  const args = await prepareIssue({ title: 'Chat goes away', what: '故'.repeat(365) + 'x'.repeat(405), steps })
   assert.equal((await show('writer-now', args)).concluded, true)
   const { id, view } = (await team()).views['writer-now']
   const reply = await call('view-reply', {

@@ -1,3 +1,4 @@
+// Modified for uomure: problem reports go to uomure's repository.
 // Diagnostics: what went wrong on this host, kept where the user can see it and report it.
 // DSH mounts no exporter for ctx.logger once it has started, so warnings would otherwise
 // reach only stderr. Entries are kept in memory and in <home>/logs/diagnostics.jsonl, so
@@ -17,7 +18,7 @@ const LOG_MAX_BYTES = 1 << 20
 const STACK_LINES = 8
 const TEXT_MAX = 2000
 export const REPORT_ENTRIES = 20
-export const DS_BOT_REPO = 'Fei-Craft/DS-Bot'
+export const DS_BOT_REPO = 'Mikerpen22/uomure-desktop'
 export const ISSUES_URL = `https://github.com/${DS_BOT_REPO}/issues/new`
 
 // Shapes of credentials that are not saved keys: provider keys, bearer/basic tokens,

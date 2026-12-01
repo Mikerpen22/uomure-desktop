@@ -1,4 +1,4 @@
-// Modified for uomure: the About page names uomure, credits DS Bot, and asks for no GitHub stars.
+// Modified for uomure: the About page names uomure, credits DS Bot, asks for no GitHub stars, and links uomure's source.
 // Settings → About DS Bot: the version, updates for DS Bot and DSH, and the links to
 // the repository. The sidebar's cloud button shows the same update state.
 import { createElement as h, useEffect, useState } from 'react'
@@ -14,6 +14,7 @@ import { showsDshRow } from './dsh-offer.js'
 const CHEER_MS = 1800
 
 const LICENSE_URL = 'https://www.apache.org/licenses/LICENSE-2.0'
+const SOURCE_URL = 'https://github.com/Mikerpen22/uomure-desktop'
 
 function botHint(update) {
   if (update.phase === 'installing') return t('Updating uomure…')
@@ -107,7 +108,7 @@ export function AboutPage({ useUpdate, actions, run, Section, Row, Switch = null
         ? h('button', { type: 'button', className: 'bt-fb-primary', disabled: dshPhase === 'installing', onClick: () => run(actions.installDshUpdate()) },
             dshPhase === 'installing' ? t('Updating…') : dshPhase === 'failed' ? t('Try again') : t('Update'))
         : null
-  const repo = update.repoUrl
+  const repo = SOURCE_URL
   return [
     h('div', { key: 'hero', className: 'bt-about-hero' },
       h('span', { className: 'bt-about-mark bt-pet-zone' }, h(BotMark, { look: MAIN_LOOK, bot: { id: 'about' }, size: 52, state: markState, live: true, gaze: true, pokeable: true })),
