@@ -1,4 +1,4 @@
-// Modified for uomure: user-visible text names uomure instead of DS Bot.
+// Modified for uomure: user-visible text names uomure instead of DS Bot; a group's details show the uomure panel.
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
 import { isMainOf } from './sources.js'
 import { currentPart, runStatsOf, usageOf } from './text.js'
@@ -22,6 +22,7 @@ import { BotConnectors } from './connectors.js'
 import { ComputerView } from './computer.js'
 import { useEscape } from './overlay-hooks.js'
 import { t } from './i18n.js'
+import { UomurePanel } from './uomure-panel.js'
 
 const TAB_LABELS = { details: 'Details', tasks: 'Tasks', browser: 'Browser', computer: 'Computer' }
 
@@ -199,6 +200,7 @@ function GroupOverview({ room, roster, actions, usage, useWork, useComputer, ope
       h('div', { className: 'bt-members', role: 'list' }, members.map(member => h(MemberRow, {
         key: member.id, member, entry: entries.find(item => item.id === member.id), room, roster, actions,
       })))),
+    h(UomurePanel, { key: 'uomure', room, readOnly: Boolean(roster.readOnly) }),
     h('div', { key: 'tasks' }, h(TaskBoard, { room, roster, actions })),
     h('div', { key: 'goal' }, h('div', { className: 'bt-section-title' }, t('Goal')),
       h('div', { className: 'bt-kv' },
