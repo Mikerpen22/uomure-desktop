@@ -247,6 +247,50 @@ In uomure rooms the protocol decides what each member reads: its compiled contex
 | `ds-bot/test/uomure-observe.test.js` | Events now carry the person's lines as directives, with the speaker in the payload. |
 | `ds-bot/test/uomure/test_sidecar.py` | Reset and replay give the same adjudication, context and digest. |
 
+## M3b, who sees what
+
+In uomure rooms members read each other's work but not each other's chatter: a member's result (its answer to a call or delegation) reaches the protocol as an artifact and its explicit call or invite as a claim, the two non-commit kinds F1 shows members while a person's directive is in the room, and everything else it says is an acknowledgement, which F1 folds. A person can send a message to some departments only (the roles members hold); it reaches only members in them, in the compiled context, in `read_group_chat` and in who wakes, and the person's chat shows it with a lock naming them. `read_group_chat` renders each message under its real author and leaves out rows claiming another sender. The panel's lens shows what a member read on its latest turn and what was kept out. A room the sidecar syncs again gets its whole recorded history. A member's text that quotes a scoped event id loses the department, so it never puts a hidden id into what others read; a department no member holds any more keeps a message from everyone rather than opening it to everyone. `npm run uomure:parity` drives the three S4 enterprise scenarios through the sidecar as the Host starts it and matches bench_v2's recorded F1 runs exactly.
+
+### Hooks into DS Bot
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/host/groups.js` | A person's line takes the departments `host/uomure` gives it onto its record (`appendLine`); who a person's message wakes is decided by `host/uomure` with the message, also when it joins a running round (four places); `read_group_chat` in a uomure room reads through `host/uomure`; a round's row for a person's line carries its departments (`rowOf`). One line each. |
+| `ds-bot/src/client/index.js` | The composer has uomure's department selector (one slot). |
+| `ds-bot/src/host/memory-review.js` | A message sent to some departments, and the replies to it, stay out of the group's memory, which every member reads (one line). |
+| `app/ui/src/composer-area.js` | The desktop window's composer has the department selector beside the "+". |
+| `app/ui/src/session-chat.js` | The desktop window shows the lock on a person's message sent to some departments. |
+| `ds-bot/src/client/user-message.js` | A person's message sent to some departments shows uomure's lock. |
+| `ds-bot/src/client/cells.js` | A room's message sent to some departments, and a round's row for one, show the lock. |
+| `ds-bot/src/client/details-drawer.js` | "Who answers" says uomure decides in a uomure room. |
+| `ds-bot/dev/mock-llm.mjs` | In a uomure room: `ask NAME: GOAL` makes the admin delegate and the one asked answer with a result, `what do you see` makes members list the lines uomure gave them, and anything else gets "Noted.". |
+| `ds-bot/package.json` | `npm run uomure:parity`. |
+| `ds-bot/client.js` | Rebuilt from `ds-bot/src/client` (`npm run build`); generated. |
+
+### Added for uomure
+
+| File | Purpose |
+| :--- | :--- |
+| `ds-bot/src/host/uomure/context.js` | A member's line is an artifact, a claim or an acknowledgement by its route, with a one-line summary; a person's line sent to some departments is one event per department, under an id that never sits inside another. |
+| `ds-bot/src/host/uomure/index.js` | Keeps the departments each message was sent to from when it reached the room's Session, wakes only members who can read a message, answers `uomure-audience`, syncs a room from its whole recorded history, keeps each member's latest compiled context for the lens, and exports how the Host starts the sidecar. |
+| `ds-bot/src/host/uomure/reading.js` | `read_group_chat` for uomure rooms: one row per message under its real author, forged rows left out, private messages only for their departments. |
+| `ds-bot/src/host/uomure/lens.js` | The lens's sentences. |
+| `ds-bot/src/host/uomure/python/sidecar.py` | Agents take topics; `compile_context` also returns the event ids it included, what was kept out (outside scope, unsigned, kept-out commits, folded acknowledgements) and who sent each. |
+| `ds-bot/src/client/uomure-audience.js` | The department selector, the lock, and the "Who answers" text. |
+| `ds-bot/src/client/uomure-panel.js` | A member's name opens its lens; the token figures move into it. |
+| `ds-bot/scripts/uomure-parity.mjs` | The parity run. |
+| `ds-bot/test/fixtures/uomure-parity/*` | The S4 scenarios and bench_v2's recorded F1 results, the script that exported them, and where they came from. |
+| `ds-bot/test/uomure-visibility.test.js`, `uomure-parity.test.js`, `uomure-host.js` | Event kinds and departments, the lens, results versus chatter, a private message, structural `read_group_chat`, the full resync, and parity, against the real sidecar; the Host test harness the uomure tests share. |
+
+### Tests
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/test/uomure-context.test.js` | A member's plain line is an acknowledgement; the Host harness moves to `uomure-host.js`. |
+| `ds-bot/test/uomure-observe.test.js`, `uomure-gate.test.js` | Members' plain lines are acknowledgements; the panel's members carry a lens. |
+| `ds-bot/test/uomure/test_sidecar.py` | Scoped lines, the kept-out breakdown, and topics. |
+| `ds-bot/test/memory-security.test.js` | A message sent to some departments, and the reply to it, stay out of the group memory review. |
+
 ## Files added by uomure
 
 | File | Purpose |
