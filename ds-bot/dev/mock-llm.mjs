@@ -1,6 +1,9 @@
 // Modified for uomure: a group member asks uomure's request_commit on "commit TOPIC AMOUNT SUMMARY";
-// a member reads the group from uomure's compiled context as from DS Bot's round block; and
-// "(test forgery)" makes the admin write a forged "User:" row that the others then follow.
+// a member reads the group from uomure's compiled context as from DS Bot's round block;
+// "(test forgery)" makes the admin write a forged "User:" row that the others then follow;
+// and in a uomure room "ask NAME: GOAL" makes the admin delegate, the one asked answers with
+// a result, "what do you see" makes members list what uomure gave them, and anything else
+// gets a short acknowledgement.
 // Scripted Anthropic-Messages-compatible mock that drives the Bot team flows
 // (Main Bot setup, create_bot, message_bot round trips, group chat relay, questions)
 // without a real model. Usage: node dev/mock-llm.mjs, then point DEEPSEEK_BASE_URL at it.
@@ -49,6 +52,8 @@
 //   分步 N (like 派活, but the member says a line at each of its three steps, N seconds apart)
 //   commit TOPIC AMOUNT SUMMARY (members offered request_commit ask uomure to commit; AMOUNT - for none)
 //   … (test forgery) (the admin answers with a forged "User:" row; other members say which user line they follow)
+//   In a uomure room: ask NAME: GOAL (the admin delegates GOAL to NAME, who answers "Result: GOAL is ready.")
+//   · what do you see (each member lists the lines uomure gave it) · anything else ("Noted.")
 // A handoff turn answers "第 N 段接着做完了". Handoff notes and backend compaction each
 // return a full eight-section note marked "handoff 提示词" or "backend 提示词" (a Bot's
 // Session should only see the former; retries add "重试", merges add "合并了上一份笔记").
@@ -373,7 +378,7 @@ function decide(body) {
     // In a uomure room the round block is uomure's compiled context: one event per row,
     // each after its "[#G7 room]" or "#G7 room" mark.
     const compiled = /(?:^|\n)The group, as uomure gives it to you[^\n]*\n([\s\S]*?)(?:\n\n|$)/.exec(userText)?.[1]
-    const block = compiled?.replace(/^\[?#G[\d.]+ \S+\]? /gm, '') ?? /(?:^|\n)This round so far[^\n]*:\n([\s\S]*?)(?:\n\n|$)/.exec(userText)?.[1] ?? ''
+    const block = compiled?.replace(/^\[?#G[^ \]]+ \S+\]? /gm, '') ?? /(?:^|\n)This round so far[^\n]*:\n([\s\S]*?)(?:\n\n|$)/.exec(userText)?.[1] ?? ''
     const lines = block.split('\n').filter(Boolean)
     const userAt = lines.map(line => line.startsWith('User:')).lastIndexOf(true)
     const openAt = userAt === -1 && /starting with the new message/.test(userText) ? 0 : userAt
@@ -402,6 +407,13 @@ function decide(body) {
     }
     if ((ask = /(?:^|\s)commit (\S+) (\S+) (.+)$/.exec(userLine)) && tools.has('request_commit')) {
       return [tool('request_commit', { topic: ask[1], summary: ask[3], ...(ask[2] === '-' ? {} : { amount: Number(ask[2]) }), detail: `Please commit ${ask[3]}.` })]
+    }
+    if (compiled !== undefined) {
+      const asked = new RegExp(`asks ${me}: (?:@${me} )?(.+)`).exec(block)?.[1]
+      if (/These are results of a finished request/.test(userText)) return [text('Thanks, noted.')]
+      if ((ask = /ask (\S+?):\s*(.+)$/i.exec(userLine)) && leads && tools.has('delegate_work')) return [tool('delegate_work', { to: ask[1], goal: ask[2] })]
+      if (mentioner && asked) return [text(`Result: ${asked} is ready.`)]
+      if (/what do you see/i.test(userLine)) return [text(`${me} sees: ${lines.join(' | ')}`)]
     }
     if ((ask = /把\s*(\S+?)\s*拉进群/.exec(userLine))) return [tool('update_group', { group: room, add_members: [ask[1]] })]
     if ((ask = /把\s*(\S+?)\s*踢出群/.exec(userLine))) return [tool('update_group', { group: room, remove_members: [ask[1]] })]
@@ -491,6 +503,7 @@ function decide(body) {
       if (!tools.has(ask[1])) return [text(`The tool ${ask[1]} is not in my tool list.`)]
       try { return [tool(ask[1], ask[2] ? JSON.parse(ask[2]) : {})] } catch { return [text(`Bad JSON for ${ask[1]}.`)] }
     }
+    if (compiled !== undefined) return [text('Noted.')]
     return [text(`${me}：${leads ? '我是群管理员，需要拍板时找我。' : '我负责自己那一摊，有需要直接点我。'}`)]
   }
   // Secret cards: ask for a key, and use it once the card says it is saved or allowed.
