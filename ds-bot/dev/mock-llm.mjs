@@ -1,3 +1,4 @@
+// Modified for uomure: a group member asks uomure's request_commit on "commit TOPIC AMOUNT SUMMARY".
 // Scripted Anthropic-Messages-compatible mock that drives the Bot team flows
 // (Main Bot setup, create_bot, message_bot round trips, group chat relay, questions)
 // without a real model. Usage: node dev/mock-llm.mjs, then point DEEPSEEK_BASE_URL at it.
@@ -44,6 +45,7 @@
 //   写成文字 (members write their tool call as text instead of making it; also in a Bot's own chat)
 //   派活 N (the admin hands the first other member N seconds of work; the admin answers its result)
 //   分步 N (like 派活, but the member says a line at each of its three steps, N seconds apart)
+//   commit TOPIC AMOUNT SUMMARY (members offered request_commit ask uomure to commit; AMOUNT - for none)
 // A handoff turn answers "第 N 段接着做完了". Handoff notes and backend compaction each
 // return a full eight-section note marked "handoff 提示词" or "backend 提示词" (a Bot's
 // Session should only see the former; retries add "重试", merges add "合并了上一份笔记").
@@ -251,6 +253,7 @@ function decide(body) {
     }
     switch (used?.name) {
       case 'group_relay': return [text('')]
+      case 'request_commit': return [text(resultText)]
       case 'create_bot': {
         const name = used.input.name
         return [text(`${name} 已就位。`), tool('delegate_work', { to: name, goal: `用户刚让我建了你。请用三条要点回我：你打算先做什么、需要用户提供什么、第一周节奏。没有的写“尚未聊过”。` })]
@@ -388,6 +391,9 @@ function decide(body) {
       if (leads && block.includes('route-contract: the backup is ready')) return [text('@Writer route-contract: received, no reply needed')]
     }
     let ask
+    if ((ask = /(?:^|\s)commit (\S+) (\S+) (.+)$/.exec(userLine)) && tools.has('request_commit')) {
+      return [tool('request_commit', { topic: ask[1], summary: ask[3], ...(ask[2] === '-' ? {} : { amount: Number(ask[2]) }), detail: `Please commit ${ask[3]}.` })]
+    }
     if ((ask = /把\s*(\S+?)\s*拉进群/.exec(userLine))) return [tool('update_group', { group: room, add_members: [ask[1]] })]
     if ((ask = /把\s*(\S+?)\s*踢出群/.exec(userLine))) return [tool('update_group', { group: room, remove_members: [ask[1]] })]
     if ((ask = /群名改成\s*(\S+)/.exec(userLine))) return [tool('update_group', { group: room, name: ask[1] })]
