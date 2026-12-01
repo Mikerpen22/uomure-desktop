@@ -1,7 +1,7 @@
-// Modified for uomure: the product name and app id are uomure's.
+// Modified for uomure: the product name and app id are uomure's, and uomure never reuses an installed
+// DeepSeek Bot's shell data.
 // Compatibility identifiers are kept here so released installs can upgrade in place.
-import { existsSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync } from 'node:fs'
 
 export const PRODUCT_NAME = 'uomure'
 export const APP_ID = 'app.uomure.desktop'
@@ -12,14 +12,10 @@ export const LEGACY_ARTIFACT_PREFIX = 'DeepSeek-Bot'
 /** CLI flags that keep throwaway Electron runs off the macOS login keychain. */
 export const mockKeychainArgs = (platform = process.platform) => (platform === 'darwin' ? ['--use-mock-keychain'] : [])
 
-/** Keep the shell data and Chromium encryption identity of an existing installation. */
-export function configureIdentity(app, { env = process.env, platform = process.platform, exists = existsSync, mkdir = mkdirSync } = {}) {
-  const current = app.getPath('userData')
+/** Use uomure's own shell data folder; an installed DeepSeek Bot's folder is left alone. */
+export function configureIdentity(app, { env = process.env, platform = process.platform, mkdir = mkdirSync } = {}) {
   const explicit = env.DS_BOT_SHELL_DATA
-  // An explicitly isolated run must never discover an installed application.
-  const legacy = explicit || env.DS_BOT_HOME ? undefined : join(app.getPath('appData'), LEGACY_PRODUCT_NAME)
-  const reuse = legacy !== undefined && exists(legacy) && !exists(join(current, 'locations.json'))
-  const userData = explicit || (reuse ? legacy : current)
+  const userData = explicit || app.getPath('userData')
   mkdir(userData, { recursive: true })
   app.setPath('userData', userData)
   app.setPath('sessionData', userData)
@@ -32,11 +28,5 @@ export function configureIdentity(app, { env = process.env, platform = process.p
     if (!app.commandLine?.hasSwitch?.('use-mock-keychain')) app.commandLine?.appendSwitch('use-mock-keychain')
   }
   if (platform === 'win32') app.setAppUserModelId(APP_ID)
-  // Electron 44 captures this name for OSCrypt before ready. Restore the visible name
-  // before creating menus or windows; the captured keychain identity stays unchanged.
-  if (reuse && platform !== 'win32') {
-    app.setName(LEGACY_PRODUCT_NAME)
-    app.once('ready', () => { app.setName(PRODUCT_NAME) })
-  }
-  return { userData, legacy: reuse }
+  return { userData }
 }

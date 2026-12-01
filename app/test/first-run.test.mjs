@@ -114,7 +114,7 @@ test('a failed replacement keeps the current shell profile selected', (t) => {
     setName() {},
     once() {},
   }, { env: {}, platform: 'linux' })
-  assert.deepEqual(identity, { userData: paths.userData, legacy: false })
+  assert.deepEqual(identity, { userData: paths.userData })
   assert.deepEqual(readFileSync(file), corrupt)
   assert.deepEqual(readFileSync(backup), corrupt)
   assert.equal(statSync(backup, { bigint: true }).ino, original.ino)

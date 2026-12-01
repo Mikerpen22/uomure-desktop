@@ -1,4 +1,5 @@
-// Modified for uomure: uomure's app name, and an installer GUID of its own.
+// Modified for uomure: uomure's app name, an installer GUID of its own, and no reuse of an installed
+// DeepSeek Bot's shell data.
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -7,13 +8,12 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import { parse } from 'yaml'
-import { APP_ID, configureIdentity, LEGACY_ARTIFACT_PREFIX, LEGACY_PRODUCT_NAME, mockKeychainArgs } from '../src/legacy.mjs'
+import { APP_ID, configureIdentity, LEGACY_ARTIFACT_PREFIX, mockKeychainArgs } from '../src/legacy.mjs'
 
-function fixture({ saved = [], packaged = true, initialSwitches = [] } = {}) {
+function fixture({ packaged = true, initialSwitches = [] } = {}) {
   const app = new EventEmitter()
   const appData = join(tmpdir(), 'dsbot-identity-fixture')
   const current = join(appData, 'DS Bot')
-  const legacy = join(appData, LEGACY_PRODUCT_NAME)
   const paths = { appData, userData: current }
   const names = []
   const switches = [...initialSwitches]
@@ -28,40 +28,20 @@ function fixture({ saved = [], packaged = true, initialSwitches = [] } = {}) {
       hasSwitch: name => switches.includes(name),
     },
   })
-  const exists = path => saved.includes(path)
-  return { app, paths, names, switches, current, legacy, exists }
+  return { app, paths, names, switches, current }
 }
 
 for (const platform of ['win32', 'darwin', 'linux']) {
-  test(`${platform}: an existing installation keeps its shell data and encryption identity`, () => {
+  test(`${platform}: an installed DeepSeek Bot's shell data is never reused`, () => {
     const f = fixture()
     let created
-    const options = { env: {}, platform, mkdir: path => { created = path }, exists: path => path === f.legacy }
-    assert.deepEqual(configureIdentity(f.app, options), { userData: f.legacy, legacy: true })
-    assert.equal(f.paths.sessionData, f.legacy)
-    assert.equal(created, f.legacy)
-    if (platform === 'win32') {
-      assert.equal(f.app.id, APP_ID)
-      assert.deepEqual(f.names, [])
-    } else {
-      assert.deepEqual(f.names, [LEGACY_PRODUCT_NAME])
-      f.app.emit('ready')
-      assert.deepEqual(f.names, [LEGACY_PRODUCT_NAME, 'uomure'])
-    }
+    assert.deepEqual(configureIdentity(f.app, { env: {}, platform, mkdir: path => { created = path } }), { userData: f.current })
+    assert.equal(f.paths.sessionData, f.current)
+    assert.equal(created, f.current)
+    assert.deepEqual(f.names, [])
+    if (platform === 'win32') assert.equal(f.app.id, APP_ID)
   })
 }
-
-test('a fresh installation uses the new shell directory', () => {
-  const f = fixture()
-  assert.deepEqual(configureIdentity(f.app, { env: {}, platform: 'linux', mkdir: () => {}, exists: f.exists }), { userData: f.current, legacy: false })
-  assert.deepEqual(f.names, [])
-})
-
-test('an already configured new installation wins when both directories exist', () => {
-  const f = fixture()
-  const existing = [f.legacy, join(f.current, 'locations.json')]
-  assert.equal(configureIdentity(f.app, { env: {}, mkdir: () => {}, exists: path => existing.includes(path) }).userData, f.current)
-})
 
 test('an explicit shell directory never probes installed user data', () => {
   const f = fixture()
@@ -75,10 +55,6 @@ test('an isolated data run never probes an installed application', () => {
   assert.equal(configureIdentity(f.app, { env: { DS_BOT_HOME: '/tmp/dsbot-test-data' }, mkdir: () => {}, exists: () => { throw new Error('must not probe') } }).userData, f.current)
 })
 
-test('a source installation also keeps its existing shell data', () => {
-  const f = fixture({ packaged: false })
-  assert.equal(configureIdentity(f.app, { env: {}, mkdir: () => {}, exists: path => path === f.legacy }).userData, f.legacy)
-})
 
 test('macOS uses the mock keychain only for unpackaged runs with isolated shell data', () => {
   assert.deepEqual(mockKeychainArgs('darwin'), ['--use-mock-keychain'])
@@ -97,16 +73,11 @@ test('macOS uses the mock keychain only for unpackaged runs with isolated shell 
   configureIdentity(preset.app, { env: { DS_BOT_SHELL_DATA: '/tmp/dsbot-dev-shell' }, platform: 'darwin', mkdir: () => {}, exists: () => false })
   assert.deepEqual(preset.switches, ['use-mock-keychain'])
 
-  // Default shell directories and reused legacy profiles must stay on the real login keychain
+  // Default shell directories must stay on the real login keychain
   // so existing cookies and ChatGPT sign-in credentials remain decryptable.
   const defaultSource = fixture({ packaged: false })
   configureIdentity(defaultSource.app, { env: {}, platform: 'darwin', mkdir: () => {}, exists: () => false })
   assert.deepEqual(defaultSource.switches, [])
-
-  const legacySource = fixture({ packaged: false })
-  configureIdentity(legacySource.app, { env: {}, platform: 'darwin', mkdir: () => {}, exists: path => path === legacySource.legacy })
-  assert.deepEqual(legacySource.switches, [])
-  assert.deepEqual(legacySource.names, [LEGACY_PRODUCT_NAME])
 
   const homeOnlySource = fixture({ packaged: false })
   configureIdentity(homeOnlySource.app, { env: { DS_BOT_HOME: '/tmp/dsbot-test-data' }, platform: 'darwin', mkdir: () => {}, exists: () => false })
