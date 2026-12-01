@@ -1,3 +1,4 @@
+// Modified for uomure: no telemetry is sent with default settings.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -1173,6 +1174,31 @@ test('telemetry blocks noteError and marks private-member rooms and private arch
     )
     assert.equal(env.sent.filter(payload => payload.type === 'error').length, 0)
   } finally {
+    await env.dispose()
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+// uomure: the fork ships with no telemetry endpoint, so even full consent sends nothing.
+test('with default settings no telemetry request is ever made', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'dsb-tel-default-'))
+  const savedUrl = process.env.DS_BOT_TELEMETRY_URL
+  delete process.env.DS_BOT_TELEMETRY_URL
+  const env = makeRt(home, { config: { telemetryUrl: undefined } })
+  try {
+    assert.equal(env.rt.telemetry.shouldPromptNotice(), false)
+    await env.rt.telemetry.update({ noticeAccepted: true, usage: true, errors: true })
+    assert.equal(await env.rt.telemetry.maybeSendDaily(), false)
+    await env.rt.telemetry.noteError({ source: 'host', errorName: 'TypeError', code: 'ENOENT', where: 'turns', stack: 'at f (/x/ds-bot/src/host/turns.js:10:2)' })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    assert.equal(env.sent.length, 0)
+    const status = env.rt.telemetry.status()
+    assert.equal(status.endpoint, null)
+    assert.equal(status.privacyUrl, null)
+    assert.equal(status.envDisabled, true)
+    assert.equal(readFileSync(new URL('../src/host/telemetry.js', import.meta.url), 'utf8').includes('dsbot.app'), false)
+  } finally {
+    if (savedUrl !== undefined) process.env.DS_BOT_TELEMETRY_URL = savedUrl
     await env.dispose()
     rmSync(home, { recursive: true, force: true })
   }

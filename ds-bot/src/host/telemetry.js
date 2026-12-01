@@ -1,3 +1,4 @@
+// Modified for uomure: no default endpoint or privacy URL, so nothing is ever sent unless an operator configures one.
 // Privacy-first anonymous telemetry and DSH upstream telemetry safeguards.
 // Hard guarantees:
 // - Never sends anything until the user explicitly confirms the privacy notice.
@@ -16,8 +17,8 @@ import { cleanText, dshVersion } from './diagnostics.js'
 import { replaceFile } from './files.js'
 import { redactDeep } from './secrets.js'
 
-export const DEFAULT_ENDPOINT = 'https://telemetry.dsbot.app/v1/collect'
-export const PRIVACY_POLICY_URL = 'https://dsbot.app/privacy'
+export const DEFAULT_ENDPOINT = null
+export const PRIVACY_POLICY_URL = null
 export const NOTICE_VERSION = 1
 const RECENT_MAX = 20
 const MAX_ERRORS_PER_DAY = 20
@@ -318,6 +319,7 @@ export function install(rt) {
   const hasTestOverride = typeof config.telemetryFetch === 'function' || typeof config.telemetryUrl === 'string'
   const envReason = () => {
     if (configDisabled) return 'config'
+    if (endpoint === null) return 'uomure'
     const explicit = envDisabledReason(process.env)
     if (explicit !== null) return explicit
     if (!hasTestOverride) return automatedEnvReason(process.env)
