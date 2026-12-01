@@ -2,23 +2,28 @@
 // sidecar as a signed event and the room's details show the protocol's digest. M2: a
 // member's irreversible actions go through `request_commit`, which the guard and F1
 // adjudicate; a request above the member's limit waits on DS Bot's own approval card, and a
-// person's answer becomes a stamp the protocol records. Prompts and wake rules stay DS Bot's.
+// person's answer becomes a stamp the protocol records. M3a: the protocol decides what each
+// member reads (its compiled context replaces the transcript) and who a person's message
+// wakes, and without the protocol a uomure room waits instead of falling back to DS Bot's.
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import { carryPrefixReusableCompaction } from '../cache-prefix.js'
 import { ROLE_MAX } from '../constants.js'
 import { unpackedPath } from '../goal-skills.js'
+import { roomInvite } from '../room-message.js'
+import { serviceOf } from '../services.js'
+import { CONTEXT_BUDGET, USER, eventsOf, isChatLine, roomHistory, roomRole, speakersOf } from './context.js'
 import {
   COMMIT_DESCRIPTION, COMMIT_EVIDENCE, COMMIT_PARAMETERS, COMMIT_TOOL, DEFAULT_UNIT,
   approvalLines, cleanUnit, gateLines, parseCommitArgs, reasonKind, reply, requestEvent, stampEvent,
 } from './gate.js'
 import { findPython } from './python.js'
 import { createSidecar } from './sidecar.js'
+import { closeWithdrawnWaits } from './waits.js'
 
 export const PROTOCOL = 'uomure'
-const USER = 'user'
 const ANTHROPIC = 'anthropic'
-const TOPIC = 'room'
 const REFRESH_DELAY_MS = 300
 // How long a commit request waits for a sidecar that is starting before it reports paused.
 const START_WAIT_MS = 10_000
@@ -27,30 +32,14 @@ const output = { schema: { type: 'string' }, render: (_args, value) => [{ type: 
 // How a recorded outcome is replayed into a fresh sidecar.
 const REPLAYED = { committed: 'committed', held: 'pending', kept: 'blocked' }
 
-const isOn = room => room?.protocol === PROTOCOL
-// The user's own lines are the group Session's copy (`session: true`); they count like any other.
-const isChatLine = line => line.kind === undefined && typeof line.text === 'string' && line.text.trim() !== ''
-const roomRole = (room, botId) => (botId === room.admin ? 'admin' : 'member')
+// Sidecar failures that pass once it is running again: a uomure room waits them out.
+const TRANSIENT = new Set(['uomure/paused', 'uomure/timeout', 'uomure/room_lost'])
+// A member's turns whose DS Bot form is kept, to count what its history would carry.
+const TURNS_KEPT = 64
+const ROOM_HEAD = 'The group, as uomure gives it to you (it replaces the transcript; #G numbers are message numbers):'
+const ROOM_EMPTY = 'uomure has nothing from the group for you yet.'
 
-// A user line opens a round; members' lines belong to the round they answer.
-export function eventsOf(room, lines, round = 0) {
-  let current = round
-  const events = []
-  for (const line of lines) {
-    if (!isChatLine(line)) continue
-    if (line.botId === undefined) current += 1
-    events.push({
-      id: `G${line.seq}`,
-      round: Math.max(current, 1),
-      sender: line.botId ?? USER,
-      role: line.botId === undefined ? 'human' : roomRole(room, line.botId),
-      kind: 'chat',
-      topic: TOPIC,
-      payload: line.text,
-    })
-  }
-  return { events, round: current }
-}
+const isOn = room => room?.protocol === PROTOCOL
 
 // A room's uomure settings and commit records. Every member has a role (its department, the
 // authority its commits carry) and a limit; a limit of 0 means every commit needs a person.
@@ -100,10 +89,23 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   const headlines = new Map()
   const queues = new Map()
   const timers = new Map()
+  // Per room, the members the protocol's last adjudication scheduled, and the protocol events
+  // it dropped as unsigned (text that claimed another sender).
+  const scheduled = new Map()
+  const dropped = new Map()
+  // Per member Session, the turns uomure built with the same turn as DS Bot built it; per
+  // room and member, the room context tokens of its latest request with and without uomure.
+  const turnsBy = new Map()
+  const tokens = new Map()
   // Held requests whose approval card is open in this process.
   const waiting = new Set()
 
   const membersOf = room => room.members.map(id => rt.botOf(id)).filter(Boolean)
+  const roomEvents = (room, lines, round) => eventsOf(room, lines, round, speakersOf(membersOf(room)))
+  const ingest = async (room, events) => {
+    const result = await sidecar.call('ingest', { room: room.id, events })
+    if (result.unauthenticated?.length > 0) dropped.set(room.id, new Set([...dropped.get(room.id) ?? [], ...result.unauthenticated]))
+  }
   const nameOf = botId => rt.botOf(botId)?.name ?? 'A former member'
 
   // One room's calls run in order, so its events reach the protocol in the room's order. The
@@ -135,8 +137,8 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   // card with it: it is not committed, and it is not asked again.
   async function sync(room) {
     await configure(room)
-    const { events, round } = eventsOf(room, room.log ?? [])
-    if (events.length > 0) await sidecar.call('ingest', { room: room.id, events })
+    const { events, round } = roomEvents(room, room.log ?? [])
+    if (events.length > 0) await ingest(room, events)
     rounds.set(room.id, round)
     const stale = recordsOf(room).filter(record => record.outcome === 'held' && !waiting.has(record.id))
     for (const record of stale) await putRecord(room, { ...record, outcome: 'kept', reason: 'restarted', decided: 'withdrawn' })
@@ -160,7 +162,8 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   async function refresh(room) {
     if (!isOn(room)) return
     await ready(room)
-    await sidecar.call('adjudicate', { room: room.id })
+    const adjudication = await sidecar.call('adjudicate', { room: room.id })
+    scheduled.set(room.id, adjudication.scheduled)
     const digest = await sidecar.call('digest', { room: room.id })
     headlines.set(room.id, digest.headline)
   }
@@ -175,6 +178,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
 
   function ensureSidecar() {
     if (sidecar !== undefined) return sidecar
+    watchRequests()
     sidecar = makeSidecar(rt)
     if (sidecar === undefined) return undefined
     sidecar.onStatus((status) => {
@@ -198,6 +202,97 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
       const timer = setTimeout(() => done(false), startWaitMs)
       stop = current.onStatus((status) => { if (status === 'live' || status === 'refused') done(status === 'live') })
     })
+  }
+
+  // Waits for a live sidecar with no time limit, until `signal` aborts; false if it did.
+  function untilLive(signal) {
+    const current = ensureSidecar()
+    if (current?.available === true) return Promise.resolve(true)
+    if (signal?.aborted) return Promise.resolve(false)
+    return new Promise((resolve) => {
+      let stop
+      const done = (live) => { stop?.(); signal?.removeEventListener('abort', onAbort); resolve(live) }
+      const onAbort = () => done(false)
+      signal?.addEventListener('abort', onAbort, { once: true })
+      stop = current?.onStatus((status) => { if (status === 'live') done(true) })
+    })
+  }
+
+  // Runs a round's protocol step once the sidecar is live, again after a failure the sidecar
+  // recovers from, and never without it: a uomure room waits rather than run on DS Bot's
+  // transcript. Undefined if the round was stopped while it waited.
+  async function withProtocol(room, signal, work) {
+    while (await untilLive(signal)) {
+      try {
+        return await serial(room, work)
+      } catch (error) {
+        if (!TRANSIENT.has(error?.code)) throw error
+      }
+    }
+    return undefined
+  }
+
+  // Before a round: every line so far is with the protocol, and who it schedules is known.
+  const beforeRound = (room, signal) => withProtocol(room, signal, () => refresh(room))
+
+  // Who a person's message wakes. Naming members, or everyone, reaches them as in DS Bot;
+  // otherwise the members the protocol scheduled, in DS Bot's order (admin first), one at a time.
+  function invite(room, members, mentions) {
+    if (!isOn(room) || mentions.all || mentions.found.length > 0) return undefined
+    const picked = new Set(scheduled.get(room.id) ?? [])
+    const ordered = [...members.filter(bot => bot.id === room.admin), ...members.filter(bot => bot.id !== room.admin)]
+    const ids = ordered.filter(bot => picked.has(bot.id)).map(bot => bot.id)
+    return roomInvite(ids, { ordered: ids.length > 1, reason: 'uomure_scheduled' })
+  }
+
+  // A member's turn prompt: DS Bot's prompt with the protocol's compiled context in place of
+  // the room's lines. `build(roomPart)` is DS Bot's own roomPrompt; without a part it builds
+  // the turn as DS Bot would, which is kept to count what DS Bot would have sent.
+  async function prompt(room, member, sessionId, build, signal) {
+    const compiled = await withProtocol(room, signal, async () => {
+      await ready(room)
+      return sidecar.call('compile_context', { room: room.id, agent: member.id, budget: CONTEXT_BUDGET })
+    })
+    const built = build(compiled?.text ? `${ROOM_HEAD}\n${compiled.text}` : ROOM_EMPTY)
+    if (compiled !== undefined) {
+      const turns = turnsBy.get(sessionId) ?? []
+      turnsBy.set(sessionId, [...turns, { text: built.text, raw: build().text }].slice(-TURNS_KEPT))
+    }
+    return built
+  }
+
+  // The same turn as DS Bot would have built it, for a turn uomure built.
+  const rawOf = sessionId => (text) => {
+    const turn = (turnsBy.get(sessionId) ?? []).findLast(item => text.endsWith(item.text))
+    return turn === undefined ? undefined : `${text.slice(0, text.length - turn.text.length)}${turn.raw}`
+  }
+
+  // A member's model request in a uomure room carries only its latest room turn; earlier
+  // ones are stubbed (see roomHistory). Counts both figures the panel shows. The listener
+  // goes first, so every DS Bot hook after it (cache affinity, usage) sees the request the
+  // model gets; it is added the first time a uomure room needs the protocol, so a Host
+  // without uomure rooms keeps DS Bot's own chain of request listeners.
+  const rewritten = new WeakSet()
+  let watching = false
+  const watchRequests = () => {
+    if (watching) return
+    watching = true
+    rt.ctx?.on?.('llm/stream', rewriteRequest, { prepend: true })
+  }
+  function rewriteRequest(options, next) {
+    if (rt.isCacheAffinityRewritten?.(options) || rewritten.has(options.messages) || !Array.isArray(options.messages)) return next()
+    const sessionId = rt.originalSessionId?.(options) ?? options.sessionId
+    const owner = rt.groupOwners?.get(sessionId)
+    const room = rt.roomOf(owner?.roomId)
+    if (!isOn(room)) return next()
+    const history = roomHistory(options.messages, room.id, rawOf(sessionId))
+    tokens.set(`${room.id}:${owner.botId}`, { uomure: history.uomure, without: history.without })
+    const llm = serviceOf(rt.ctx, 'llm')
+    if (history.messages === options.messages || llm === undefined) return next()
+    const fresh = [...history.messages]
+    rewritten.add(fresh)
+    rt.carryUsageTag?.(options.messages, fresh)
+    return llm.stream(carryPrefixReusableCompaction(options, { ...options, messages: fresh }))
   }
 
   // The gate's first answer to a request: committed, kept out, or held for a person.
@@ -284,13 +379,16 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
 
   const viewOf = (room) => {
     const status = statusOf(room)
-    if (status === 'off') return { roomId: room.id, status, headline: null, unit: unitOf(room), bots: [], gate: null }
+    if (status === 'off') return { roomId: room.id, status, headline: null, unit: unitOf(room), bots: [], gate: null, dropped: 0 }
     return {
       roomId: room.id,
       status,
       headline: status === 'live' ? headlines.get(room.id) ?? null : null,
       unit: unitOf(room),
-      bots: membersOf(room).map(bot => ({ id: bot.id, name: bot.name, role: roleOf(room, bot), limit: limitOf(room, bot.id) })),
+      bots: membersOf(room).map(bot => ({
+        id: bot.id, name: bot.name, role: roleOf(room, bot), limit: limitOf(room, bot.id), tokens: tokens.get(`${room.id}:${bot.id}`) ?? null,
+      })),
+      dropped: dropped.get(room.id)?.size ?? 0,
       gate: gateLines({ records: recordsOf(room), nameOf, limitOf: botId => limitOf(room, botId), unit: unitOf(room) }),
     }
   }
@@ -316,9 +414,9 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     if (!isOn(room) || !isChatLine(line) || ensureSidecar()?.available !== true) return
     enqueue(room, async () => {
       if (!configured.has(room.id)) return
-      const { events, round } = eventsOf(room, [line], rounds.get(room.id) ?? 0)
+      const { events, round } = roomEvents(room, [line], rounds.get(room.id) ?? 0)
       rounds.set(room.id, round)
-      await sidecar.call('ingest', { room: room.id, events })
+      if (events.length > 0) await ingest(room, events)
     })
     scheduleRefresh(room)
   })
@@ -343,6 +441,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
       timers.delete(room.id)
       configured.delete(room.id)
       headlines.delete(room.id)
+      scheduled.delete(room.id)
       if (!body.on && sidecar?.available) enqueue(room, () => sidecar.call('drop_room', { room: room.id }))
     } else if (name === 'limits') {
       if (!isOn(room)) throw Object.assign(new Error('This group does not run uomure'), { code: 'bot/refused' })
@@ -359,11 +458,25 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
 
   rt.uomureEndpoint = endpoint
   rt.uomure = {
+    isOn,
+    beforeRound,
+    invite,
+    prompt,
+    // DS Bot's startup reconciler (resume.js) calls this before its own orphan cleanup.
+    closeWithdrawnWaits: (db) => {
+      try {
+        closeWithdrawnWaits(rt, db)
+      } catch (error) {
+        rt.warn('uomure: closing withdrawn commit approvals failed: %s', error?.message ?? error)
+      }
+    },
     hiddenTools: id => (offersCommit(id) ? [] : [COMMIT_TOOL]),
     scopeKey: id => (offersCommit(id) ? ':uomure' : ''),
     view: viewOf,
     // Every queued call has run: for checks.
     settled: () => Promise.all([...queues.values()]),
+    // The running sidecar: for checks.
+    sidecar: () => sidecar,
   }
   rt.ctx?.effect?.(() => () => sidecar?.stop(), 'uomure: sidecar')
 }

@@ -1,3 +1,5 @@
+// Modified for uomure: in uomure rooms the room part of a member's prompt, and who a person's
+// message wakes, come from host/uomure, and a round waits for the protocol before it starts.
 // Group chats: the room ledger, members' group Sessions, 3-way message protocol
 // (`visible` / `invite` / `call`), SQLite-backed Bot-to-Bot delegations (`room_work`
 // + `calls` + `waits`), group report-back, and group tools (`group_relay`,
@@ -1596,7 +1598,8 @@ export function install(rt) {
       const members = membersOf(room)
       let opened
       if (post.botId === undefined) {
-        const invite = resolveUserInvite({ members, adminId: room.admin, mode: room.mode, mentions: mentionsIn(String(post.text ?? ''), members) })
+        const mentions = mentionsIn(String(post.text ?? ''), members)
+        const invite = rt.uomure?.invite(room, members, mentions) ?? resolveUserInvite({ members, adminId: room.admin, mode: room.mode, mentions })
         opened = { speakers: addressedMembers(invite, members), kind: 'invite' }
       } else {
         opened = openingCall(room, { ...post, botId: post.botId })
@@ -2914,7 +2917,7 @@ export function install(rt) {
   // ---------------------------------------------------------------------------
   // Prompt building & round execution.
 
-  function roomPrompt(room, member, round, slot, finished = { results: [], quiet: [] }, sessionId) {
+  function roomPrompt(room, member, round, slot, finished = { results: [], quiet: [] }, sessionId, roomPart) {
     const { results, quiet } = finished
     const peers = room.members.filter(id => id !== member.id).map(rt.botOf).filter(Boolean)
       .map(bot => `${bot.name}${rt.isAdminOf(room, bot.id) ? ' (admin)' : ''}`)
@@ -2992,14 +2995,14 @@ export function install(rt) {
     const text = [
       ...headerBlocks,
       goal,
-      earlier.length
+      ...(roomPart !== undefined ? [roomPart] : [earlier.length
         ? `Earlier in the group, before this round (context only):\n${omittedNotice ? `${omittedNotice}\n` : ''}${transcript(earlier, memberText(room))}`
         : omittedNotice,
       owed.length ? `Results of the work you asked for that the lines here leave out (oldest first):\n${owed.map(result => (result.line
         ? transcript([result.line], memberText(room))
-        : `[${result.name}'s result, message #${result.seq}, is not available here; read_group_chat with seq ${result.seq} reads it]`)).join('\n')}` : '',
+        : `[${result.name}'s result, message #${result.seq}, is not available here; read_group_chat with seq ${result.seq} reads it]`)).join('\n')}` : '']),
       quiet.length ? `Finished without a closing message: ${quiet.join(' and ')}. What they said while they worked is their result; read_group_chat reads it.` : '',
-      current.length
+      roomPart !== undefined ? '' : current.length
         ? `This round so far${spokeThisRound ? ', since your last message' : ', starting with the new message'} (oldest first):\n${transcript(current, memberText(room))}`
         : 'Nothing new in this round since your last message.',
       round.shown?.includes(member.id) ? '' : referenceNote(round.references),
@@ -3007,7 +3010,7 @@ export function install(rt) {
       ...placeLines(round, slot),
       footer,
     ].filter(Boolean).join('\n\n')
-    const shown = [...earlier, ...owed.flatMap(result => result.line ?? []), ...current]
+    const shown = roomPart !== undefined ? [] : [...earlier, ...owed.flatMap(result => result.line ?? []), ...current]
     return { text, images: shown.flatMap(line => line.images ?? []), files: shown.flatMap(line => line.files ?? []), meta: nextMeta }
   }
 
@@ -3572,7 +3575,8 @@ export function install(rt) {
     const consumedFinished = slot.finished
       ? { names: [...(slot.finished.names ?? [])], results: [...(slot.finished.results ?? [])] }
       : undefined
-    const prompt = roomPrompt(room, member, round, slot, await finishedLines(room, slot), session.id)
+    const finished = await finishedLines(room, slot)
+    const prompt = rt.uomure?.isOn(room) ? await rt.uomure.prompt(room, member, session.id, roomPart => roomPrompt(room, member, round, slot, finished, session.id, roomPart), signal) : roomPrompt(room, member, round, slot, finished, session.id)
     round.shown?.push(member.id)
     const text = session.brief === undefined ? prompt.text : `${session.brief}\n\n${prompt.text}`
     const said = []
@@ -3841,7 +3845,7 @@ export function install(rt) {
 
     // User message -> `invite`.
     const mentions = mentionsIn(opener.text ?? '', everyone, opener.references)
-    const invite = resolveUserInvite({ members: everyone, adminId: room.admin, mode: room.mode, mentions })
+    const invite = rt.uomure?.invite(room, everyone, mentions) ?? resolveUserInvite({ members: everyone, adminId: room.admin, mode: room.mode, mentions })
     return at(addressedMembers(invite, everyone), 'invite', invite.ordered === true)
   }
   const openingSpeakers = (room, opener) => openingCall(room, opener).speakers
@@ -4221,6 +4225,7 @@ export function install(rt) {
       post._afterSeq = room.seq + 1
     }
     await rt.save()
+    if (rt.uomure?.isOn(room)) await rt.uomure.beforeRound(room, signal)
 
     const userPosts = posts.filter(userPost)
     const hasUserPost = userPosts.length > 0

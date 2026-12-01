@@ -1,3 +1,4 @@
+// Modified for uomure: startup lets host/uomure close the approvals of commits it withdrew.
 // Startup recovery & one-time legacy state migration backed by `coordination.sqlite` and DSH D2.
 //
 // Replaces the legacy `inflight.json` dual-file persistence and backward event-log guessing.
@@ -688,6 +689,7 @@ export function install(rt) {
       // so abandoning lost works never dispatches unrelated queued tasks mid-recovery.
       rt.reconcileLostWorks?.({ kick: false })
 
+      rt.uomure?.closeWithdrawnWaits(coordDb)
       // Cancel orphan open `approval` waits whose in-memory approval no longer exists after
       // a host restart; otherwise their `required=1` wait would permanently deadlock the work.
       try {

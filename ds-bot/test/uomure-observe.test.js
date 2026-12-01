@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { eventsOf, install } from '../src/host/uomure/index.js'
+import { eventsOf } from '../src/host/uomure/context.js'
+import { install } from '../src/host/uomure/index.js'
 
 // An in-memory sidecar: records each call and answers like the real one in shape.
 function fakeSidecar() {
@@ -73,7 +74,7 @@ function setup() {
   return { rt, sidecar, room }
 }
 
-test('room lines map to signed-by-host chat events, a user line opening each round', () => {
+test('room lines map to signed-by-host events, a user line a directive opening each round', () => {
   const room = { admin: 'ann' }
   const { events, round } = eventsOf(room, [
     botLine(1, 'bob', 'early hello'),
@@ -87,7 +88,9 @@ test('room lines map to signed-by-host chat events, a user line opening each rou
   assert.deepEqual(events.map(e => [e.id, e.round, e.sender, e.role]), [
     ['G1', 1, 'bob', 'member'], ['G2', 1, 'user', 'human'], ['G3', 1, 'ann', 'admin'], ['G6', 2, 'user', 'human'], ['G7', 2, 'bob', 'member'],
   ])
-  assert.ok(events.every(e => e.kind === 'chat' && e.topic === 'room' && e.scope === undefined))
+  assert.deepEqual(events.map(e => e.kind), ['chat', 'human_directive', 'chat', 'human_directive', 'chat'])
+  assert.deepEqual(events.map(e => e.payload), ['bob: early hello', 'User: plan the launch', 'ann: on it', 'User: ship it', 'bob: done'])
+  assert.ok(events.every(e => e.topic === 'room' && e.scope === undefined && e.signed === undefined))
   assert.equal(round, 2)
 })
 
@@ -118,12 +121,12 @@ test('turning the protocol on replays the log, then forwards each line and shows
   rt.draw(room, { seq: 3, kind: 'done', botId: 'bob' })
   await settle(rt)
   const ingests = sidecar.calls.filter(([m]) => m === 'ingest')
-  assert.deepEqual(ingests.map(([, p]) => p.events.map(e => [e.id, e.round, e.sender, e.payload])), [[['G2', 1, 'bob', 'I can take the copy']]])
+  assert.deepEqual(ingests.map(([, p]) => p.events.map(e => [e.id, e.round, e.sender, e.payload])), [[['G2', 1, 'bob', 'bob: I can take the copy']]])
   const shown = await rt.uomureEndpoint('room', { roomId: room.id })
   assert.equal(shown.headline, 'Round 1: 0 committed, 0 pending, 0 blocked')
   assert.deepEqual(shown.bots, [
-    { id: 'ann', name: 'Ann', role: '', limit: 0 },
-    { id: 'bob', name: 'Bob', role: '', limit: 0 },
+    { id: 'ann', name: 'Ann', role: '', limit: 0, tokens: null },
+    { id: 'bob', name: 'Bob', role: '', limit: 0, tokens: null },
   ])
   assert.deepEqual(shown.gate, { waiting: [], committed: [], kept: [] })
 })
