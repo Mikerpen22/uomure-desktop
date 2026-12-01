@@ -69,11 +69,80 @@ uomure desktop is a fork of [DS Bot](https://github.com/Fei-Craft/DS-Bot) (Apach
 | :--- | :--- |
 | `NOTICE` | A section recording this fork. The upstream text is unchanged. |
 
+## M0.5, no DS Bot branding
+
+Apache-2.0 grants no trademark rights, so nothing a user sees carries DS Bot's name or whale, except the About page's credit line.
+
+### Chief's fish
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/client/mark.js` | A mark with the Main Bot's `whale` shape draws uomure's 2D fish, whose eye follows the mark's state, with no live 3D layer and nothing to poke. Other characters are unchanged. |
+| `ds-bot/src/client/characters.js` | `flatShapeOf` gives the fish's silhouette for the whale; @mention masks use it. The traced CHARACTERS table and the 3D models are unchanged. |
+| `ds-bot/src/client/bot-settings.js` | The picker's whale slot has the fish's selection ring and the name Fish. |
+| `ds-bot/src/client/styles.js` | The fish's blue wash is lighter on dark themes. |
+| `app/src/start/whale.js`, `start.html`, `start.css` | A click on the start window's fish squashes it and shows the ^ ^ eyes; the water spout, its drops and their styles are gone. |
+
+### Name
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/client/locales/zh.js`, `ja.js`, `ko.js`, `es.js`, `fr.js`, `de.js` | Every string that named DS Bot names uomure (Korean particles and German compounds follow the new name); the GitHub star strings are gone; new strings for the credit line and the Fish character. |
+| `ds-bot/src/client/about.js` | The About page credits DS Bot (Fei2411 and contributors, Apache-2.0, linked to the licence) and has no GitHub star button or star count. |
+| `ds-bot/src/client/api-page.js`, `cells.js`, `chatgpt-settings.js`, `connectors.js`, `cookie-import-ui.js`, `details-drawer.js`, `diagnostics.js`, `feedback.js`, `notifications.js`, `phone-page.js`, `plugins-page.js`, `privacy-page.js`, `providers-page.js`, `schedules.js`, `secret-card.js`, `settings.js`, `settings-palette.js`, `settings-tour.js`, `side-model.js`, `sidebar.js` | User-visible text names uomure. |
+| `ds-bot/src/host/btw.js`, `deepseek-services.js`, `models.js`, `parts.js`, `providers.js`, `roster.js`, `session-controls.js`, `channel.js`, `ds-bot/src/shared/appearance.js` | Errors and sender names the client shows (and translates) name uomure. |
+| `app/ui/src/engine-settings.js` | The core bundle's title and the read-only notice name uomure. |
+| `ds-bot/client.js` | Rebuilt from `ds-bot/src/client` (`npm run build`); generated. |
+
+### No star count
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/host/update.js` | No GitHub API request for the star count. |
+| `ds-bot/src/host/channel.js`, `ds-bot/src/shared/remote-endpoints.js`, `ds-bot/src/client/team-core/actions.js` | No `repo-stars` endpoint or action. |
+
+### Web app
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/host/branding.js` | The Web page title, home-screen title and install manifest name uomure. |
+| `ds-bot/assets/pwa/*` | The install icons are the fish, written by `npm run icon` in `app`. |
+| `app/scripts/icon.mjs` | Also writes the Web app's install icons into `ds-bot/assets/pwa`. |
+
+### Checks
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/scripts/style-debt.mjs` | The generated fish art, like the generated character art, may hold the avatar engine's colors. |
+| `.github/workflows/test.yml`, `release.yml`, `nightly-release.yml` | The phone app's path filter covers `fish-mark.js` and `fish-art.js`, which `characters.js` imports. |
+
+### Data
+
+| File | Change |
+| :--- | :--- |
+| `app/src/legacy.mjs` | uomure always uses its own shell data folder; an installed DeepSeek Bot's folder is never reused, and the app never takes its name. |
+
+### Tests
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/test/bot-mark.test.js` | New test: the whale shape draws the 2D fish, its eye follows the state, it cannot be poked, and masks and the picker use the fish. |
+| `ds-bot/test/perf-client.test.js` | The live-layer test uses the star, since the whale no longer has a live layer. |
+| `ds-bot/test/update.test.js` | No star-count test. |
+| `ds-bot/test/branding.test.js` | Expect uomure's Web title and manifest. |
+| `ds-bot/test/agent-preset-client.test.js`, `app-ready.test.js`, `approval-always.test.js`, `browser/settings-layout.test.js`, `btw.test.js`, `i18n.test.js`, `mobile.test.js`, `plugins-page.test.js`, `schedules-ui.test.js`, `settings-redesign.test.js`, `settings-shell.test.js`, `side.test.js`, `turn-error.test.js` | Expect the uomure name in the strings they check. |
+| `app/test/legacy-identity.test.mjs`, `first-run.test.mjs` | An installed DeepSeek Bot's shell data is never reused. |
+| `app/test/start-page.test.mjs` | The start page has no spout. |
+| `app/test/engine-settings.test.mjs` | The core bundle's title is uomure. |
+| `ds-bot/test/appearance-page.test.js`, `providers.test.js` | Expect the uomure name in the errors they check. |
+
 ## Files added by uomure
 
 | File | Purpose |
 | :--- | :--- |
 | `app/assets/fish.svg`, `app/assets/fish-small.svg` | uomure's fish, output of uomure's avatar engine at the regular and small stroke weights. |
-| `app/scripts/fish-svg.mjs` | Regenerates the two fish SVGs from the avatar engine's folder, given as an argument. |
+| `app/scripts/fish-svg.mjs` | Regenerates the two fish SVGs and `ds-bot/src/client/fish-art.js` from the avatar engine's folder, given as an argument. |
+| `ds-bot/src/client/fish-art.js` | The fish as SVG markup in a 100-unit box, at both stroke weights and in every eye state; generated by `app/scripts/fish-svg.mjs`. |
+| `ds-bot/src/client/fish-mark.js` | Draws Chief's fish for a mark: the eye for each mark state, the heavier strokes at 32 px and below, and the silhouette for masks and the picker. |
 | `app/test/uomure-no-updates.test.mjs` | A packaged start with no update feed never checks for updates. |
 | `docs/uomure/PLAN.md`, `docs/uomure/MODIFIED.md` | The fork's plan and this list. |
