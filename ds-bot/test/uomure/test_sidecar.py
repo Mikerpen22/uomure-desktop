@@ -258,6 +258,8 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(proc["ids"], ["G2~procurement", "G4"])
         self.assertEqual(sales["kept_out"], {"private": ["G2~procurement"], "forged": ["G4.1"], "commits": [], "folded": 1})
         self.assertEqual(proc["kept_out"]["private"], [])
+        self.assertEqual(sales["about"]["G2~procurement"], {"sender": "user", "kind": "human_directive", "scope": "procurement", "text": "User: the floor is $38k"})
+        self.assertEqual(sales["about"]["G4"]["text"], "sales: quote attached")
 
     def test_an_agents_topics_narrow_its_context(self) -> None:
         sidecar = self.start()

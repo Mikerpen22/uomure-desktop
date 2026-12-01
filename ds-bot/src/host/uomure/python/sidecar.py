@@ -51,6 +51,10 @@ COORDINATED_SCHEDULING = False
 # What became of each commit request, as the digest counts it.
 COMMITTED, PENDING, BLOCKED = "committed", "pending", "blocked"
 OUTCOMES = frozenset({COMMITTED, PENDING, BLOCKED})
+# What compile_context says about each event it names for the lens: the latest few of each
+# kept-out kind, and the start of each event's text.
+LENS_LATEST = 12
+LENS_TEXT_CHARS = 160
 # The protocol worker keeps every state it hands back, so a room's worker grows with the room.
 # Past this many states it is reset and the room's recorded operations are replayed into it.
 MAX_WORKER_STATES = 512
@@ -444,6 +448,8 @@ class Sidecar:
         ctx = self._guard.enforce_context(
             room.client.compile_context(room.state_id, agent, budget), agent, room.events_by_id
         )
+        kept_out = self._kept_out(room, agent)
+        named = [*ctx.included_event_ids, *(eid for key in ("private", "forged", "commits") for eid in kept_out[key][-LENS_LATEST:])]
         return {
             "room": room_id,
             "agent": agent.id,
@@ -453,8 +459,13 @@ class Sidecar:
             "included": len(ctx.included_event_ids),
             "ids": list(ctx.included_event_ids),
             "omitted": ctx.omitted_count,
-            "kept_out": self._kept_out(room, agent),
+            "kept_out": kept_out,
+            "about": {eid: self._about(room.events_by_id[eid]) for eid in dict.fromkeys(named) if eid in room.events_by_id},
         }
+
+    @staticmethod
+    def _about(ev: Event) -> dict[str, Any]:
+        return {"sender": ev.sender, "kind": ev.kind, "scope": ev.visibility_scope, "text": (ev.summary or ev.payload)[:LENS_TEXT_CHARS]}
 
     def _kept_out(self, room: Room, agent: AgentSpec) -> dict[str, Any]:
         """What never reaches an agent's context whatever the protocol does with the rest:
