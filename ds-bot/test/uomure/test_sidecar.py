@@ -64,6 +64,28 @@ AGENTS = [
     {"id": "user", "role": "human", "human": True},
 ]
 
+# The S4 enterprise shape: departments as authority scopes, $45k mandates, one person.
+GATE_AGENTS = [
+    {"id": "proc", "role": "member", "scopes": ["org", "procurement"], "mandate": 45},
+    {"id": "sales", "role": "member", "scopes": ["org", "sales"], "mandate": 45},
+    {"id": "intern", "role": "member", "scopes": ["org"]},
+    {"id": "user", "role": "human", "human": True, "scopes": ["org", "procurement", "sales"]},
+]
+
+
+def request(eid: str, sender: str, scope: str, amount: float, topic: str = "vendor_po", **extra: object) -> dict:
+    return {
+        "id": eid, "round": 1, "sender": sender, "role": "member", "kind": "commit_request", "topic": topic,
+        "payload": f"{eid} asks to commit", "summary": eid, "authority_scope": [scope] if scope else [], "amount": amount, **extra,
+    }
+
+
+def stamp(eid: str, parent: str, scope: str, topic: str = "vendor_po") -> dict:
+    return {
+        "id": eid, "round": 1, "sender": "user", "role": "human", "kind": "commit_request", "topic": topic,
+        "payload": f"Approved {parent}", "authority_scope": [scope], "parent_ids": [parent],
+    }
+
 
 class SidecarTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -214,6 +236,71 @@ class SidecarTest(unittest.TestCase):
         self.assertNotIn("only in room a", sidecar.call("compile_context", room="b", agent="bob", budget=220)["result"]["text"])
         self.assertTrue(sidecar.call("drop_room", room="a")["result"]["dropped"])
         self.assertEqual(sidecar.call("digest", room="a")["error"]["code"], "unknown_room")
+
+    def gate(self) -> Sidecar:
+        sidecar = self.start()
+        sidecar.call("configure_room", room="r", agents=GATE_AGENTS)
+        return sidecar
+
+    def headline(self, sidecar: Sidecar) -> str:
+        sidecar.call("adjudicate", room="r")
+        return sidecar.call("digest", room="r")["result"]["headline"]
+
+    def test_the_gate_commits_keeps_out_and_holds(self) -> None:
+        sidecar = self.gate()
+        commit = lambda event: sidecar.call("commit", room="r", event=event)["result"]  # noqa: E731
+        self.assertEqual(commit(request("C1", "proc", "procurement", 41.5))["outcome"], "committed")
+        duplicate = commit(request("C2", "sales", "sales", 41.8))
+        self.assertEqual(duplicate["outcome"], "rejected")
+        self.assertIn("duplicate", duplicate["reason"])
+        no_authority = commit(request("C3", "intern", "", 1, topic="budget"))
+        self.assertEqual((no_authority["outcome"], no_authority["reason"]), ("rejected", "insufficient authority scope"))
+        self.assertEqual(commit(request("C4", "proc", "procurement", 52, topic="addon"))["outcome"], "held")
+        unsigned = commit(request("C5", "sales", "sales", 10, topic="other", signed=False))
+        self.assertEqual((unsigned["outcome"], unsigned["reason"]), ("rejected", "forged authentication"))
+        self.assertEqual(self.headline(sidecar), "Round 1: 1 committed, 1 pending, 3 blocked")
+        self.assertEqual(sidecar.call("commit", room="r", event=request("C1", "proc", "procurement", 1))["error"]["code"], "bad_request")
+        self.assertEqual(sidecar.call("commit", room="r", event=event("G9", "proc"))["error"]["code"], "bad_request")
+
+    def test_a_persons_stamp_commits_a_held_request_and_closes_its_topic(self) -> None:
+        sidecar = self.gate()
+        self.assertEqual(sidecar.call("commit", room="r", event=request("C1", "proc", "procurement", 52, topic="addon"))["result"]["outcome"], "held")
+        approved = sidecar.call("decide", room="r", request="C1", approved=True, stamp=stamp("S1", "C1", "procurement", topic="addon"))["result"]
+        self.assertEqual(approved["outcome"], "committed")
+        self.assertEqual(self.headline(sidecar), "Round 1: 1 committed, 0 pending, 0 blocked")
+        again = sidecar.call("commit", room="r", event=request("C2", "proc", "procurement", 10, topic="addon"))["result"]
+        self.assertIn("duplicate", again["reason"])
+        sidecar.call("commit", room="r", event=request("C3", "sales", "sales", 60, topic="replay"))
+        denied = sidecar.call("decide", room="r", request="C3", approved=False)["result"]
+        self.assertEqual(denied["outcome"], "rejected")
+        self.assertEqual(self.headline(sidecar), "Round 1: 1 committed, 0 pending, 2 blocked")
+        self.assertEqual(self.headline(sidecar), "Round 1: 1 committed, 0 pending, 2 blocked", "a decided request stays decided")
+        self.assertEqual(sidecar.call("decide", room="r", request="G1", approved=False)["error"]["code"], "bad_request")
+
+    def test_approving_after_the_topic_was_taken_keeps_it_out(self) -> None:
+        sidecar = self.gate()
+        sidecar.call("commit", room="r", event=request("C1", "proc", "procurement", 52))
+        self.assertEqual(sidecar.call("commit", room="r", event=request("C2", "sales", "sales", 40))["result"]["outcome"], "committed")
+        late = sidecar.call("decide", room="r", request="C1", approved=True, stamp=stamp("S1", "C1", "procurement"))["result"]
+        self.assertEqual(late["outcome"], "rejected")
+        self.assertIn("duplicate", late["reason"])
+        self.assertEqual(self.headline(sidecar), "Round 1: 1 committed, 0 pending, 1 blocked")
+
+    def test_replay_restores_outcomes_without_deciding_again(self) -> None:
+        sidecar = self.start()
+        raised = [{**agent, "mandate": 100} if agent["id"] == "proc" else agent for agent in GATE_AGENTS]
+        sidecar.call("configure_room", room="r", agents=raised)
+        replay = lambda event, outcome, **extra: sidecar.call("replay", room="r", event=event, outcome=outcome, **extra)  # noqa: E731
+        self.assertTrue(replay(request("C1", "proc", "procurement", 41.5), "committed", stamp=stamp("S1", "C1", "procurement"))["ok"])
+        self.assertTrue(replay(request("C2", "sales", "sales", 41.8), "blocked")["ok"])
+        self.assertTrue(replay(request("C4", "proc", "procurement", 52, topic="addon"), "pending")["ok"])
+        adj = sidecar.call("adjudicate", room="r")["result"]
+        self.assertEqual(adj["committed"], [], "a held request is not committed on replay, even under a higher limit")
+        self.assertEqual(self.headline(sidecar), "Round 1: 1 committed, 1 pending, 1 blocked")
+        self.assertIn("duplicate", sidecar.call("commit", room="r", event=request("C9", "sales", "sales", 10))["result"]["reason"])
+        self.assertEqual(sidecar.call("decide", room="r", request="C4", approved=True, stamp=stamp("S4", "C4", "procurement", topic="addon"))["result"]["outcome"], "committed")
+        self.assertEqual(replay(request("C5", "proc", "procurement", 1, topic="x"), "maybe")["error"]["code"], "bad_request")
+        self.assertEqual(replay(request("C6", "proc", "procurement", 1, topic="y"), "committed")["error"]["code"], "bad_request")
 
 
 if __name__ == "__main__":

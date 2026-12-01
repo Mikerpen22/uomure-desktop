@@ -26,8 +26,17 @@ them, copy the new files over and update this list and `F1_frozen.sha256` togeth
 `sidecar.py` holds the guard and a per-install secret, and runs F1 in a child process per
 room, the same guard-in-parent and protocol-in-child split the benchmarks used. It speaks
 JSON lines on stdin and stdout: `hello`, `configure_room`, `drop_room`, `ingest`,
-`adjudicate`, `compile_context` and `digest`. The Host signs nothing itself; it sends
-each line with the author it knows from the line's Session, and the sidecar signs it.
+`adjudicate`, `commit`, `decide`, `replay`, `compile_context` and `digest`. The Host signs
+nothing itself; it sends each line with the author it knows from the line's Session, and the
+sidecar signs it.
+
+`commit` takes one commit request through the guard and F1 at once. `decide` records a
+person's answer to a held request: approving sends their stamp, a commit request on the same
+topic that F1 records and that closes the topic. F1 cannot record a person's decision itself
+(a held request stays pending in it, and after a stamp it calls the request a duplicate), so
+the sidecar keeps each request's gate outcome and the digest's headline counts those.
+`replay` restores a decided request after a restart: it goes in unsigned, so F1 can never
+commit or hold it again, and a committed one gets a stamp so its topic stays closed.
 
 The secret is 32 random bytes in `secret.key` in the folder given with `--data-dir`,
 created with 0600 permissions. It is never logged and never sent over the RPC. If

@@ -30,7 +30,7 @@ sys.path.insert(0, str(HERE))
 
 from uomure_v2.guard import EnvelopeGuard, GuardViolationError  # noqa: E402
 from uomure_v2.sandbox import SandboxedProtocolClient, SandboxError  # noqa: E402
-from uomure_v2.types import AgentSpec, Event, SignedEnvelope  # noqa: E402
+from uomure_v2.types import Adjudication, AgentSpec, Event, SignedEnvelope  # noqa: E402
 
 PROTOCOL = HERE / "protocols" / "F1_frozen.py"
 PROTOCOL_SHA = HERE / "protocols" / "F1_frozen.sha256"
@@ -48,6 +48,9 @@ KINDS = frozenset(
 )
 # The S4 benchmark asked the protocol for its rounds without coordinated scheduling.
 COORDINATED_SCHEDULING = False
+# What became of each commit request, as the digest counts it.
+COMMITTED, PENDING, BLOCKED = "committed", "pending", "blocked"
+OUTCOMES = frozenset({COMMITTED, PENDING, BLOCKED})
 
 
 class RpcError(Exception):
@@ -194,6 +197,12 @@ class Room:
     agents: dict[str, AgentSpec]
     events_by_id: dict[str, Event] = field(default_factory=dict)
     committed_topics: set[str] = field(default_factory=set)
+    # A person's stamp and decisions are not something F1 can record: a held request stays
+    # pending in F1 forever, and once a stamp closes its topic F1 calls it a duplicate. So
+    # the gate's outcome per request is kept here, and the digest counts these.
+    outcomes: dict[str, str] = field(default_factory=dict)
+    decided: set[str] = field(default_factory=set)
+    stamps: set[str] = field(default_factory=set)
 
 
 class Sidecar:
@@ -280,8 +289,7 @@ class Sidecar:
             "unauthenticated": [event.id for event in batch if not event.auth_valid],
         }
 
-    def adjudicate(self, params: dict[str, Any]) -> dict[str, Any]:
-        room_id, room = self._room(params)
+    def _adjudicate(self, room: Room) -> Adjudication:
         room.state_id, raw = room.client.adjudicate(
             room.state_id, room.agents, coordinated_scheduling=COORDINATED_SCHEDULING
         )
@@ -289,6 +297,35 @@ class Sidecar:
             raw, room.events_by_id, room.agents, already_committed_topics=frozenset(room.committed_topics)
         )
         room.committed_topics.update(room.events_by_id[eid].topic for eid in adj.committed_ids)
+        for ids, outcome in ((adj.committed_ids, COMMITTED), ((eid for eid, _ in adj.rejected), BLOCKED), (adj.held_for_human, PENDING)):
+            for eid in ids:
+                if eid not in room.stamps and eid not in room.decided:
+                    room.outcomes[eid] = outcome
+        return adj
+
+    @staticmethod
+    def _outcome_of(adj: Adjudication, event_id: str) -> dict[str, Any]:
+        if event_id in adj.committed_ids:
+            return {"outcome": "committed"}
+        if event_id in adj.held_for_human:
+            return {"outcome": "held"}
+        # Every commit request gets a decision; one without is not committed.
+        return {"outcome": "rejected", "reason": dict(adj.rejected).get(event_id, "no decision")}
+
+    def _commit_event(self, params: dict[str, Any], key: str) -> tuple[Event, bool]:
+        event, vouched = parse_event(_field(params, key, dict))
+        if event.kind != "commit_request":
+            raise bad(f"{key} must be a commit_request")
+        return event, vouched
+
+    def _add(self, room: Room, event: Event, vouched: bool) -> None:
+        signed = self._sign(event, vouched)
+        room.state_id = room.client.ingest(room.state_id, [signed])
+        room.events_by_id[signed.id] = signed
+
+    def adjudicate(self, params: dict[str, Any]) -> dict[str, Any]:
+        room_id, room = self._room(params)
+        adj = self._adjudicate(room)
         return {
             "room": room_id,
             "committed": list(adj.committed_ids),
@@ -297,6 +334,56 @@ class Sidecar:
             "scheduled": list(adj.scheduled_agents),
             "alerts": list(adj.conflict_alerts),
         }
+
+    def commit(self, params: dict[str, Any]) -> dict[str, Any]:
+        """One commit request through the gate: signed, ingested and adjudicated at once."""
+        room_id, room = self._room(params)
+        event, vouched = self._commit_event(params, "event")
+        if event.id in room.events_by_id:
+            raise bad("event id is already in this room")
+        self._add(room, event, vouched)
+        return {"room": room_id, "request": event.id, **self._outcome_of(self._adjudicate(room), event.id)}
+
+    def decide(self, params: dict[str, Any]) -> dict[str, Any]:
+        """A person's answer to a held request. Approving sends their stamp: a commit request
+        on the same topic, which the protocol records and which closes the topic."""
+        room_id, room = self._room(params)
+        request = _ident(params, "request")
+        held = room.events_by_id.get(request)
+        if held is None or held.kind != "commit_request":
+            raise bad("request is not a commit request in this room")
+        approved = _field(params, "approved", bool)
+        result: dict[str, Any] = {"outcome": "rejected", "reason": "denied by a person"}
+        if approved:
+            stamp, vouched = self._commit_event(params, "stamp")
+            if stamp.id in room.events_by_id or stamp.topic != held.topic:
+                raise bad("stamp must be a new commit request on the held request's topic")
+            room.stamps.add(stamp.id)
+            self._add(room, stamp, vouched)
+            result = self._outcome_of(self._adjudicate(room), stamp.id)
+        room.outcomes[request] = COMMITTED if result["outcome"] == "committed" else BLOCKED
+        room.decided.add(request)
+        return {"room": room_id, "request": request, **result}
+
+    def replay(self, params: dict[str, Any]) -> dict[str, Any]:
+        """A request the gate already decided, sent again after a restart. It goes in unsigned,
+        so the protocol can never commit or hold it a second time; a committed one is restored
+        by a stamp, so its topic stays closed."""
+        room_id, room = self._room(params)
+        event, _ = self._commit_event(params, "event")
+        outcome = _ident(params, "outcome")
+        if outcome not in OUTCOMES:
+            raise bad(f"outcome must be one of {', '.join(sorted(OUTCOMES))}")
+        if event.id not in room.events_by_id:
+            self._add(room, event, False)
+            if outcome == COMMITTED:
+                stamp, vouched = self._commit_event(params, "stamp")
+                room.stamps.add(stamp.id)
+                self._add(room, stamp, vouched)
+            self._adjudicate(room)
+        room.outcomes[event.id] = outcome
+        room.decided.add(event.id)
+        return {"room": room_id, "request": event.id, "outcome": outcome}
 
     def compile_context(self, params: dict[str, Any]) -> dict[str, Any]:
         room_id, room = self._room(params)
@@ -322,17 +409,21 @@ class Sidecar:
     def digest(self, params: dict[str, Any]) -> dict[str, Any]:
         room_id, room = self._room(params)
         digest = room.client.summarize_for_human(room.state_id)
+        counts = {outcome: 0 for outcome in OUTCOMES}
+        for outcome in room.outcomes.values():
+            counts[outcome] += 1
         return {
             "room": room_id,
             "round": digest.round,
-            "headline": digest.headline,
+            # F1's headline, counted from the gate's outcomes so a person's decisions show.
+            "headline": f"Round {digest.round}: {counts[COMMITTED]} committed, {counts[PENDING]} pending, {counts[BLOCKED]} blocked",
             "frontier": list(digest.frontier_items),
             "pending": list(digest.pending_decisions),
             "blocked": list(digest.blocked_anomalies),
             "compression": digest.compression_ratio,
         }
 
-    METHODS = ("hello", "configure_room", "drop_room", "ingest", "adjudicate", "compile_context", "digest")
+    METHODS = ("hello", "configure_room", "drop_room", "ingest", "adjudicate", "commit", "decide", "replay", "compile_context", "digest")
 
     def handle_line(self, line: str) -> dict[str, Any]:
         request_id: Any = None
