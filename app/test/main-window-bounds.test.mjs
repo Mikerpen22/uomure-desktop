@@ -1,3 +1,4 @@
+// Modified for uomure: window titles end in uomure.
 // Main process integration test for window bounds persistence, multi-display restoration,
 // and active-conversation window title updates.
 import assert from 'node:assert/strict'
@@ -34,16 +35,16 @@ test('main window restores clamped bounds on primary display and applies saved m
   assert.equal(win.isMaximized(), true, 'saved maximized state is restored once focused')
 })
 
-test('page-title-updated allows DS Bot conversation titles and blocks arbitrary titles', () => {
+test('page-title-updated allows uomure conversation titles and blocks arbitrary titles', () => {
   const win = window()
 
   let prevented = false
-  win.emit('page-title-updated', { preventDefault: () => { prevented = true } }, 'Chief — DS Bot')
+  win.emit('page-title-updated', { preventDefault: () => { prevented = true } }, 'Chief — uomure')
   assert.equal(prevented, false, 'conversation title is allowed through')
 
   prevented = false
-  win.emit('page-title-updated', { preventDefault: () => { prevented = true } }, 'DS Bot')
-  assert.equal(prevented, false, 'plain DS Bot title is allowed through')
+  win.emit('page-title-updated', { preventDefault: () => { prevented = true } }, 'uomure')
+  assert.equal(prevented, false, 'plain uomure title is allowed through')
 
   prevented = false
   win.emit('page-title-updated', { preventDefault: () => { prevented = true } }, 'http://127.0.0.1:41234/')

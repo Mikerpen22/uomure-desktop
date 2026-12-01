@@ -1,3 +1,4 @@
+// Modified for uomure: the About page names uomure.
 // Settings → About DS Bot: the version, updates for DS Bot and DSH, and the links to
 // the repository. The sidebar's cloud button shows the same update state.
 import { createElement as h, useEffect, useState } from 'react'
@@ -118,7 +119,7 @@ export function AboutPage({ useUpdate, actions, run, Section, Row, Switch = null
     h('div', { key: 'hero', className: 'bt-about-hero' },
       h('span', { className: 'bt-about-mark bt-pet-zone' }, h(BotMark, { look: MAIN_LOOK, bot: { id: 'about' }, size: 52, state: markState, live: true, gaze: true, pokeable: true })),
       h('div', { className: 'bt-about-copy' },
-        h('span', { className: 'bt-about-name' }, 'DS Bot'),
+        h('span', { className: 'bt-about-name' }, 'uomure'),
         update.current ? h('span', { className: 'bt-about-version' }, t('Version {version}', { version: update.current })) : null),
       repo ? h('a', {
         className: 'bt-star', href: repo, target: '_blank', rel: 'noopener noreferrer', title: t('Star DS Bot on GitHub'),
@@ -128,7 +129,7 @@ export function AboutPage({ useUpdate, actions, run, Section, Row, Switch = null
       stars === null ? null : h('span', { className: 'bt-star-count' }, starCount(stars))) : null),
     repo ? h('p', { key: 'ask', className: 'bt-about-ask' }, t('If DS Bot helps you, a star on GitHub helps more people find it.')) : null,
     h(Section, { key: 'updates', title: t('Updates') },
-      h(Row, { label: 'DS Bot', hint: ownRow?.hint ?? botHint(update) }, botControl, update.available && update.notesUrl ? h('a', linkProps(update.notesUrl), t("What's new")) : null),
+      h(Row, { label: 'uomure', hint: ownRow?.hint ?? botHint(update) }, botControl, update.available && update.notesUrl ? h('a', linkProps(update.notesUrl), t("What's new")) : null),
       ownRow !== null && Switch && typeof update.ownApp?.autoUpdate === 'boolean'
         ? h(Row, { label: t('Automatic updates') },
             h(Switch, { label: t('Automatic updates'), on: update.ownApp.autoUpdate, onChange: on => run(actions.setOwnAppAutoUpdate(on)) }))

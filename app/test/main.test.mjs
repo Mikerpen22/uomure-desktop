@@ -1,3 +1,4 @@
+// Modified for uomure: the tray names uomure.
 // The main process of the app: the window hides instead of closing, the tray is the way
 // back to it, and a window that is gone for good is built anew and talks to the Host that
 // runs. The Electron parts are test doubles: no display, no DSH, no data of the user.
@@ -17,7 +18,7 @@ before(async () => { await startApp() })
 test('the app starts with a window and a tray', async () => {
   await waitFor(() => window() !== undefined, 'open the window')
   await waitFor(() => state.tray !== undefined, 'build the tray')
-  assert.equal(state.tray.tooltip, 'DS Bot')
+  assert.equal(state.tray.tooltip, 'uomure')
   assert.equal(state.quits, 0, 'the app goes on')
 })
 

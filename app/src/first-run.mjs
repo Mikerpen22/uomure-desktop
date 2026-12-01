@@ -1,3 +1,4 @@
+// Modified for uomure: the default data and workspace folders are uomure's own.
 // The first start: where the app keeps its data and the Bots' files (the default places, or the
 // one folder picked from the start page), and whether it copies the Bot team of the user's own
 // DSH. The answers are kept in the app's own data.
@@ -56,7 +57,7 @@ export async function pickRoot(from, signal, ui) {
 }
 
 /** The places a first start offers. */
-export const defaultPlaces = () => ({ dataDir: join(homedir(), '.ds-bot'), workspace: join(homedir(), 'DS Bot') })
+export const defaultPlaces = () => ({ dataDir: join(homedir(), '.uomure'), workspace: join(homedir(), 'uomure') })
 
 /** The Bot team in a data folder, if it has one. */
 export function teamIn(dataDir) {

@@ -1,8 +1,8 @@
-# Modified for uomure: no update feed.
-appId: io.github.fei2411.dsbot
-productName: DS Bot
-copyright: Copyright 2026 Fei2411 and the DS Bot contributors
-artifactName: DS-Bot-${version}-${os}-${arch}.${ext}
+# Modified for uomure: app identity, no upstream GUID or package replacement, and no update feed.
+appId: app.uomure.desktop
+productName: uomure
+copyright: Copyright 2026 the uomure contributors; portions copyright 2026 Fei2411 and contributors
+artifactName: uomure-${version}-${os}-${arch}.${ext}
 directories:
   output: dist-pack
 files:
@@ -68,8 +68,6 @@ win:
       arch: [x64]
   icon: assets/icon.ico
 nsis:
-  # Preserve the GUID derived from the legacy appId so installed copies upgrade in place.
-  guid: 32c46dfc-ed78-5d41-85a4-a3c7f083f2e0
   oneClick: false
   perMachine: false
   allowElevation: false
@@ -91,7 +89,7 @@ mac:
   # Without this key macOS registers no Local Network entry for the app and
   # blocks LAN connections from tool processes outright ("No route to host").
   extendInfo:
-    NSLocalNetworkUsageDescription: DS Bot runs commands that connect to devices on your local network.
+    NSLocalNetworkUsageDescription: uomure runs commands that connect to devices on your local network.
 linux:
   # The Linux Host uses the payload's plain Node, which cannot read asar archives.
   asar: false
@@ -104,9 +102,9 @@ linux:
       arch: [x64]
   # The binary and the deb's menu entry take this name; productName has a space, which a
   # terminal command should not have.
-  executableName: dsbot
+  executableName: uomure
   # A deb needs a maintainer; package.json's author has no email, so it goes here.
-  maintainer: Fei2411 <https://github.com/Fei2411>
+  maintainer: uomure contributors
   # Links the running window to the menu entry (WM_CLASS = app id).
   syncDesktopName: true
   # The menu/taskbar reads the icon from hicolor/<size>x<size>/apps/. electron-builder installs
@@ -114,8 +112,5 @@ linux:
   # and 1024x1024 is not a registered hicolor size.
   icon: assets/icons
   category: Utility
-# Let apt replace the legacy deb instead of leaving two installed applications.
-deb:
-  fpm: ['--replaces', 'deepseek-bot', '--conflicts', 'deepseek-bot'] # legacy package
 # uomure publishes no releases yet, so the package carries no app-update.yml and never checks upstream's.
 publish: null

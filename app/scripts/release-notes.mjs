@@ -1,3 +1,4 @@
+// Modified for uomure: packages are named uomure-*, as electron-builder.yml names them.
 // Writes what a release offers for download: the "Download / 下载" table at the top of its notes,
 // SHA256SUMS.txt, and a copy of each package without the version in its name, which a fixed
 // releases/latest/download/ link can name.
@@ -32,8 +33,8 @@ export const SUMS = 'SHA256SUMS.txt'
 const START = '<!-- downloads -->'
 const END = '<!-- /downloads -->'
 
-export const packageName = (version, entry) => `DS-Bot-${version}-${entry.file}`
-export const copyName = entry => `DS-Bot-${entry.file}`
+export const packageName = (version, entry) => `uomure-${version}-${entry.file}`
+export const copyName = entry => `uomure-${entry.file}`
 
 /** @returns {string[]} the required packages of `version` that are not among `names` */
 export function missingPackages(version, names, { optionalFiles = [] } = {}) {

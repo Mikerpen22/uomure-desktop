@@ -1,3 +1,4 @@
+// Modified for uomure: the folder layer the app adds is named uomure.
 // Where a first start puts the data: the line on the start page that says so (and when a later
 // start shows it again), and the root rule of 「换个位置…」 (windows-onboarding §3, 一个位置;
 // start-window §6). No Electron here, so the tests run without it.
@@ -10,7 +11,7 @@ const { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync, statfsSync, statS
 export const DATA_DIR = 'data'
 export const WORKSPACE_DIR = 'workspace'
 // The layer the app adds inside a drive or a folder that is someone else's.
-export const LAYER = 'DS Bot'
+export const LAYER = 'uomure'
 
 /** Free bytes on the volume that holds `path`, measured at its nearest existing ancestor. */
 export function freeSpace(path) {

@@ -1,3 +1,4 @@
+// Modified for uomure: uomure's default folders.
 import assert from 'node:assert/strict'
 import fs, { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
@@ -11,7 +12,7 @@ await installHooks()
 
 const { chooseLocations, saveLocations } = await import('../src/first-run.mjs')
 const file = join(paths.userData, 'locations.json')
-const defaults = { dataDir: join(paths.root, '.ds-bot'), workspace: join(paths.root, 'DS Bot') }
+const defaults = { dataDir: join(paths.root, '.uomure'), workspace: join(paths.root, 'uomure') }
 
 delete process.env.DS_BOT_HOME
 process.env.HOME = paths.root

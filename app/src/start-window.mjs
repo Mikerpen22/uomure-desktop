@@ -1,3 +1,4 @@
+// Modified for uomure: the start window, its details and its saved log name uomure.
 // The start window (docs/plans/2026-10-26-start-window.md §1, §8, §11; windows-onboarding §3): the
 // app's own small window that shows start/start.html while the engine boots. It holds the
 // start's state and sends the page the whole of it on every change; at the end it grows into the
@@ -257,7 +258,7 @@ export function startSnapshot(state, now) {
   return snapshot
 }
 
-export const detailsText = ({ version, platform, arch, reason, lines }) => [`DS Bot ${version} (${platform} ${arch})`, `reason: ${reason}`, '', ...lines].join('\n')
+export const detailsText = ({ version, platform, arch, reason, lines }) => [`uomure ${version} (${platform} ${arch})`, `reason: ${reason}`, '', ...lines].join('\n')
 
 const note = message => { console.log(`DS Bot: start window: ${message}`) }
 // The page sends a button's detail as { value }; anything else counts as none.
@@ -354,7 +355,7 @@ export class StartWindow {
     const win = new BrowserWindow({
       ...rect,
       useContentSize: true, resizable: false, maximizable: false, fullscreenable: false, minimizable: true,
-      show: false, title: 'DS Bot', icon: this.#o.icon,
+      show: false, title: 'uomure', icon: this.#o.icon,
       backgroundColor: material ? '#00000000' : colors.main,
       // Frameless with the system window controls over the page's empty 40 px band.
       ...frameOptions(process.platform, material, { color: material ? '#00000000' : colors.main, symbolColor: colors.ink }),
@@ -896,7 +897,7 @@ export class StartWindow {
     const reason = this.#state.failure?.reason ?? 'other'
     const text = detailsText({ version, platform: process.platform, arch: process.arch, reason, lines: this.#o.log.tail(SAVED_LINES) })
     try {
-      const filePath = await saveAs(this.#window, 'DS-Bot-log.txt')
+      const filePath = await saveAs(this.#window, 'uomure-log.txt')
       if (!filePath) return
       await writeFile(filePath, text, 'utf8')
       note(`the log was saved to ${filePath}`)

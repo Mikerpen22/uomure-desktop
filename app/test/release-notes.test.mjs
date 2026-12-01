@@ -1,3 +1,4 @@
+// Modified for uomure: packages are named uomure-*.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -15,22 +16,22 @@ const names = version => PACKAGES.map(entry => packageName(version, entry))
 const MB = 1024 ** 2
 
 test('the packages carry the names electron-builder gives them, and copies drop the version', () => {
-  assert.match(read('../electron-builder.yml'), /^artifactName: DS-Bot-\$\{version\}-\$\{os\}-\$\{arch\}\.\$\{ext\}$/mu)
+  assert.match(read('../electron-builder.yml'), /^artifactName: uomure-\$\{version\}-\$\{os\}-\$\{arch\}\.\$\{ext\}$/mu)
   assert.deepEqual(names('0.2.3'), [
-    'DS-Bot-0.2.3-win-x64.exe',
-    'DS-Bot-0.2.3-mac-arm64.zip',
-    'DS-Bot-0.2.3-mac-x64.zip',
-    'DS-Bot-0.2.3-linux-x86_64.AppImage',
-    'DS-Bot-0.2.3-linux-amd64.deb',
-    'DS-Bot-0.2.3-android.apk',
+    'uomure-0.2.3-win-x64.exe',
+    'uomure-0.2.3-mac-arm64.zip',
+    'uomure-0.2.3-mac-x64.zip',
+    'uomure-0.2.3-linux-x86_64.AppImage',
+    'uomure-0.2.3-linux-amd64.deb',
+    'uomure-0.2.3-android.apk',
   ])
   assert.deepEqual(PACKAGES.map(copyName), [
-    'DS-Bot-win-x64.exe',
-    'DS-Bot-mac-arm64.zip',
-    'DS-Bot-mac-x64.zip',
-    'DS-Bot-linux-x86_64.AppImage',
-    'DS-Bot-linux-amd64.deb',
-    'DS-Bot-android.apk',
+    'uomure-win-x64.exe',
+    'uomure-mac-arm64.zip',
+    'uomure-mac-x64.zip',
+    'uomure-linux-x86_64.AppImage',
+    'uomure-linux-amd64.deb',
+    'uomure-android.apk',
   ])
 })
 
@@ -44,7 +45,7 @@ test('the table lists Windows first, then macOS, Linux and Android, and says whi
   const block = downloadBlock({ version: '0.2.3', sizes })
   const rows = block.split('\n').filter(line => line.startsWith('| ') && !line.startsWith('| System'))
   assert.equal(rows.length, 6)
-  assert.match(rows[0], /^\| \*\*Windows 10\/11 \(64-bit \/ 64 位\)\*\*<br>Double-click to install \/ 双击安装 \| \[DS-Bot-0\.2\.3-win-x64\.exe\]\(https:\/\/github\.com\/Fei-Craft\/DS-Bot\/releases\/download\/v0\.2\.3\/DS-Bot-0\.2\.3-win-x64\.exe\) \| 100 MB \|$/u)
+  assert.match(rows[0], /^\| \*\*Windows 10\/11 \(64-bit \/ 64 位\)\*\*<br>Double-click to install \/ 双击安装 \| \[uomure-0\.2\.3-win-x64\.exe\]\(https:\/\/github\.com\/Fei-Craft\/DS-Bot\/releases\/download\/v0\.2\.3\/uomure-0\.2\.3-win-x64\.exe\) \| 100 MB \|$/u)
   assert.match(rows[1], /^\| macOS, Apple chip .*mac-arm64\.zip.*\| 200 MB \|$/u)
   assert.match(rows[2], /^\| macOS, Intel .*mac-x64\.zip.*\| 300 MB \|$/u)
   assert.match(rows[3], /^\| Linux, AppImage .*linux-x86_64\.AppImage.*\| 400 MB \|$/u)
@@ -59,7 +60,7 @@ test('the table lists Windows first, then macOS, Linux and Android, and says whi
 test('a mirror comes before GitHub, and a fork links to its own releases', () => {
   const sizes = Object.fromEntries(names('0.2.3').map(name => [name, MB]))
   const block = downloadBlock({ version: '0.2.3', sizes, repo: 'someone/DS-Bot', mirror: 'https://mirror.example/ds-bot/v0.2.3/' })
-  assert.match(block, /\| DS-Bot-0\.2\.3-win-x64\.exe: \[Mirror \/ 国内镜像\]\(https:\/\/mirror\.example\/ds-bot\/v0\.2\.3\/DS-Bot-0\.2\.3-win-x64\.exe\) · \[GitHub\]\(https:\/\/github\.com\/someone\/DS-Bot\/releases\/download\/v0\.2\.3\/DS-Bot-0\.2\.3-win-x64\.exe\) \|/u)
+  assert.match(block, /\| uomure-0\.2\.3-win-x64\.exe: \[Mirror \/ 国内镜像\]\(https:\/\/mirror\.example\/ds-bot\/v0\.2\.3\/uomure-0\.2\.3-win-x64\.exe\) · \[GitHub\]\(https:\/\/github\.com\/someone\/DS-Bot\/releases\/download\/v0\.2\.3\/uomure-0\.2\.3-win-x64\.exe\) \|/u)
   assert.doesNotMatch(block, /Fei-Craft/u)
 })
 
@@ -68,26 +69,26 @@ test('SHA256SUMS.txt lists each present package under both of its names and omit
   const lines = checksums('0.2.3', hashes).split('\n')
   assert.equal(lines.pop(), '')
   assert.equal(lines.length, 12)
-  assert.equal(lines[0], `${'0'.repeat(64)}  DS-Bot-0.2.3-win-x64.exe`)
-  assert.equal(lines[1], `${'0'.repeat(64)}  DS-Bot-win-x64.exe`)
-  assert.equal(lines[9], `${'4'.repeat(64)}  DS-Bot-linux-amd64.deb`)
-  assert.equal(lines[11], `${'5'.repeat(64)}  DS-Bot-android.apk`)
+  assert.equal(lines[0], `${'0'.repeat(64)}  uomure-0.2.3-win-x64.exe`)
+  assert.equal(lines[1], `${'0'.repeat(64)}  uomure-win-x64.exe`)
+  assert.equal(lines[9], `${'4'.repeat(64)}  uomure-linux-amd64.deb`)
+  assert.equal(lines[11], `${'5'.repeat(64)}  uomure-android.apk`)
 
   const partialHashes = { ...hashes }
-  delete partialHashes['DS-Bot-0.2.3-android.apk']
-  delete partialHashes['DS-Bot-0.2.3-mac-x64.zip']
+  delete partialHashes['uomure-0.2.3-android.apk']
+  delete partialHashes['uomure-0.2.3-mac-x64.zip']
   const partialSums = checksums('0.2.3', partialHashes)
   assert.doesNotMatch(partialSums, /android\.apk|mac-x64\.zip|undefined/u)
   assert.equal(partialSums.trim().split('\n').length, 8)
 })
 
 test('a missing package is named; optionalFiles excludes intentionally skipped or pending packages', () => {
-  const present = ['DS-Bot-0.2.3-win-x64.exe', 'DS-Bot-0.2.3-win-x64.exe.blockmap', 'DS-Bot-mac-arm64.zip', 'DS-Bot-0.2.2-mac-x64.zip',
-    'DS-Bot-0.2.3-linux-x86_64.AppImage', 'DS-Bot-0.2.3-linux-amd64.deb', 'latest.yml']
-  assert.deepEqual(missingPackages('0.2.3', present), ['DS-Bot-0.2.3-mac-arm64.zip', 'DS-Bot-0.2.3-mac-x64.zip', 'DS-Bot-0.2.3-android.apk'])
+  const present = ['uomure-0.2.3-win-x64.exe', 'uomure-0.2.3-win-x64.exe.blockmap', 'uomure-mac-arm64.zip', 'uomure-0.2.2-mac-x64.zip',
+    'uomure-0.2.3-linux-x86_64.AppImage', 'uomure-0.2.3-linux-amd64.deb', 'latest.yml']
+  assert.deepEqual(missingPackages('0.2.3', present), ['uomure-0.2.3-mac-arm64.zip', 'uomure-0.2.3-mac-x64.zip', 'uomure-0.2.3-android.apk'])
   assert.deepEqual(
     missingPackages('0.2.3', present, { optionalFiles: ['mac-x64.zip', 'android.apk'] }),
-    ['DS-Bot-0.2.3-mac-arm64.zip'],
+    ['uomure-0.2.3-mac-arm64.zip'],
   )
   assert.deepEqual(missingPackages('0.2.3', names('0.2.3')), [])
 })
@@ -101,10 +102,10 @@ test('reused external Android APK points at its historical release and pending m
   assert.throws(() => parseExternalPackageSpec('unknown.bin=0.4.0'), /Unknown package key/u)
 
   const sizes = {
-    'DS-Bot-0.4.2-win-x64.exe': 120 * MB,
-    'DS-Bot-0.4.2-mac-arm64.zip': 150 * MB,
-    'DS-Bot-0.4.2-linux-x86_64.AppImage': 140 * MB,
-    'DS-Bot-0.4.2-linux-amd64.deb': 130 * MB,
+    'uomure-0.4.2-win-x64.exe': 120 * MB,
+    'uomure-0.4.2-mac-arm64.zip': 150 * MB,
+    'uomure-0.4.2-linux-x86_64.AppImage': 140 * MB,
+    'uomure-0.4.2-linux-amd64.deb': 130 * MB,
   }
   const block = downloadBlock({
     version: '0.4.2',
@@ -118,7 +119,7 @@ test('reused external Android APK points at its historical release and pending m
   )
   assert.match(
     block,
-    /\| Android \(phone app \/ 手机 App\) \| \[DS-Bot-0\.4\.0-android\.apk\]\(https:\/\/github\.com\/Fei-Craft\/DS-Bot\/releases\/download\/v0\.4\.0\/DS-Bot-0\.4\.0-android\.apk\) \*\(unchanged since v0\.4\.0 \/ 同 v0\.4\.0\)\* \| 62 MB \|/u,
+    /\| Android \(phone app \/ 手机 App\) \| \[uomure-0\.4\.0-android\.apk\]\(https:\/\/github\.com\/Fei-Craft\/DS-Bot\/releases\/download\/v0\.4\.0\/uomure-0\.4\.0-android\.apk\) \*\(unchanged since v0\.4\.0 \/ 同 v0\.4\.0\)\* \| 62 MB \|/u,
   )
 
   // Versioned mirror URLs rewrite /v0.4.2 -> /v0.4.0 for reused packages so they never 404.
@@ -131,9 +132,9 @@ test('reused external Android APK points at its historical release and pending m
   })
   assert.match(
     withVersionedMirror,
-    /DS-Bot-0\.4\.0-android\.apk: \[Mirror \/ 国内镜像\]\(https:\/\/mirror\.example\/ds-bot\/v0\.4\.0\/DS-Bot-0\.4\.0-android\.apk\) · \[GitHub\]\(https:\/\/github\.com\/Fei-Craft\/DS-Bot\/releases\/download\/v0\.4\.0\/DS-Bot-0\.4\.0-android\.apk\)/u,
+    /uomure-0\.4\.0-android\.apk: \[Mirror \/ 国内镜像\]\(https:\/\/mirror\.example\/ds-bot\/v0\.4\.0\/uomure-0\.4\.0-android\.apk\) · \[GitHub\]\(https:\/\/github\.com\/Fei-Craft\/DS-Bot\/releases\/download\/v0\.4\.0\/uomure-0\.4\.0-android\.apk\)/u,
   )
-  assert.doesNotMatch(withVersionedMirror, /v0\.4\.2\/DS-Bot-0\.4\.0-android\.apk/u)
+  assert.doesNotMatch(withVersionedMirror, /v0\.4\.2\/uomure-0\.4\.0-android\.apk/u)
 
   // Flat mirror URLs (without version segment) keep their base intact.
   const withFlatMirror = downloadBlock({
@@ -145,7 +146,7 @@ test('reused external Android APK points at its historical release and pending m
   })
   assert.match(
     withFlatMirror,
-    /DS-Bot-0\.4\.0-android\.apk: \[Mirror \/ 国内镜像\]\(https:\/\/dl\.dsbot\.app\/DS-Bot-0\.4\.0-android\.apk\)/u,
+    /uomure-0\.4\.0-android\.apk: \[Mirror \/ 国内镜像\]\(https:\/\/dl\.dsbot\.app\/uomure-0\.4\.0-android\.apk\)/u,
   )
 })
 
@@ -169,14 +170,14 @@ test('the script hashes and copies the packages and prints the notes', (t) => {
   const to = join(work, 'attach')
   mkdirSync(from)
   for (const name of names('0.2.3')) writeFileSync(join(from, name), `package ${name}`)
-  writeFileSync(join(from, 'DS-Bot-0.2.3-win-x64.exe.blockmap'), 'map')
+  writeFileSync(join(from, 'uomure-0.2.3-win-x64.exe.blockmap'), 'map')
   writeFileSync(join(work, 'notes.md'), '- Fixed it\n')
   const env = { ...process.env, GITHUB_REPOSITORY: '', MIRROR_BASE: '' }
   const run = spawnSync(process.execPath, [script, '0.2.3', from, to, join(work, 'notes.md')], { encoding: 'utf8', env })
   assert.equal(run.status, 0, run.stderr)
   assert.ok(run.stdout.startsWith('<!-- downloads -->\n## Download / 下载\n'))
   assert.ok(run.stdout.endsWith('<!-- /downloads -->\n\n- Fixed it\n'))
-  assert.match(run.stdout, /\/Fei-Craft\/DS-Bot\/releases\/download\/v0\.2\.3\/DS-Bot-0\.2\.3-win-x64\.exe/u)
+  assert.match(run.stdout, /\/Fei-Craft\/DS-Bot\/releases\/download\/v0\.2\.3\/uomure-0\.2\.3-win-x64\.exe/u)
   assert.deepEqual(readdirSync(to).sort(), [...PACKAGES.map(copyName), 'SHA256SUMS.txt'].sort())
   const sums = readFileSync(join(to, 'SHA256SUMS.txt'), 'utf8')
   for (const entry of PACKAGES) {
@@ -199,7 +200,7 @@ test('two-stage release manifest workflow: primary release skips Android + marks
   mkdirSync(x64From)
 
   for (const file of ['win-x64.exe', 'mac-arm64.zip', 'linux-x86_64.AppImage', 'linux-amd64.deb']) {
-    writeFileSync(join(primaryFrom, `DS-Bot-0.4.2-${file}`), `primary ${file}`)
+    writeFileSync(join(primaryFrom, `uomure-0.4.2-${file}`), `primary ${file}`)
   }
   writeFileSync(join(work, 'notes.md'), '### Fixed\n\n- Hotfix item\n')
   const env = { ...process.env, GITHUB_REPOSITORY: '', MIRROR_BASE: '' }
@@ -217,14 +218,14 @@ test('two-stage release manifest workflow: primary release skips Android + marks
   ], { encoding: 'utf8', env })
   assert.equal(stage1.status, 0, stage1.stderr)
   assert.match(stage1.stdout, /Building… \/ 构建中…/u)
-  assert.match(stage1.stdout, /releases\/download\/v0\.4\.1\/DS-Bot-0\.4\.1-android\.apk/u)
+  assert.match(stage1.stdout, /releases\/download\/v0\.4\.1\/uomure-0\.4\.1-android\.apk/u)
   const stage1Sums = readFileSync(join(primaryTo, 'SHA256SUMS.txt'), 'utf8')
   assert.doesNotMatch(stage1Sums, /mac-x64\.zip|android\.apk/u)
-  assert.match(stage1Sums, /DS-Bot-0\.4\.2-mac-arm64\.zip/u)
+  assert.match(stage1Sums, /uomure-0\.4\.2-mac-arm64\.zip/u)
 
   // Stage 2: async macOS x64 finishes and merges into manifest + existing release body.
   writeFileSync(join(work, 'notes-after-stage1.md'), stage1.stdout)
-  writeFileSync(join(x64From, 'DS-Bot-0.4.2-mac-x64.zip'), 'intel mac bundle')
+  writeFileSync(join(x64From, 'uomure-0.4.2-mac-x64.zip'), 'intel mac bundle')
   const stage2 = spawnSync(process.execPath, [
     script,
     '0.4.2',
@@ -235,8 +236,8 @@ test('two-stage release manifest workflow: primary release skips Android + marks
   ], { encoding: 'utf8', env })
   assert.equal(stage2.status, 0, stage2.stderr)
   assert.doesNotMatch(stage2.stdout, /Building…/u)
-  assert.match(stage2.stdout, /releases\/download\/v0\.4\.2\/DS-Bot-0\.4\.2-mac-x64\.zip/u)
-  assert.match(stage2.stdout, /releases\/download\/v0\.4\.1\/DS-Bot-0\.4\.1-android\.apk/u)
+  assert.match(stage2.stdout, /releases\/download\/v0\.4\.2\/uomure-0\.4\.2-mac-x64\.zip/u)
+  assert.match(stage2.stdout, /releases\/download\/v0\.4\.1\/uomure-0\.4\.1-android\.apk/u)
   assert.equal(stage2.stdout.split('## Download / 下载').length, 2, 'download table must be replaced idempotently')
   assert.ok(stage2.stdout.endsWith('### Fixed\n\n- Hotfix item\n'))
 
@@ -256,9 +257,9 @@ test('two-stage release manifest workflow: primary release skips Android + marks
   // Stage 2 SHA256SUMS.txt contains all 5 built desktop packages (including mac-x64) and still omits reused Android.
   const stage2Sums = readFileSync(join(x64To, 'SHA256SUMS.txt'), 'utf8')
   const x64Hash = createHash('sha256').update('intel mac bundle').digest('hex')
-  assert.ok(stage2Sums.includes(`${x64Hash}  DS-Bot-0.4.2-mac-x64.zip\n`))
-  assert.ok(stage2Sums.includes(`${x64Hash}  DS-Bot-mac-x64.zip\n`))
-  assert.ok(stage2Sums.includes('DS-Bot-0.4.2-win-x64.exe\n'))
+  assert.ok(stage2Sums.includes(`${x64Hash}  uomure-0.4.2-mac-x64.zip\n`))
+  assert.ok(stage2Sums.includes(`${x64Hash}  uomure-mac-x64.zip\n`))
+  assert.ok(stage2Sums.includes('uomure-0.4.2-win-x64.exe\n'))
   assert.doesNotMatch(stage2Sums, /android\.apk/u)
 })
 
@@ -268,7 +269,7 @@ test('the script stops when a package is missing, so the release is not marked L
   for (const name of names('0.2.3').slice(1)) writeFileSync(join(work, name), name)
   const run = spawnSync(process.execPath, [script, '0.2.3', work, join(work, 'attach')], { encoding: 'utf8' })
   assert.equal(run.status, 1)
-  assert.match(run.stderr, /has no DS-Bot-0\.2\.3-win-x64\.exe$/mu)
+  assert.match(run.stderr, /has no uomure-0\.2\.3-win-x64\.exe$/mu)
 })
 
 // A releases/latest link must never reach a release before primary builds + npm publish finish,

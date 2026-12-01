@@ -1,6 +1,7 @@
+// Modified for uomure: the window title names uomure.
 import { useEffect } from 'react'
 
-export const APP_TITLE = 'DS Bot'
+export const APP_TITLE = 'uomure'
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]+/gu
 
 export function formatWindowTitle(name) {

@@ -1,3 +1,4 @@
+// Modified for uomure: the About page names uomure.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -44,7 +45,7 @@ function page(update) {
   const tree = AboutPage({ useUpdate: select => select(update), actions, run, Section: 'section', Row: 'row', Switch: 'switch' })
   const find = (node, pick) => (Array.isArray(node) ? node.flatMap(one => find(one, pick))
     : node && typeof node === 'object' ? [...pick(node), ...find(node.children, pick)] : [])
-  const [row] = find(tree, node => (node.props?.label === 'DS Bot' ? [node] : []))
+  const [row] = find(tree, node => (node.props?.label === 'uomure' ? [node] : []))
   const [autoRow] = find(tree, node => (node.props?.label === 'Automatic updates' ? [node] : []))
   const [autoSwitch] = find(autoRow?.children ?? [], node => (node.type === 'switch' ? [node] : []))
   const buttons = find(row?.children ?? [], node => (node.type === 'button' ? [node] : []))

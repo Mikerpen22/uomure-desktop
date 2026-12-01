@@ -1,9 +1,10 @@
+// Modified for uomure: the page title is uomure.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { brandHtml, install } from '../src/host/branding.js'
 import { installTitle } from '../src/client/branding.js'
 
-test('the browser title stays DS Bot after the host script updates it', () => {
+test('the browser title stays uomure after the host script updates it', () => {
   let callback
   let disconnected = false
   class Observer {
@@ -13,22 +14,22 @@ test('the browser title stays DS Bot after the host script updates it', () => {
   }
   const document = { title: 'DeepSeek Harness', head: { querySelector: () => ({}) } }
   const dispose = installTitle(document, Observer)
-  assert.equal(document.title, 'DS Bot')
+  assert.equal(document.title, 'uomure')
   document.title = 'DeepSeek Harness'
   callback()
-  assert.equal(document.title, 'DS Bot')
+  assert.equal(document.title, 'uomure')
   dispose()
   assert.equal(disconnected, true)
 })
 
-test('a document without a title element still gets the DS Bot title', () => {
+test('a document without a title element still gets the uomure title', () => {
   class Observer {
     observe() { assert.fail('nothing to observe') }
     disconnect() {}
   }
   const document = { title: 'DeepSeek Harness', head: { querySelector: () => null } }
   const dispose = installTitle(document, Observer)
-  assert.equal(document.title, 'DS Bot')
+  assert.equal(document.title, 'uomure')
   assert.doesNotThrow(dispose)
 })
 
@@ -51,11 +52,11 @@ test('a title element created by setting document.title is observed', () => {
     head: { querySelector: () => titleElement },
   }
   const dispose = installTitle(document, Observer)
-  assert.equal(document.title, 'DS Bot')
+  assert.equal(document.title, 'uomure')
   assert.equal(observed, titleElement)
   document.title = 'DeepSeek Harness'
   callback()
-  assert.equal(document.title, 'DS Bot')
+  assert.equal(document.title, 'uomure')
   dispose()
 })
 

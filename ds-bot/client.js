@@ -57137,7 +57137,7 @@ function BrandMark({ size = 24 }) {
   return (0, import_react50.createElement)("span", { className: "bt-brand-whale" }, (0, import_react50.createElement)(BotMark, { look: MAIN_LOOK, size }));
 }
 function BrandName() {
-  return (0, import_react50.createElement)("span", { style: { fontWeight: 600, fontSize: 14 } }, "DS Bot");
+  return (0, import_react50.createElement)("span", { style: { fontWeight: 600, fontSize: 14 } }, "uomure");
 }
 var SIDEBAR_CSS = `
 .bt-confirm{width:100%;max-width:260px;box-sizing:border-box;padding:10px 12px 12px;display:flex;flex-direction:column;gap:10px}
@@ -58987,7 +58987,7 @@ function AboutPage({ useUpdate, actions, run: run2, Section: Section2, Row: Row4
       (0, import_react54.createElement)(
         "div",
         { className: "bt-about-copy" },
-        (0, import_react54.createElement)("span", { className: "bt-about-name" }, "DS Bot"),
+        (0, import_react54.createElement)("span", { className: "bt-about-name" }, "uomure"),
         update.current ? (0, import_react54.createElement)("span", { className: "bt-about-version" }, t("Version {version}", { version: update.current })) : null
       ),
       repo ? (0, import_react54.createElement)(
@@ -59008,7 +59008,7 @@ function AboutPage({ useUpdate, actions, run: run2, Section: Section2, Row: Row4
     (0, import_react54.createElement)(
       Section2,
       { key: "updates", title: t("Updates") },
-      (0, import_react54.createElement)(Row4, { label: "DS Bot", hint: ownRow?.hint ?? botHint(update) }, botControl, update.available && update.notesUrl ? (0, import_react54.createElement)("a", linkProps(update.notesUrl), t("What's new")) : null),
+      (0, import_react54.createElement)(Row4, { label: "uomure", hint: ownRow?.hint ?? botHint(update) }, botControl, update.available && update.notesUrl ? (0, import_react54.createElement)("a", linkProps(update.notesUrl), t("What's new")) : null),
       ownRow !== null && Switch3 && typeof update.ownApp?.autoUpdate === "boolean" ? (0, import_react54.createElement)(
         Row4,
         { label: t("Automatic updates") },
@@ -75255,7 +75255,7 @@ function notifyKind({ before, after, viewing, focused, enabled, muted, group }) 
 function noticeText({ title, kind }) {
   const name = String(title ?? "").trim().slice(0, 60);
   const body = t(kind === "question" ? "Waiting for you" : "A new reply is waiting");
-  return { title: name === "" ? "DS Bot" : name, body };
+  return { title: name === "" ? "uomure" : name, body };
 }
 function readNotifyPrefs(raw) {
   try {
@@ -83669,7 +83669,7 @@ function listedOpener({ list, open, refresh, current: current2, begin, done, fai
 // src/client/branding.js
 function installTitle(document2, Observer = globalThis.MutationObserver) {
   const update = () => {
-    if (document2.title !== "DS Bot") document2.title = "DS Bot";
+    if (document2.title !== "uomure") document2.title = "uomure";
   };
   update();
   const title = document2.head?.querySelector("title") ?? null;

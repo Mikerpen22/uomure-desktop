@@ -1,3 +1,4 @@
+// Modified for uomure: a notification without a title names uomure.
 import { t } from './i18n.js'
 
 // Notifications for a window the user is not looking at (#1504): which events deserve
@@ -43,7 +44,7 @@ export function notifyKind({ before, after, viewing, focused, enabled, muted, gr
 export function noticeText({ title, kind }) {
   const name = String(title ?? '').trim().slice(0, 60)
   const body = t(kind === 'question' ? 'Waiting for you' : 'A new reply is waiting')
-  return { title: name === '' ? 'DS Bot' : name, body }
+  return { title: name === '' ? 'uomure' : name, body }
 }
 
 /**

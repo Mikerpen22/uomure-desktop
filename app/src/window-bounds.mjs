@@ -1,3 +1,4 @@
+// Modified for uomure: window titles end in uomure.
 // Persists and restores the main window's size, position, and maximized state in Electron's
 // userData directory (never in DSH_HOME). Clamps restored bounds onto available displays so
 // unplugging or resizing a monitor never leaves the window off-screen.
@@ -10,7 +11,7 @@ import { dirname } from 'node:path'
 export const WINDOW_BOUNDS_FILE = 'window-bounds.json'
 export const MIN_WINDOW_SIZE = Object.freeze({ width: 508, height: 480 })
 
-const APP_TITLE = 'DS Bot'
+const APP_TITLE = 'uomure'
 const TITLE_SUFFIX = ` — ${APP_TITLE}`
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/u
 

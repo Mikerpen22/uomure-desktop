@@ -1,6 +1,7 @@
+// Modified for uomure: the page title names uomure.
 export function installTitle(document, Observer = globalThis.MutationObserver) {
   const update = () => {
-    if (document.title !== 'DS Bot') document.title = 'DS Bot'
+    if (document.title !== 'uomure') document.title = 'uomure'
   }
   update()
   const title = document.head?.querySelector('title') ?? null

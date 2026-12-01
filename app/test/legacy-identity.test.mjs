@@ -1,3 +1,4 @@
+// Modified for uomure: uomure's app name, and an installer GUID of its own.
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -6,7 +7,6 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import { parse } from 'yaml'
-import { UUID } from 'builder-util-runtime'
 import { APP_ID, configureIdentity, LEGACY_ARTIFACT_PREFIX, LEGACY_PRODUCT_NAME, mockKeychainArgs } from '../src/legacy.mjs'
 
 function fixture({ saved = [], packaged = true, initialSwitches = [] } = {}) {
@@ -46,7 +46,7 @@ for (const platform of ['win32', 'darwin', 'linux']) {
     } else {
       assert.deepEqual(f.names, [LEGACY_PRODUCT_NAME])
       f.app.emit('ready')
-      assert.deepEqual(f.names, [LEGACY_PRODUCT_NAME, 'DS Bot'])
+      assert.deepEqual(f.names, [LEGACY_PRODUCT_NAME, 'uomure'])
     }
   })
 }
@@ -148,9 +148,9 @@ for (const suffix of ['mac-arm64.zip', 'mac-x64.zip', 'linux-amd64.deb']) {
 }
 
 
-test('renaming the Windows application preserves the published installer GUID', () => {
+// The installer GUID comes from uomure's own app id, so a uomure install never replaces upstream's.
+test('the Windows installer GUID is derived from the app id, not inherited', () => {
   const config = parse(readFileSync(new URL('../electron-builder.yml', import.meta.url), 'utf8'))
-  const published = UUID.v5('io.github.fei2411.deepseekbot', UUID.parse('50e065bc-3134-11e6-9bab-38c9862bdaf3'))
   assert.equal(config.appId, APP_ID)
-  assert.equal(config.nsis.guid, published)
+  assert.equal(config.nsis.guid, undefined)
 })

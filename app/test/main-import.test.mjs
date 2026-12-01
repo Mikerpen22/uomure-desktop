@@ -1,3 +1,4 @@
+// Modified for uomure: uomure's default data folder.
 // The first start of an app whose user has a team in their own DSH: the start page offers it on
 // the import card instead of message boxes, the copy shows its steps on the copying card, and the
 // engine starts on the copied team. The home and the DSH home are throwaway folders, so the test
@@ -56,15 +57,15 @@ test('the first start offers the DSH team on the import card, copies it on cards
   state.ipc.get('ds-bot:start-act')({ sender: start.webContents, senderFrame: start.webContents.mainFrame }, 'importOption', { option: 'regen', value: true })
   await waitFor(() => startState().card.options.regen === true, 'tick the option on the card')
   await startAct('answer', 'copy')
-  await waitFor(() => existsSync(join(home, '.ds-bot', 'bot', 'imported.json')), 'copy the team')
+  await waitFor(() => existsSync(join(home, '.uomure', 'bot', 'imported.json')), 'copy the team')
   await waitFor(() => window()?.loaded.some(url => url.includes('token=')), 'start the copied team')
   const steps = cards().filter(card => card.kind === 'copying').map(card => card.step)
   assert.ok(steps.includes(1) && steps.includes(2) && steps.at(-1) === 3, `the copy shows its three steps (${steps.join(',')})`)
   assert.equal(startState().card, undefined, 'the copying card goes once the team\'s engine is up')
   assert.deepEqual(startState().done, ['data', 'import', 'engine'], 'the import\'s stage is done, and the engine\'s again')
-  assert.ok(existsSync(join(home, 'DS Bot', 'draft.md')), 'the work files came along')
-  assert.equal(existsSync(join(home, 'DS Bot', 'node_modules')), false, 'the regenerable folders did not')
-  assert.equal(JSON.parse(readFileSync(join(paths.userData, 'locations.json'), 'utf8')).dataDir, join(home, '.ds-bot'))
+  assert.ok(existsSync(join(home, 'uomure', 'draft.md')), 'the work files came along')
+  assert.equal(existsSync(join(home, 'uomure', 'node_modules')), false, 'the regenerable folders did not')
+  assert.equal(JSON.parse(readFileSync(join(paths.userData, 'locations.json'), 'utf8')).dataDir, join(home, '.uomure'))
   assert.deepEqual(messageBoxes(), [], 'no message box on the way')
   assert.equal(hostState.starts, 3, 'the warm engine, the chats\' check and the team\'s engine')
   // On Linux the check's Host runs from the runtime folder, as the team's does.
