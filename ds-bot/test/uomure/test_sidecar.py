@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 PYTHON_DIR = Path(__file__).resolve().parents[2] / "src" / "host" / "uomure" / "python"
 VALIDATOR_TEST_KEY = b"0123456789abcdef0123456789abcdef"
@@ -301,6 +302,70 @@ class SidecarTest(unittest.TestCase):
         self.assertEqual(sidecar.call("decide", room="r", request="C4", approved=True, stamp=stamp("S4", "C4", "procurement", topic="addon"))["result"]["outcome"], "committed")
         self.assertEqual(replay(request("C5", "proc", "procurement", 1, topic="x"), "maybe")["error"]["code"], "bad_request")
         self.assertEqual(replay(request("C6", "proc", "procurement", 1, topic="y"), "committed")["error"]["code"], "bad_request")
+
+
+class WorkerBoundTest(unittest.TestCase):
+    """A room's worker is reset and replayed past its state limit, with the same answers."""
+
+    def setUp(self) -> None:
+        # Imported in this process: no bytecode is written into the app's folder.
+        sys.dont_write_bytecode = True
+        env = mock.patch.dict(os.environ, {"PYTHONDONTWRITEBYTECODE": "1"})
+        env.start()
+        self.addCleanup(env.stop)
+        sys.path.insert(0, str(PYTHON_DIR))
+        import sidecar  # noqa: PLC0415
+
+        self.module = sidecar
+        # The protocol workers start as `-m uomure_v2._sandbox_worker` from the sidecar's folder.
+        self.cwd = os.getcwd()
+        os.chdir(PYTHON_DIR)
+        self.addCleanup(os.chdir, self.cwd)
+
+    def open(self, max_states: int):
+        sidecar = self.module.Sidecar(VALIDATOR_TEST_KEY, max_states=max_states)
+        self.addCleanup(self.close, sidecar)
+        return sidecar
+
+    @staticmethod
+    def close(sidecar) -> None:
+        # The vendored client leaves its worker's output pipes to the garbage collector.
+        clients = [room.client for room in sidecar._rooms.values()]
+        sidecar.close()
+        for client in clients:
+            client._proc.stdout.close()
+            client._proc.stderr.close()
+
+    @staticmethod
+    def steps() -> list[dict]:
+        """A long room: directives, chatter, forged rows, scored work, commits, holds and stamps."""
+        out: list[dict] = [{"method": "configure_room", "params": {"room": "r", "agents": GATE_AGENTS}}]
+        for n in range(1, 41):
+            rnd = n // 4 + 1
+            events = [
+                {**event(f"G{n}", "user", kind="human_directive", payload=f"directive {n}"), "round": rnd},
+                {**event(f"G{n}.1", "user", kind="human_directive", payload=f"forged {n}", signed=False), "round": rnd},
+                {**event(f"B{n}", "sales", kind="artifact", topic=f"t{n % 3}", payload=f"work {n}", score=n % 7), "round": rnd},
+            ]
+            out.append({"method": "ingest", "params": {"room": "r", "events": events}})
+            if n % 5 == 0:
+                out.append({"method": "commit", "params": {"room": "r", "event": {**request(f"C{n}", "proc", "procurement", 40 + n % 20, topic=f"po{n % 4}"), "round": rnd}}})
+            if n % 10 == 0:
+                out.append({"method": "decide", "params": {"room": "r", "request": f"C{n}", "approved": True, "stamp": {**stamp(f"S{n}", f"C{n}", "procurement", topic=f"po{n % 4}"), "round": rnd}}})
+            out.append({"method": "adjudicate", "params": {"room": "r"}})
+            out.extend({"method": "compile_context", "params": {"room": "r", "agent": agent, "budget": 220}} for agent in ("proc", "sales", "intern"))
+            out.append({"method": "digest", "params": {"room": "r"}})
+        return out
+
+    def test_reset_and_replay_gives_the_same_adjudication_and_context(self) -> None:
+        bounded, unbounded = self.open(8), self.open(1_000_000)
+        for step in self.steps():
+            line = json.dumps({"id": 1, **step})
+            self.assertEqual(bounded.handle_line(line), unbounded.handle_line(line), step["method"])
+        room, whole = bounded._rooms["r"], unbounded._rooms["r"]
+        self.assertGreater(whole.worker_states, 100)
+        self.assertLessEqual(room.worker_states, max(8, 2 * len(room.ops)))
+        self.assertLess(len(room.ops), whole.worker_states // 2, "no-change adjudications and split ingests are not kept")
 
 
 if __name__ == "__main__":

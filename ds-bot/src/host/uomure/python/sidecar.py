@@ -51,6 +51,9 @@ COORDINATED_SCHEDULING = False
 # What became of each commit request, as the digest counts it.
 COMMITTED, PENDING, BLOCKED = "committed", "pending", "blocked"
 OUTCOMES = frozenset({COMMITTED, PENDING, BLOCKED})
+# The protocol worker keeps every state it hands back, so a room's worker grows with the room.
+# Past this many states it is reset and the room's recorded operations are replayed into it.
+MAX_WORKER_STATES = 512
 
 
 class RpcError(Exception):
@@ -195,6 +198,16 @@ class Room:
     client: SandboxedProtocolClient
     state_id: int
     agents: dict[str, AgentSpec]
+    max_states: int = MAX_WORKER_STATES
+    # The operations that made F1's current state, oldest first, to rebuild it in a reset
+    # worker: ("ingest", events) and ("adjudicate", agents). F1 is pure, so replaying them
+    # gives the same state. Two things keep the list short: back-to-back ingests are one
+    # ingest (F1 folds events one at a time, so splitting a batch changes nothing), and an
+    # adjudication that committed nothing new and left the rejections and leases as they
+    # were is not kept, because it left F1's state as it found it.
+    ops: list[tuple[str, Any]] = field(default_factory=list)
+    worker_states: int = 1
+    last_adjudication: tuple[Any, Any] = ((), ())
     events_by_id: dict[str, Event] = field(default_factory=dict)
     committed_topics: set[str] = field(default_factory=set)
     # A person's stamp and decisions are not something F1 can record: a held request stays
@@ -204,12 +217,48 @@ class Room:
     decided: set[str] = field(default_factory=set)
     stamps: set[str] = field(default_factory=set)
 
+    def ingest(self, events: list[Event]) -> None:
+        self.state_id = self.client.ingest(self.state_id, events)
+        self.worker_states += 1
+        if self.ops and self.ops[-1][0] == "ingest":
+            self.ops[-1] = ("ingest", self.ops[-1][1] + events)
+        else:
+            self.ops.append(("ingest", list(events)))
+        self._bound()
+
+    def adjudicate(self, coordinated: bool) -> Adjudication:
+        self.state_id, adj = self.client.adjudicate(self.state_id, self.agents, coordinated_scheduling=coordinated)
+        self.worker_states += 1
+        after = (adj.rejected, adj.active_leases)
+        if adj.committed_ids or after != self.last_adjudication:
+            self.ops.append(("adjudicate", (self.agents, coordinated)))
+            self.last_adjudication = after
+        self._bound()
+        return adj
+
+    def _bound(self) -> None:
+        # Replaying needs one state per operation, so the limit grows with the list.
+        if self.worker_states > max(self.max_states, 2 * len(self.ops)):
+            self.replay_ops()
+
+    def replay_ops(self) -> None:
+        self.client.reset()
+        self.state_id = self.client.init_state()
+        for op, value in self.ops:
+            if op == "ingest":
+                self.state_id = self.client.ingest(self.state_id, value)
+            else:
+                agents, coordinated = value
+                self.state_id, _ = self.client.adjudicate(self.state_id, agents, coordinated_scheduling=coordinated)
+        self.worker_states = 1 + len(self.ops)
+
 
 class Sidecar:
-    def __init__(self, secret: bytes, *, open_client: Any = None) -> None:
+    def __init__(self, secret: bytes, *, open_client: Any = None, max_states: int = MAX_WORKER_STATES) -> None:
         self._guard = EnvelopeGuard(secret)
         self._rooms: dict[str, Room] = {}
         self._open_client = open_client or self._spawn
+        self._max_states = max_states
 
     @staticmethod
     def _spawn() -> SandboxedProtocolClient:
@@ -256,7 +305,7 @@ class Sidecar:
         room = self._rooms.get(room_id)
         if room is None:
             client = self._open_client()
-            room = Room(client=client, state_id=client.init_state(), agents=agents)
+            room = Room(client=client, state_id=client.init_state(), agents=agents, max_states=self._max_states)
             self._rooms[room_id] = room
         else:
             room.agents = agents
@@ -281,7 +330,7 @@ class Sidecar:
             if event.id not in room.events_by_id
         ]
         if batch:
-            room.state_id = room.client.ingest(room.state_id, batch)
+            room.ingest(batch)
             room.events_by_id.update((event.id, event) for event in batch)
         return {
             "room": room_id,
@@ -290,9 +339,7 @@ class Sidecar:
         }
 
     def _adjudicate(self, room: Room) -> Adjudication:
-        room.state_id, raw = room.client.adjudicate(
-            room.state_id, room.agents, coordinated_scheduling=COORDINATED_SCHEDULING
-        )
+        raw = room.adjudicate(COORDINATED_SCHEDULING)
         adj = self._guard.enforce_adjudication(
             raw, room.events_by_id, room.agents, already_committed_topics=frozenset(room.committed_topics)
         )
@@ -320,7 +367,7 @@ class Sidecar:
 
     def _add(self, room: Room, event: Event, vouched: bool) -> None:
         signed = self._sign(event, vouched)
-        room.state_id = room.client.ingest(room.state_id, [signed])
+        room.ingest([signed])
         room.events_by_id[signed.id] = signed
 
     def adjudicate(self, params: dict[str, Any]) -> dict[str, Any]:
