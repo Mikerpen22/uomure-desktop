@@ -1,4 +1,4 @@
-// Modified for uomure: the page title is uomure.
+// Modified for uomure: the page title, Web index and install manifest are uomure's.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { brandHtml, install } from '../src/host/branding.js'
@@ -60,7 +60,7 @@ test('a title element created by setting document.title is observed', () => {
   dispose()
 })
 
-test('the Web index and install metadata use DS Bot branding', () => {
+test('the Web index and install metadata use uomure branding', () => {
   const html = brandHtml(`<!doctype html><head>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
@@ -69,15 +69,15 @@ test('the Web index and install metadata use DS Bot branding', () => {
     <link rel="icon" href="./favicon.svg" media="(prefers-color-scheme: light)" />
     <title>DeepSeek Harness</title>
   </head>`)
-  assert.match(html, /<title>DS Bot<\/title>/)
-  assert.match(html, /content="DS Bot"/)
+  assert.match(html, /<title>uomure<\/title>/)
+  assert.match(html, /content="uomure"/)
   assert.match(html, /href="\.\/ds-bot\/manifest\.webmanifest"/)
   assert.match(html, /href="\.\/ds-bot\/apple-touch-icon\.png"/)
   assert.equal(html.match(/href="\.\/ds-bot\/icon\.svg"/g)?.length, 2)
   assert.doesNotMatch(html, /DeepSeek Harness|content="DSH"/)
 })
 
-test('the PWA routes serve a scoped manifest and original DS Bot icons', () => {
+test('the PWA routes serve a scoped manifest and the fish icons', () => {
   const routes = new Map()
   let transform
   const web = {
@@ -105,8 +105,8 @@ test('the PWA routes serve a scoped manifest and original DS Bot icons', () => {
   })
   assert.equal(headers['Content-Type'], 'application/manifest+json; charset=utf-8')
   const manifest = JSON.parse(body)
-  assert.equal(manifest.name, 'DS Bot')
-  assert.equal(manifest.short_name, 'DS Bot')
+  assert.equal(manifest.name, 'uomure')
+  assert.equal(manifest.short_name, 'uomure')
   assert.equal(manifest.start_url, '../')
   assert.equal(manifest.scope, '../')
   assert.deepEqual(manifest.icons.map(icon => icon.sizes), ['192x192', '512x512', '512x512'])

@@ -1,9 +1,11 @@
-// Modified for uomure: the icon and tray marks are uomure's fish (assets/fish.svg, fish-small.svg).
+// Modified for uomure: the icon, tray marks and Web app icons are uomure's fish (assets/fish.svg, fish-small.svg).
 // Draws the app icon from uomure's fish in assets/fish.svg and writes assets/icon.svg,
 // assets/icon.png (1024 px), assets/icon.ico (Windows, 16 to 256 px) and the tray marks:
 // assets/tray.ico (Windows), assets/tray.png (Linux), assets/trayTemplate.png with its
 // @2x (macOS), and the per-size PNGs in assets/icons/, which electron-builder installs
-// into hicolor/<size>x<size>/apps/ for the Linux menu and taskbar.
+// into hicolor/<size>x<size>/apps/ for the Linux menu and taskbar, and the Web app's install icons
+// in ../ds-bot/assets/pwa (icon.svg, apple-touch-icon.png, icon-192.png, icon-512.png and
+// icon-maskable-512.png).
 // Usage: npm run icon. It runs itself again inside Electron, which turns the SVG into PNGs.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -15,6 +17,7 @@ import { mockKeychainArgs } from '../src/legacy.mjs'
 
 const here = fileURLToPath(import.meta.url)
 const assets = join(dirname(here), '..', 'assets')
+const pwa = join(dirname(here), '..', '..', 'ds-bot', 'assets', 'pwa')
 const ICO_SIZES = [16, 20, 24, 32, 36, 40, 48, 64, 72, 96, 128, 256]
 // The Linux hicolor set: 1024x1024 is not a registered hicolor directory, so a single large
 // PNG installs as an unresolvable icon. electron-builder copies these into hicolor/<size>x<size>/apps/.
@@ -24,6 +27,9 @@ const TRAY_ICO_SIZES = [16, 20, 24, 32]
 const TRAY_PNG_SIZE = 24
 // macOS draws a template image itself, in the colour of the menu bar: the fish's ink lines in black.
 const TRAY_TEMPLATE_SIZES = [16, 32]
+// The Web app's install icons: the Windows-style fuller tile, and the maskable one with the macOS
+// margin so a launcher's mask keeps the fish.
+const PWA_ICONS = [['apple-touch-icon.png', 180, 0.92], ['icon-192.png', 192, 0.92], ['icon-512.png', 512, 0.92], ['icon-maskable-512.png', 512, 0.805]]
 
 // The fish spans x 11.7..87.8 and y 33.2..69.9 of its 100 box. Drawn smaller than SMALL_BELOW px
 // across, it takes the heavier strokes the avatar engine draws at small sizes.
@@ -130,6 +136,7 @@ if (process.versions.electron) {
     { svg: traySvg(TRAY_PNG_SIZE), size: TRAY_PNG_SIZE },
     ...TRAY_TEMPLATE_SIZES.map(size => ({ svg: traySvg(size, true), size })),
     ...hicolor,
+    ...PWA_ICONS.map(([, size, plate]) => ({ svg: iconSvg(plate, size), size })),
   ]
   // Not awaited at the top: Electron is ready only after the main module has run.
   const { app } = await import('electron')
@@ -138,8 +145,9 @@ if (process.versions.electron) {
   }
   app.whenReady().then(() => renderInElectron(jobs)).then(([large, ...rest]) => {
     const small = rest.slice(0, ICO_SIZES.length)
-    const hicolorPngs = rest.slice(-HICOLOR_SIZES.length)
-    const tray = rest.slice(ICO_SIZES.length, rest.length - HICOLOR_SIZES.length)
+    const pwaPngs = rest.slice(-PWA_ICONS.length)
+    const hicolorPngs = rest.slice(-HICOLOR_SIZES.length - PWA_ICONS.length, -PWA_ICONS.length)
+    const tray = rest.slice(ICO_SIZES.length, rest.length - HICOLOR_SIZES.length - PWA_ICONS.length)
     writeFileSync(join(assets, 'icon.png'), large)
     writeFileSync(join(assets, 'icon.ico'), icoFile(ICO_SIZES.map((size, index) => ({ size, png: small[index] }))))
     writeFileSync(join(assets, 'tray.ico'), icoFile(TRAY_ICO_SIZES.map((size, index) => ({ size, png: tray[index] }))))
@@ -150,6 +158,7 @@ if (process.versions.electron) {
     for (const [index, size] of HICOLOR_SIZES.entries()) {
       writeFileSync(join(assets, 'icons', `${size}x${size}.png`), hicolorPngs[index])
     }
+    for (const [index, [name]] of PWA_ICONS.entries()) writeFileSync(join(pwa, name), pwaPngs[index])
     app.exit(0)
   }).catch((error) => {
     console.error(error)
@@ -158,6 +167,7 @@ if (process.versions.electron) {
 } else {
   mkdirSync(assets, { recursive: true })
   writeFileSync(join(assets, 'icon.svg'), iconSvg(0.805))
+  writeFileSync(join(pwa, 'icon.svg'), iconSvg(0.805))
   // A terminal inside an Electron-based editor may set ELECTRON_RUN_AS_NODE, which would keep Electron plain Node.
   const { ELECTRON_RUN_AS_NODE: _runAsNode, ...env } = process.env
   const electron = createRequire(import.meta.url)('electron')
@@ -169,5 +179,5 @@ if (process.versions.electron) {
     rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 })
   }
   if (status !== 0) process.exit(status ?? 1)
-  console.log('icon: wrote assets/icon.svg, assets/icon.png, assets/icon.ico, the tray marks and the per-size icons in assets/icons/')
+  console.log('icon: wrote assets/icon.svg, assets/icon.png, assets/icon.ico, the tray marks, the per-size icons in assets/icons/ and the Web app icons in ../ds-bot/assets/pwa/')
 }
