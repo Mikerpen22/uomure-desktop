@@ -1,3 +1,5 @@
+// Modified for uomure: Chief's first-run picker also offers Claude: the local Claude Code CLI when it is installed,
+// and DS Bot's Anthropic provider when the Host has an Anthropic key.
 import { createElement as h, Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { currentPart } from './text.js'
@@ -10,6 +12,7 @@ import { isLocalRoute, modelsFor, routeOf } from './agent-routes.js'
 import { registerPopupOwner } from './popup-ownership.js'
 import { ESCAPE_PRIORITY, useEscape } from './overlay-hooks.js'
 import { lruGet, lruSet } from './memo.js'
+import { call } from './api.js'
 
 const MENU_EXIT_MS = 120
 const MAX_EFFORT_CACHE = 200
@@ -643,20 +646,37 @@ export function ModelChoiceDock({ sessionId, useRoster, actions }) {
   const bot = roster.byId[sessionId]
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [anthropic, setAnthropic] = useState(false)
   const shown = Boolean(bot) && currentPart(bot) === sessionId && roster.ready
   useEffect(() => { if (shown) void actions.refreshModels?.() }, [shown, sessionId])
+  useEffect(() => {
+    if (!shown || !actions.addProvider) return undefined
+    let current = true
+    call('uomure-anthropic').then(answer => { if (current) setAnthropic(answer.offer === true) }, () => {})
+    return () => { current = false }
+  }, [shown, roster.models])
   if (!bot || currentPart(bot) !== sessionId || !roster.ready) return null
   // A local agent that is gone gets the repair card; picking a model here would change what it runs on.
   if (isLocalRoute(bot.model)) return null
   const models = modelsFor(roster.models)
   // A model whose provider has no API key fails every turn, so it is no choice.
   const usable = models.filter(model => !model.needsKey)
+  // The local `claude` CLI, on its own sign-in and the permission preset the Bot would get anyway.
+  const claude = (roster.models ?? []).filter(model => routeOf(model.ref) === CLAUDE_ROUTE && !model.needsKey)
   const lost = bot.model ? !models.some(model => model.ref === bot.model) : false
   // An unknown catalog (none listed) cannot tell a lost model from a slow provider.
   if (bot.model && (!lost || models.length === 0)) return null
   // The missing key is taken here, through the host.
   const keyFor = usable.length === 0 && actions.setProviderKey ? models.find(model => model.needsKey) : undefined
   const manage = manageModels(actions)
+  const addAnthropic = () => {
+    setBusy(ANTHROPIC_CHIP)
+    setError('')
+    void Promise.resolve(actions.addProvider({ provider: 'anthropic', key: '' }))
+      .then(() => { setAnthropic(false); return actions.refreshModels?.() })
+      .catch(failure => setError(failure?.message ?? String(failure)))
+      .finally(() => setBusy(''))
+  }
   const pick = (ref) => {
     setBusy(ref)
     setError('')
@@ -669,20 +689,28 @@ export function ModelChoiceDock({ sessionId, useRoster, actions }) {
     ? t('{model} is not available anymore. Pick another model for me.', { model: bot.model.split('/').slice(1).join('/') })
     : keyFor
       ? t("Hi, I'm {name}. I need a {provider} API key before I can start.", { name: bot.name, provider: keyFor.providerName ?? keyFor.provider })
-      : usable.length === 0
+      : usable.length === 0 && claude.length === 0 && !anthropic
         ? t("Hi, I'm {name}. I don't have a model yet. How do you want to set one up?", { name: bot.name })
         : t("Hi, I'm {name}. Pick a model for me first. You can change it later in my details.", { name: bot.name })
-  const choices = usable.length === 0
+  const chipGroups = offered => groupModels(offered).map(([provider, list]) => h('div', { key: list[0].provider ?? provider, className: 'bt-model-choice-group', role: 'group', 'aria-label': provider },
+      h('div', { className: 'bt-model-choice-provider', 'aria-hidden': true }, provider),
+      h('div', { className: 'bt-model-choice-chips' }, list.map(model => h('button', {
+        key: model.ref, type: 'button', className: 'bt-model-chip', disabled: busy !== '', 'aria-busy': busy === model.ref || undefined,
+        'aria-label': `${model.name} · ${provider}`,
+        title: model.ref === roster.defaultModel ? `${model.ref} · ${t('Harness default')}` : model.ref,
+        onClick: () => pick(model.ref),
+      }, model.name, busy === model.ref ? h('span', { className: 'bt-model-spin', 'aria-label': t('Saving…') }) : null)))))
+  const anthropicChip = anthropic
+    ? h('div', { key: ANTHROPIC_CHIP, className: 'bt-model-choice-group', role: 'group', 'aria-label': 'Anthropic' },
+        h('div', { className: 'bt-model-choice-provider', 'aria-hidden': true }, 'Anthropic'),
+        h('div', { className: 'bt-model-choice-chips' }, h('button', { type: 'button', className: 'bt-model-chip', disabled: busy !== '', 'aria-busy': busy === ANTHROPIC_CHIP || undefined, onClick: addAnthropic },
+          'Claude', busy === ANTHROPIC_CHIP ? h('span', { className: 'bt-model-spin', 'aria-label': t('Saving…') }) : null)))
+    : null
+  const choices = usable.length === 0 && claude.length === 0 && !anthropic
     ? setupChoices(actions).map(([label, run]) => h('button', { key: label, type: 'button', className: 'bt-model-chip', onClick: run }, label))
     : [
-        ...groupModels(usable).map(([provider, list]) => h('div', { key: list[0].provider ?? provider, className: 'bt-model-choice-group', role: 'group', 'aria-label': provider },
-          h('div', { className: 'bt-model-choice-provider', 'aria-hidden': true }, provider),
-          h('div', { className: 'bt-model-choice-chips' }, list.map(model => h('button', {
-            key: model.ref, type: 'button', className: 'bt-model-chip', disabled: busy !== '', 'aria-busy': busy === model.ref || undefined,
-            'aria-label': `${model.name} · ${provider}`,
-            title: model.ref === roster.defaultModel ? `${model.ref} · ${t('Harness default')}` : model.ref,
-            onClick: () => pick(model.ref),
-          }, model.name, busy === model.ref ? h('span', { className: 'bt-model-spin', 'aria-label': t('Saving…') }) : null))))),
+        ...chipGroups([...usable, ...claude]),
+        anthropicChip,
         manage ? h('button', { key: 'manage', type: 'button', className: 'bt-model-chip bt-model-chip-quiet', onClick: manage }, h(SlidersIcon), t('Manage models')) : null,
       ]
   return h('div', { className: 'bt-model-dock' },
@@ -691,13 +719,14 @@ export function ModelChoiceDock({ sessionId, useRoster, actions }) {
         h('div', { className: 'bt-msg-line' },
           h(BotMark, { bot, size: 22 }),
           h('div', { className: 'bt-bubble' }, text)))),
-    keyFor
-      ? h(ModelKeyCard, { key: keyFor.provider, model: keyFor, actions })
-      : h('div', { className: 'bt-model-chips', role: 'group', 'aria-label': t('Choose a model') }, choices),
+    keyFor ? h(ModelKeyCard, { key: keyFor.provider, model: keyFor, actions }) : null,
+    !keyFor || claude.length > 0 || anthropic ? h('div', { className: 'bt-model-chips', role: 'group', 'aria-label': t('Choose a model') }, keyFor ? [...chipGroups(claude), anthropicChip] : choices) : null,
     error ? h('div', { className: 'bt-secret-error bt-model-error', role: 'alert' }, error) : null)
 }
 
 const DEEPSEEK_KEYS_URL = 'https://platform.deepseek.com/api_keys'
+const CLAUDE_ROUTE = 'local-claude-code'
+const ANTHROPIC_CHIP = 'anthropic'
 
 // The provider's API key, saved through the host; once it is set, the provider's
 // models become the choices. `onSaved` runs once the host took the key.
