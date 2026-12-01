@@ -1,3 +1,4 @@
+// Modified for uomure: registered shapes are drawn as uomure's cast creatures.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -63,9 +64,9 @@ test('redesigned characters render flat 3/4 silhouettes, keep a 20-shape picker,
   assert.ok(!characterMarkup('whale', 'deepseek').includes('fill-opacity=".07"'))
 })
 
-test('custom registered shapes override alias names and refresh alias masks', () => {
-  const originalOctopusMask = maskOf('wave')
-  assert.equal(originalOctopusMask, maskOf('octopus'))
+test('custom registered shapes override alias names, and are drawn as the cast creature their id maps to', () => {
+  const gear = maskOf('octopus')
+  assert.equal(maskOf('wave'), gear)
   const unregisterWave = registerShape('wave', {
     label: 'Custom Wave',
     body: paint => `<circle cx="50" cy="50" r="40" fill="${paint}"/>`,
@@ -76,27 +77,20 @@ test('custom registered shapes override alias names and refresh alias masks', ()
     assert.equal(shapeId('wave'), 'wave')
     assert.equal(lookOf({ id: 'custom-bot', avatar: { shape: 'wave' } }).shape, 'wave')
     assert.ok(characterMarkup('wave', 'blue').includes('<circle cx="50" cy="50" r="40"'))
-    assert.notEqual(maskOf('wave'), originalOctopusMask)
+    assert.equal(maskOf('wave'), gear)
   } finally {
     unregisterWave()
   }
   assert.equal(resolveShape('wave'), 'octopus')
-  assert.equal(maskOf('wave'), originalOctopusMask)
-
-  // Re-registering an alias target invalidates the shared resolved mask cache.
-  const unregisterOctopus = registerShape('octopus', {
-    label: 'Custom Octopus',
-    body: paint => `<rect x="10" y="10" width="80" height="80" fill="${paint}"/>`,
-    eyes: { at: [[40, 45], [60, 45]] },
-  })
+  assert.equal(maskOf('wave'), gear)
+  // A plugin's own id still gets a creature, the same one every time.
+  const unregisterFox = registerShape('fox', { body: paint => `<rect width="80" height="80" fill="${paint}"/>`, eyes: { at: [[40, 45], [60, 45]] } })
   try {
-    const updatedMask = maskOf('octopus')
-    assert.notEqual(updatedMask, originalOctopusMask)
-    assert.equal(maskOf('wave'), updatedMask)
+    assert.equal(maskOf('fox'), maskOf('fox'))
+    assert.notEqual(maskOf('fox'), '')
   } finally {
-    unregisterOctopus()
+    unregisterFox()
   }
-  assert.equal(maskOf('wave'), originalOctopusMask)
 })
 
 const roster = (bots, mainBotIds) => indexRoster({ bots, rooms: [], mainBotIds, mainBotId: mainBotIds[0] ?? null })

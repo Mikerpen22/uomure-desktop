@@ -1,3 +1,4 @@
+// Modified for uomure: @mentions of a Bot wear its cast creature's silhouette in the text's ink.
 import { Component, createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { maskOf } from '../../../ds-bot/src/client/characters.js'
@@ -6,7 +7,6 @@ import { ErrorToast } from '../../../ds-bot/src/client/feedback.js'
 import { HeaderPill } from '../../../ds-bot/src/client/header.js'
 import { t } from '../../../ds-bot/src/client/i18n.js'
 import { SidebarIcon } from '../../../ds-bot/src/client/icons.js'
-import { inkText, paintCss } from '../../../ds-bot/src/client/inks.js'
 import { PendingLearning } from '../../../ds-bot/src/client/learning-card.js'
 import { lookOf } from '../../../ds-bot/src/client/mark.js'
 import { DeepSeekSignIn } from '../../../ds-bot/src/client/model-menu.js'
@@ -170,7 +170,7 @@ function useMentions(bots, registryVersion) {
     const style = styleRef.current
     if (!style) return
     const list = Array.isArray(bots) ? bots : []
-    const sig = `${registryVersion}|${list.map(b => `${b?.id ?? ''}:${b?.color ?? ''}:${b?.avatar?.shape ?? ''}:${b?.avatar?.color ?? ''}:${b?.avatar?.image ?? ''}`).join(';')}`
+    const sig = `${registryVersion}|${list.map(b => `${b?.id ?? ''}:${b?.color ?? ''}:${b?.avatar?.shape ?? ''}:${b?.avatar?.color ?? ''}:${b?.avatar?.image ?? ''}:${b?.role ?? ''}:${b?.name ?? ''}`).join(';')}`
     if (sig === lastSigRef.current) return
     lastSigRef.current = sig
     const css = list.map((bot) => {
@@ -179,8 +179,8 @@ function useMentions(bots, registryVersion) {
       const look = lookOf(bot)
       const mark = look.image
         ? `${anchor}::before{background:center/cover url("${look.image}");-webkit-mask:none;mask:none;border-radius:50%}`
-        : `${anchor}::before{background:${paintCss(look.color)};-webkit-mask-image:${maskOf(look.shape)};mask-image:${maskOf(look.shape)}}`
-      return `${anchor}{color:${inkText(look.color)}}${mark}`
+        : `${anchor}::before{background:currentColor;-webkit-mask-image:${maskOf(look.shape)};mask-image:${maskOf(look.shape)}}`
+      return mark
     }).filter(Boolean).join('\n')
     if (css !== lastCssRef.current) {
       style.textContent = css

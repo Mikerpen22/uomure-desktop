@@ -1,7 +1,8 @@
-// Modified for uomure: the picker draws the Main Bot's whale slot as uomure's fish.
-import { createElement as h, Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { paintCss } from './inks.js'
-import { CHARACTERS, PICKER_SHAPES, CHARACTER_COLORS, SHAPES, hasShape, flatShapeOf, bodyOf, maskBox, holes, nextMarkSerial } from './characters.js'
+// Modified for uomure: the picker offers uomure's cast by name, with no colors, since a creature
+// wears its own wash.
+import { createElement as h, useCallback, useEffect, useRef, useState } from 'react'
+import { hasShape, flatShapeOf, bodyOf, maskBox, holes, nextMarkSerial } from './characters.js'
+import { CAST_PICKER, creatureOf } from './cast.js'
 import { isMainOf } from './sources.js'
 import { PencilIcon, ChevronRightIcon } from './icons.js'
 import { lookOf, BotMark } from './mark.js'
@@ -20,8 +21,6 @@ import { ChatBackgroundSection } from './appearance-page.js'
 import { t } from './i18n.js'
 import { ESCAPE_PRIORITY, useEscape } from './overlay-hooks.js'
 import { ApprovalSettings } from './approval-settings.js'
-
-const capitalize = word => word[0].toUpperCase() + word.slice(1)
 
 // Settings save on blur or Enter, with no Save button; Escape puts the
 // saved value back. A required field never saves empty. Where the field sits in a page
@@ -116,19 +115,14 @@ function ShapeRing({ shape, size }) {
   return h('svg', { className: 'bt-ring', viewBox: `0 0 ${def.size} ${def.size}`, 'aria-hidden': true, dangerouslySetInnerHTML: { __html: markup } })
 }
 
-// Every character shape, five to a row (four on narrow screens), then the color swatches.
-export function CharacterGrid({ look, hasPhoto = false, onShape, onColor }) {
-  const builtIn = new Set(PICKER_SHAPES)
-  const shapes = [...PICKER_SHAPES, ...Object.keys(SHAPES).filter(id => !builtIn.has(id) && (!Object.hasOwn(CHARACTERS, id) || typeof SHAPES[id]?.body === 'function'))]
-  return h(Fragment, null,
-    h('div', { className: 'bt-shapes', role: 'group', 'aria-label': t('Character shape') }, shapes.map(id => h('button', {
-      key: id, type: 'button', className: 'bt-shape', 'aria-label': t(flatShapeOf(id).label), title: t(flatShapeOf(id).label), 'aria-pressed': !hasPhoto && look.shape === id,
-      onClick: () => onShape(id),
-    }, h(ShapeRing, { shape: id, size: 36 }), h(BotMark, { look: { shape: id, color: look.color }, size: 36 })))),
-    h('div', { className: 'bt-colors', role: 'group', 'aria-label': t('Character color') }, CHARACTER_COLORS.map(color => h('button', {
-      key: color, type: 'button', className: 'bt-color', 'aria-label': t(capitalize(color)), title: t(capitalize(color)), 'aria-pressed': look.color === color,
-      onClick: () => onColor(color),
-    }, h('span', { style: { background: paintCss(color) } })))))
+// Every creature of the cast, five to a row (four on narrow screens). A stored DS Bot shape
+// selects the creature it is drawn as.
+export function CharacterGrid({ look, hasPhoto = false, onShape }) {
+  const worn = creatureOf(look.shape)
+  return h('div', { className: 'bt-shapes', role: 'group', 'aria-label': t('Character shape') }, CAST_PICKER.map(id => h('button', {
+    key: id, type: 'button', className: 'bt-shape', 'aria-label': t(flatShapeOf(id).label), title: t(flatShapeOf(id).label), 'aria-pressed': !hasPhoto && worn === id,
+    onClick: () => onShape(id),
+  }, h(ShapeRing, { shape: id, size: 36 }), h(BotMark, { look: { shape: id }, size: 36 }))))
 }
 
 // The avatar editor: the Bot tab picks a character (every click saves), the
@@ -181,7 +175,6 @@ export function AvatarEditor({ bot, room, actions, run, onClose, leaving = false
     tab === 'bot' ? h(CharacterGrid, {
       look, hasPhoto,
       onShape: shape => run(actions.updateBot(bot.id, { avatar: { shape } })),
-      onColor: color => run(actions.updateBot(bot.id, { color })),
     }) : null,
     tab === 'upload' ? h('div', {
       className: 'bt-dropzone', 'data-over': over || undefined,

@@ -1,5 +1,6 @@
+// Modified for uomure: @mentions of a Bot wear its cast creature's silhouette in the text's ink.
 import { call } from './api.js'
-import { isHex, inkText, paintCss } from './inks.js'
+import { isHex } from './inks.js'
 import { DEFAULT_MASK, SHAPES, markupCache, maskOf } from './characters.js'
 import {
   createBrowserController,
@@ -312,9 +313,10 @@ export function apply(ctx) {
           && prev[3] === b.avatar?.shape
           && prev[4] === b.avatar?.color
           && prev[5] === b.avatar?.image
+          && prev[6] === b.role
       })) return
       lastReg = reg
-      lastSig = bots.map(b => [b.id, b.name, b.color, b.avatar?.shape, b.avatar?.color, b.avatar?.image])
+      lastSig = bots.map(b => [b.id, b.name, b.color, b.avatar?.shape, b.avatar?.color, b.avatar?.image, b.role])
       const next = bots.map((bot) => {
         const anchor = `.bt-bubble a[href="${MENTION_ORIGIN}${bot.id}"]`
         const chip = /\s/.test(bot.name) ? '' : `:is([class*="_userRow"],.bt-uhost) [data-ref-chip="file"][title="@${bot.name.replace(/["\\]/g, '\\$&')}" i]`
@@ -322,9 +324,9 @@ export function apply(ctx) {
         const marks = chip ? `${anchor}::before,${chip}::before` : `${anchor}::before`
         const mark = look.image
           ? `${marks}{background:center/cover url("${look.image}");-webkit-mask:none;mask:none;border-radius:50%}`
-          : `${marks}{background:${paintCss(look.color)};-webkit-mask-image:${maskOf(look.shape)};mask-image:${maskOf(look.shape)}}`
+          : `${marks}{background:currentColor;-webkit-mask-image:${maskOf(look.shape)};mask-image:${maskOf(look.shape)}}`
         const chipBase = chip ? `${chip}{color:inherit;font-weight:600}${chip}>svg{display:none}${chip}::before{content:"";display:inline-block;flex:none;width:16px;height:16px;margin-right:3px;vertical-align:-3px;-webkit-mask:${DEFAULT_MASK} center/contain no-repeat;mask:${DEFAULT_MASK} center/contain no-repeat}` : ''
-        return `${anchor}{color:${inkText(look.color)}}${chipBase}${mark}`
+        return `${chipBase}${mark}`
       }).join('\n')
       if (next !== last) style.textContent = last = next
     }

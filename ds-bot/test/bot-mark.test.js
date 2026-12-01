@@ -1,4 +1,4 @@
-// Modified for uomure: the Main Bot's whale is drawn as uomure's 2D fish.
+// Modified for uomure: every character is drawn as a 2D creature of uomure's cast.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
@@ -241,27 +241,40 @@ test('a photo that does not load shows the Bot\'s character instead', () => {
   assert.equal(BotMark({ bot: { ...bot, avatar: { ...bot.avatar, image: `${photo}AA` } } }).children[0].type, 'img')
 })
 
-test('the Main Bot\'s whale is drawn as uomure\'s 2D fish, its eye follows the state, and it has no live layer to poke', () => {
-  const fish = (state, size = 52) => BotMark({ look: { shape: 'whale', color: 'deepseek' }, size, state, live: true, pokeable: true })
-  const idle = fish('idle')
-  assert.equal(idle.props['data-poke'], undefined)
-  assert.equal(idle.props.onClick, undefined)
-  const art = mark => mark.children[0].props.dangerouslySetInnerHTML.__html
-  assert.match(art(idle), /<ellipse [^>]*fill="var\(--bt-ink\)"/)
-  assert.doesNotMatch(art(idle), /bt-eye/)
-  // Each kind of state has its own eye: working glances, a question half-closes it, done smiles,
-  // a failure goes flat.
-  const eyes = ['idle', 'working', 'alert', 'done', 'failed'].map(state => art(fish(state)))
+test('every character is drawn as a 2D creature of uomure\'s cast whose eyes follow the state, with no live layer to poke', () => {
+  const mark = (shape, state = 'idle', size = 52, bot) => BotMark({ bot, look: { shape, color: 'deepseek' }, size, state, live: true, pokeable: true })
+  const art = drawn => drawn.children[0].props.dangerouslySetInnerHTML.__html
+  for (const shape of ['whale', 'star', 'gumdrop', 'daruma', 'fox']) {
+    const idle = mark(shape)
+    assert.equal(idle.props['data-poke'], undefined)
+    assert.equal(idle.props.onClick, undefined)
+    assert.match(art(idle), /<ellipse [^>]*fill="var\(--bt-ink\)"/)
+    assert.doesNotMatch(art(idle), /bt-eye|mask=/)
+  }
+  // The Main Bot's whale is Chief's fish; DS Bot's other shapes are the creatures cast.js maps them to.
+  assert.equal(mark('whale').props['data-shape'], 'uo')
+  assert.equal(mark('star').props['data-shape'], 'fan')
+  assert.equal(mark('dolphin').props['data-shape'], 'uo')
+  // Each kind of state has its own eyes: working glances, a question half-closes them, done
+  // smiles, a failure goes flat.
+  const eyes = ['idle', 'working', 'alert', 'done', 'failed'].map(state => art(mark('daruma', state, 52)))
   assert.equal(new Set(eyes).size, eyes.length)
-  assert.equal(art(fish('searching')), art(fish('working')))
-  assert.equal(art(fish('replied')), art(fish('done')))
+  assert.equal(art(mark('daruma', 'searching')), art(mark('daruma', 'working')))
+  assert.equal(art(mark('daruma', 'replied')), art(mark('daruma', 'done')))
   // At 32 px and below the strokes are heavier.
-  assert.notEqual(art(fish('idle', 24)), art(idle))
-  // Other characters keep their own art.
-  assert.match(BotMark({ look: { shape: 'star', color: 'blue' }, size: 52 }).children[0].props.dangerouslySetInnerHTML.__html, /bt-eye/)
-  // Masks and the picker use the fish's outline and name; the whale's own model is untouched.
+  assert.notEqual(art(mark('daruma', 'idle', 24)), art(mark('daruma', 'idle', 52)))
+  // A live mark at rest carries its asleep eyes for when nobody has touched the window for a while.
+  assert.match(art(mark('daruma')), /bt-cast-asleep/)
+  assert.doesNotMatch(art(BotMark({ look: { shape: 'daruma' }, size: 52 })), /bt-cast-asleep/)
+  // Two Bots wearing the same creature wear their own wobbles.
+  const worn = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => art(BotMark({ bot: { id, avatar: { shape: 'moon' } }, size: 52 })))
+  assert.ok(new Set(worn).size > 1)
+  assert.equal(art(BotMark({ bot: { id: 'a', avatar: { shape: 'moon' } }, size: 52 })), worn[0])
+  // Masks and the picker use the creature's silhouette and name; DS Bot's own table is untouched.
   assert.equal(flatShapeOf('whale').label, 'Fish')
+  assert.equal(flatShapeOf('star').label, 'Fan')
+  assert.equal(flatShapeOf('daruma').label, 'Daruma')
   assert.equal(shapeOf('whale').label, 'Whale')
-  assert.equal(flatShapeOf('star'), shapeOf('star'))
   assert.match(decodeURIComponent(maskOf('whale')), new RegExp(flatShapeOf('whale').path.slice(0, 40).replace(/[.]/g, '\\.')))
+  assert.equal(maskOf('moon'), maskOf('daruma'))
 })
