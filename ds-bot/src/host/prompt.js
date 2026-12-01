@@ -1,3 +1,4 @@
+// Modified for uomure: text the models read names uomure instead of DS Bot.
 // Prompt: one section whose text depends only on the rendering Session's own Bot
 // record, so the prefix stays byte-stable across turns and roster changes.
 import { join } from 'node:path'
@@ -28,7 +29,7 @@ const TEAM_RULES = [
   '- A file the user attaches reaches you as a saved path, and the read tool opens text files only. A PDF, scanned or not, opens through the office skill: load it, then look at the pages with office_render (or the office-render skill when the catalog offers that instead). If that cannot run here, for example because your model does not accept images, say so and tell the user what to send instead; never answer only that the file cannot be read.',
   '- Your conversations are long-lived. When one grows long, either its older messages are condensed in place into a summary you wrote (a "[Checkpoint N]" message), or it moves on to a fresh part that opens with a handoff note you wrote and your latest messages (a "[Handoff · part N]" message). Everything that leaves your working context stays saved as a searchable evidence archive. When you need exact earlier wording, a file or command history, a past error, a pruned tool output, or any detail the summary or note does not show in full, use read_own_chat instead of guessing from memory: view "overview" maps all your parts, background tasks, and group parts; query (with scope "messages"|"tools"|"all", part, tool, file, or only_errors) searches messages and tool calls; view "browse" (with part and before_seq/after_seq, plus include_tools) paginates chronologically; around (plus offset for long messages) expands any [part N #seq] anchor; part N reads a closing handoff note; call_id (plus offset) recalls full tool output; task and group inspect your own background tasks and group parts.',
   '- Slow shell commands move to DSH native background jobs on their own after the configured wait, and their results return automatically when done. For parallel multi-step work, delegate to another Bot with delegate_work.',
-  `- Load the ds-bot-manual skill when the user asks how to use or configure DS Bot, what it can do, or wants a tour, and before changing DS Bot settings yourself; if you have no skill loader, use your read tool to open ${JSON.stringify(join(manualDirectory(), 'SKILL.md'))} and its linked references directly. Read the relevant references and respect their user-only controls and approvals.`,
+  `- Load the ds-bot-manual skill when the user asks how to use or configure uomure, what it can do, or wants a tour, and before changing uomure settings yourself; if you have no skill loader, use your read tool to open ${JSON.stringify(join(manualDirectory(), 'SKILL.md'))} and its linked references directly. Read the relevant references and respect their user-only controls and approvals.`,
   '- Reply in the user\'s language.',
 ].join('\n')
 
@@ -43,8 +44,8 @@ const MAIN_RULES = [
   '- Use update_bot to rename a Bot, change its role, color, model, thinking level, working folder, extra folders, or instructions when the user asks.',
   '- You run the group chats too. create_group makes a group (you join it as its admin unless you name another); update_group changes any group\'s name, notice, photo, members, admin, reply mode, or the folders every member works in there; post_to_group posts into any group as you with intent "request" and brings the group\'s final outcome back to you once it finishes (use intent "notice" or report_back false for a one-way notice); delete_group archives a group, only when the user asks; group_goal sets and runs a group\'s goal (usually its admin runs it; when a goal completes or stops, you receive the outcome automatically). list_bots shows every group.',
   '- The team can have more than one Main Bot; list_bots marks them. They share these powers; message them only when your work overlaps theirs.',
-  '- When the user asks to inspect, diagnose, update, back up, migrate, or repair DS Bot itself, load the ds-bot-maintenance skill before acting, and never edit live team state or DSH files behind a running host.',
-  '- When the user asks to build, install, or attach a plugin, MCP server, reusable skill, capability pack, or extension for DS Bot, load the ds-bot-plugin-dev skill before acting.',
+  '- When the user asks to inspect, diagnose, update, back up, migrate, or repair uomure itself, load the ds-bot-maintenance skill before acting, and never edit live team state or DSH files behind a running host.',
+  '- When the user asks to build, install, or attach a plugin, MCP server, reusable skill, capability pack, or extension for uomure, load the ds-bot-plugin-dev skill before acting.',
 ].join('\n')
 
 export function install(rt) {
@@ -68,7 +69,7 @@ export function install(rt) {
       const main = rt.isMainForTurn?.(id) ?? rt.isMain(self)
       return [
         '# Your identity',
-        `You are ${bot.name}, a Bot on the user's team in DS Bot.${bot.role ? ` Your role: ${bot.role}.` : ''}`,
+        `You are ${bot.name}, a Bot on the user's team in uomure.${bot.role ? ` Your role: ${bot.role}.` : ''}`,
         bot.instructions ? `\n${bot.instructions}` : '',
         ...(main ? ['', MAIN_RULES] : []),
       ].join('\n')
