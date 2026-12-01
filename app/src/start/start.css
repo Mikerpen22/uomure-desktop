@@ -1,4 +1,4 @@
-/* Modified for uomure: the mascot is uomure's fish. */
+/* Modified for uomure: the mascot is uomure's fish, and it does not spout. */
 /* DS Bot start window. Geometry in DIP of the 720 x 540 window content (52 px band on top). */
 /* tokens */
 /* Generated from the DeepSeek theme in ds-bot/src/client/themes.js, inks.js and styles.js by scripts/start-assets.mjs; do not edit. */
@@ -24,7 +24,7 @@
 
 /* The corners DSH gives every element (dsh-client-ui-theme corner-shape.css), so the buttons here
    are shaped like the plugin's; the circles stay round. */
-@supports (corner-shape:superellipse(1.5)){*,::before,::after{corner-shape:superellipse(1.5)}.whale-hit,.ripple,.drop{corner-shape:round}}
+@supports (corner-shape:superellipse(1.5)){*,::before,::after{corner-shape:superellipse(1.5)}.whale-hit,.ripple{corner-shape:round}}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;background:transparent}
 /* The stage hangs 45 px below the window until a card needs the sheet; body clips it rather
@@ -80,11 +80,6 @@ html[data-up] .pond{translate:0 -60px;scale:.62}
 .whale-hit{position:absolute;left:290px;top:140px;width:140px;height:108px;border-radius:50%;pointer-events:auto}
 .fx{position:absolute;inset:0;pointer-events:none}
 .ripple{position:absolute;left:326px;top:236px;width:68px;height:12px;box-sizing:border-box;border:1.5px solid var(--bt-line-2);border-radius:50%;opacity:0}
-/* The spout: the plume is a template that whale.js clones for each spout, with its drops. */
-.spout{position:absolute;left:61%;top:21%;width:0;height:0;pointer-events:none}
-.plume{position:absolute;left:-24px;top:-44px;width:48px;height:48px;overflow:visible;transform-origin:50% 100%}
-.plume path{fill:none;stroke:color-mix(in srgb,var(--bt-ink-deepseek) 70%,transparent);stroke-width:4;stroke-linecap:round;stroke-dasharray:1 1;stroke-dashoffset:1}
-.drop{position:absolute;left:-2.75px;top:-2.75px;width:5.5px;height:5.5px;border-radius:50%;background:color-mix(in srgb,var(--bt-ink-deepseek) 70%,transparent);pointer-events:none}
 
 /* The ring is the progress: one arc per stage, 120 degrees each from the top, clockwise, 10
    degrees apart. Pending: a faint line. Active (whale.js, after 250 ms pending): tinted, with a
@@ -305,7 +300,7 @@ html[data-tail=dash]:not([data-tier=quiet]) #tail{animation:bt-tail-dash .55s ea
 @keyframes bt-tail-dash{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}
 
 /* hand-off: window-level content fades */
-html[data-exit~=caption] .caption,html[data-exit~=all] :is(.voice,.water,.ring,.props,.spout,.sheet,.place){opacity:0;transition:opacity .16s}
+html[data-exit~=caption] .caption,html[data-exit~=all] :is(.voice,.water,.ring,.props,.sheet,.place){opacity:0;transition:opacity .16s}
 html[data-hidden] *{animation-play-state:paused!important}
 
 /* reduced motion (ui-standard 9.6, styles.js:106): static whale, fades only */
@@ -332,4 +327,4 @@ html[data-hidden] *{animation-play-state:paused!important}
 :root[data-effects=off] .props>g,:root[data-effects=off] .btn:active{scale:none!important}
 :root[data-effects=off] :is(.voice,.caption>*,.card,.miss,.banner,.log,.confirm,.models,.more,[data-u]){filter:none!important;scale:none!important}
 
-@media (forced-colors:active){.sheet-edge{background:CanvasText}.sheet-fill{background:Canvas}.btn{border:1px solid ButtonText}.bar-fill{background:Highlight}.water{background:CanvasText}.arc .arc-base{stroke:GrayText!important}.arc-fill,.ring-full,.arc-glow,.plume path{stroke:Highlight}.props :is(.folder-back,.folder-front,.gear,.mate circle,.box rect){fill:CanvasText}.page rect,.mate rect{fill:Canvas}.drop{forced-color-adjust:none;background:Highlight}}
+@media (forced-colors:active){.sheet-edge{background:CanvasText}.sheet-fill{background:Canvas}.btn{border:1px solid ButtonText}.bar-fill{background:Highlight}.water{background:CanvasText}.arc .arc-base{stroke:GrayText!important}.arc-fill,.ring-full,.arc-glow{stroke:Highlight}.props :is(.folder-back,.folder-front,.gear,.mate circle,.box rect){fill:CanvasText}.page rect,.mate rect{fill:Canvas}}

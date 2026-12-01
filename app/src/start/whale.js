@@ -1,10 +1,11 @@
+// Modified for uomure: uomure's fish does not spout when clicked.
 // The whale director: turns start snapshots into whale motion. The whale stays in the middle of
 // a ring of arcs, one per stage (three; four on a first start that copies a team), and the ring is
 // the progress: an arc turns active, then
 // fills as its stage is done, and the ring closes at the hand-off. The director keeps the arcs
 // (.arc data-state) and the hidden stage list (.station data-state, aria-current) for the live
-// region and screen readers. A click on the whale makes it spout.
-// Layers (start.html): .whale-x the box (gaze, spout) > .whale-gaze pointer > .whale scale >
+// region and screen readers. A click on the fish makes it squash and smile.
+// Layers (start.html): .whale-x the box (gaze) > .whale-gaze pointer > .whale scale >
 // .whale-move one-shots > .whale-loop CSS state loops > svg (#tail, #eye-pair, #gaze, .bt-eye).
 // One-shots run on WAAPI and end with commitStyles() + cancel(); loops are CSS keyed on
 // html[data-whale] and html[data-tail]. Every await is raced against a timer, because a
@@ -363,53 +364,10 @@ export function createDirector({ start, resume, act, label, announce, onCheck, o
     happyEyes(false)
     leanIn()
   }
-  // ---- the spout: a click on the whale ----
-  // A column rises from the blowhole, opens into two curls and lifts off, and drops fall from the
-  // curls back into the water, with a ripple where they land. Four clicks within 2.5 s make a
-  // bigger one; a whale that is down only puffs. Reduced motion: the ^ ^ eyes only.
-  const plume = $('.plume')
-  const spoutEl = $('.spout')
+  // ---- a click on the fish: a squash and the ^ ^ eyes ----
+  // Reduced motion: the ^ ^ eyes only.
   let clicks = []
   let happyTimer = 0
-  function fallDrop(dx0, dy0, { dx, fall, delay, size = 5.5 }) {
-    const el = document.createElement('span')
-    el.className = 'drop'
-    el.style.width = el.style.height = `${size.toFixed(1)}px`
-    spoutEl.append(el)
-    const a = el.animate([
-      { translate: `${dx0}px ${dy0}px`, scale: '.8', opacity: 0.95 },
-      { translate: `${(dx0 + dx).toFixed(1)}px ${(dy0 + fall).toFixed(1)}px`, scale: '1', opacity: 0.55 },
-    ], { duration: 520 + rnd() * 120, delay, easing: 'cubic-bezier(.5,0,.9,.5)', fill: 'backwards' })
-    a.finished.then(() => el.remove(), () => el.remove())
-  }
-  function spout({ big = false, small = false } = {}) {
-    if (!plume || reduced() || instant) return
-    const k = small ? 0.55 : big ? 1.35 : tier() === 'quiet' ? 0.85 : 1
-    const shape = plume.cloneNode(true)
-    // An SVG element has no hidden property: the attribute itself goes.
-    shape.removeAttribute('hidden')
-    shape.style.scale = String(k)
-    spoutEl.append(shape)
-    const [stem, ...curls] = shape.querySelectorAll('path')
-    const rise = 'cubic-bezier(.2,.7,.4,1)'
-    stem.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 170, easing: rise, fill: 'forwards' })
-    stem.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: -1 }], { duration: 260, delay: 380, easing: 'ease-in', fill: 'forwards' })
-    if (small) {
-      for (const curl of curls) curl.remove()
-      fallDrop(0, -27 * k, { dx: 3, fall: 46, delay: 300, size: 5 })
-    } else {
-      for (const curl of curls) {
-        curl.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 200, delay: 120, easing: rise, fill: 'forwards' })
-        curl.animate([{ strokeDashoffset: 0, opacity: 1 }, { strokeDashoffset: -0.7, opacity: 0 }], { duration: 240, delay: 420, easing: 'ease-in', fill: 'forwards' })
-      }
-      const per = big ? 3 : 2
-      for (const side of [-1, 1]) for (let i = 0; i < per; i += 1) fallDrop(side * 18 * k, -31 * k, { dx: side * (4 + i * 5 + rnd() * 3), fall: 70 + i * 10 + rnd() * 10, delay: 330 + i * 70, size: 5 + rnd() * 1.5 })
-      fallDrop(0, -38 * k, { dx: (rnd() - 0.5) * 6, fall: 80, delay: 400, size: 6 })
-      // At the hand-off the dive sends the ripple; this one would land as the window fades.
-      if (!D.handed) setTimeout(sendRipple, 760)
-    }
-    setTimeout(() => shape.remove(), 900)
-  }
   function squash(big) {
     drop(body)
     const a = play(body, kf([{ scale: '1' }, { scale: big ? '1.12 .88' : '1.07 .93', offset: 0.3 }, { scale: '.96 1.05', offset: 0.62 }, { scale: '1' }], OUT), { duration: 460, fill: 'none' })
@@ -417,13 +375,13 @@ export function createDirector({ start, resume, act, label, announce, onCheck, o
     const t = play(tail, [{ transform: 'none' }, { transform: 'rotate(12deg)' }, { transform: 'none' }], { duration: 380, easing: 'ease-in-out', fill: 'none' })
     t.done.then(() => t.cancel())
   }
-  // No spout once the team is ready: the hand-off spouts by itself.
-  function spoutClick() {
+  // Nothing once the team is ready: the hand-off cheers by itself.
+  function poke() {
     if (D.handed || want.view === 'handoff' || ['dive', 'sunk', 'enter'].includes(D.pose) || D.sinking) return
     const now = performance.now()
     clicks = clicks.filter(at => now - at < 2500)
     clicks.push(now)
-    if (['down', 'lift'].includes(D.pose)) { spout({ small: true }); return }
+    if (['down', 'lift'].includes(D.pose)) return
     const big = clicks.length >= 4
     if (big) clicks = []
     if (!reduced()) squash(big)
@@ -440,7 +398,6 @@ export function createDirector({ start, resume, act, label, announce, onCheck, o
         happyTimer = setTimeout(() => { if (!D.pet && !D.handed && !['down', 'lift', 'dive'].includes(D.pose)) happyEyes(false) }, ms)
       }
     }
-    spout({ big })
   }
   function lookAround() {
     if (!playful()) return
@@ -608,7 +565,7 @@ export function createDirector({ start, resume, act, label, announce, onCheck, o
     if (['down', 'lift'].includes(D.pose)) return
     stopHop()
     petEnd()
-    // A spout's ^ ^ eyes give way to the heavy ones, and their timer cannot undo them.
+    // A click's ^ ^ eyes give way to the heavy ones, and their timer cannot undo them.
     clearTimeout(happyTimer)
     D.pose = 'down'
     D.card = ''
@@ -657,7 +614,7 @@ export function createDirector({ start, resume, act, label, announce, onCheck, o
     settle(s, body)
   }
   async function resetRun() {
-    // A new folder or a blank team: sink, empty the ring while under, resurface. No spout while
+    // A new folder or a blank team: sink, empty the ring while under, resurface. No click reaction while
     // the whale is under (D.sinking).
     D.sinking = true
     petEnd()
@@ -777,7 +734,7 @@ export function createDirector({ start, resume, act, label, announce, onCheck, o
     stopLoop()
     if (reduced()) return stillHandoff(at)
     release(pose, { duration: 200, easing: 'ease-out' })
-    if (want.celebrate) return spoutHandoff(at)
+    if (want.celebrate) return cheerHandoff(at)
     // A beat for the ring to close, then the jump (handoffShow at its top, 100 + RISE_MS) or the
     // dive (handoffShow at 220 ms).
     await at(100)
@@ -789,14 +746,13 @@ export function createDirector({ start, resume, act, label, announce, onCheck, o
     await at(390)
     act('handoffDone')
   }
-  // A celebrating hand-off (a first start, or the first success after a failure) spouts as the
-  // ring closes and jumps (or dives) once the column has opened: handoffShow at the top of the
+  // A celebrating hand-off (a first start, or the first success after a failure) squashes with
+  // the ^ ^ eyes as the ring closes and then jumps (or dives): handoffShow at the top of the
   // jump (560 + RISE_MS), or at 720 ms with the dive.
-  async function spoutHandoff(at) {
+  async function cheerHandoff(at) {
     drop(body)
     play(body, kf([{ scale: '1' }, { scale: '1.12 .88', offset: 240 / 460 }, { scale: '.93 1.09' }], OUT), { duration: 460 })
     if (playful()) { happyEyes(true); play(tail, [{ transform: 'none' }, { transform: 'rotate(12deg)' }, { transform: 'none' }], { duration: 400, easing: 'ease-in-out', fill: 'none' }) }
-    spout()
     await at(160)
     root.dataset.exit = 'caption'
     await at(560)
@@ -892,7 +848,7 @@ export function createDirector({ start, resume, act, label, announce, onCheck, o
   root.addEventListener('pointerleave', () => { pointer = null; applyGaze() })
   hit.addEventListener('pointerenter', petStart)
   hit.addEventListener('pointerleave', petEnd)
-  hit.addEventListener('click', spoutClick)
+  hit.addEventListener('click', poke)
   // Keyboard focus only: the card's own focus move after a pointer answer is not followed.
   window.addEventListener('keydown', () => { keyboard = true }, true)
   window.addEventListener('pointerdown', () => { keyboard = false }, true)
