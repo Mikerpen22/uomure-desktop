@@ -1,3 +1,4 @@
+// Modified for uomure: update checks need an explicit feed.
 // A start that fails while a new version downloads offers it on the failure page's update banner
 // instead of a message box (start-window §7): the download's progress, 〔重试〕 after a failed
 // download, 「手动下载」, then the install. The Electron parts are test doubles: no display, no
@@ -14,6 +15,8 @@ await installHooks()
 
 // Exercise the Windows installer on every runner; macOS and Linux debs open a release page.
 Object.defineProperty(process, 'platform', { value: 'win32' })
+// uomure: update checks run only against an explicit feed.
+process.env.DS_BOT_UPDATE_URL = 'https://updates.invalid/'
 
 const MB = 1024 * 1024
 

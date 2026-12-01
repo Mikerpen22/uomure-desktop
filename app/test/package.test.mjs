@@ -1,3 +1,4 @@
+// Modified for uomure: packages carry no update feed.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -5,9 +6,11 @@ import { join, resolve } from 'node:path'
 import { FileMatcher, getNodeModuleFileMatcher } from 'app-builder-lib/out/fileMatcher.js'
 import { parse } from 'yaml'
 
-test('packaged auto-updates use the Fei-Craft GitHub release feed', () => {
-  const config = parse(readFileSync(new URL('../electron-builder.yml', import.meta.url), 'utf8'))
-  assert.deepEqual(config.publish, { provider: 'github', owner: 'Fei-Craft', repo: 'DS-Bot' })
+// uomure publishes no releases yet, so a package carries no update feed, and never upstream's.
+test('packaged apps carry no update feed', () => {
+  const text = readFileSync(new URL('../electron-builder.yml', import.meta.url), 'utf8')
+  assert.equal(parse(text).publish, null)
+  assert.doesNotMatch(text, /Fei-Craft/u)
 })
 
 // npm installs the peers that the DSH packages ask for, but electron-builder packs only the

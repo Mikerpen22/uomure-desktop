@@ -1,3 +1,4 @@
+// Modified for uomure: the window title is uomure, and update checks run only against an explicit feed.
 // Electron main process: a small start window while the app's own DSH Host boots, then one window
 // for the Bot team. The team window loads the Host's loopback address as DSH Web does: DSH's
 // sign-in sends the page's origin as the address the browser comes back to, and accepts only a
@@ -1841,7 +1842,8 @@ const updatePrefsFile = () => join(app.getPath('userData'), 'update-prefs.json')
 function startUpdates() {
   const feed = process.env.DS_BOT_UPDATE_URL || undefined
   const throwaway = Boolean(process.env.DS_BOT_HOME)
-  if (!app.isPackaged || (throwaway && feed === undefined)) return undefined
+  // uomure publishes no releases yet: without an explicit feed there is nothing to check.
+  if (!app.isPackaged || feed === undefined) return undefined
   const autoUpdate = readAutoUpdate(updatePrefsFile())
   if (process.platform === 'darwin') {
     const bundle = resolveMacAppBundle(process.execPath)

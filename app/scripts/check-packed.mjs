@@ -1,3 +1,4 @@
+// Modified for uomure: renamed executables, and a packed app must carry no upstream update feed.
 // Check a packaged app: copy files that end in .asar with its copy of a user's folders, process an image with its sharp, convert a Word document with its LibreOffice engine, then start it on throwaway folders with the ds-bot mock model, choose a model,
 // send a message, wait for the reply, then close the window the way a user does: the window hides
 // and the app goes on. The window comes back when the app is started again, and the app ends the
@@ -51,11 +52,11 @@ const executable = given || packedExecutable()
 
 function packedExecutable() {
   const out = join(root, 'dist-pack')
-  if (process.platform === 'win32') return join(out, 'win-unpacked', 'DS Bot.exe')
+  if (process.platform === 'win32') return join(out, 'win-unpacked', 'uomure.exe')
   // executableName in electron-builder.yml.
-  if (process.platform === 'linux') return join(out, 'linux-unpacked', 'dsbot')
+  if (process.platform === 'linux') return join(out, 'linux-unpacked', 'uomure')
   const dir = ['mac-arm64', 'mac'].find(name => existsSync(join(out, name))) ?? 'mac'
-  return join(out, dir, 'DS Bot.app', 'Contents', 'MacOS', 'DS Bot')
+  return join(out, dir, 'uomure.app', 'Contents', 'MacOS', 'uomure')
 }
 
 if (!existsSync(executable)) {
@@ -91,6 +92,12 @@ if (!existsSync(executable)) {
   }
   if (missing.length > 0) {
     console.error(`check-packed: FAILED: missing from ${resources}:\n  ${missing.join('\n  ')}`)
+    process.exit(1)
+  }
+  // uomure publishes no releases yet, so the package carries no update feed, and never upstream's.
+  const updateConfig = join(resources, 'app-update.yml')
+  if (existsSync(updateConfig)) {
+    console.error(`check-packed: FAILED: ${updateConfig} exists${/Fei-Craft/iu.test(readFileSync(updateConfig, 'utf8')) ? ' and points at upstream releases' : ''}`)
     process.exit(1)
   }
   if (process.platform === 'darwin') {

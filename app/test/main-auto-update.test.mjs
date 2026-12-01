@@ -1,3 +1,4 @@
+// Modified for uomure: update checks need an explicit feed.
 // Toggling automatic updates from the About page persists to userData, stops auto-download
 // and auto-install-on-quit, cancels queued update cards, and still allows manual check/download.
 import assert from 'node:assert/strict'
@@ -13,6 +14,8 @@ import { installHooks } from './helpers/register.mjs'
 await installHooks()
 
 Object.defineProperty(process, 'platform', { value: 'win32' })
+// uomure: update checks run only against an explicit feed.
+process.env.DS_BOT_UPDATE_URL = 'https://updates.invalid/'
 
 const winEvent = (win) => {
   win.webContents.mainFrame.url = win.url
