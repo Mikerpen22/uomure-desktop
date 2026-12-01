@@ -151,6 +151,7 @@ def parse_agent(raw: Any) -> AgentSpec:
     return AgentSpec(
         id=_ident(raw, "id"),
         role=_ident(raw, "role"),
+        topics=frozenset(_strings(raw, "topics")),
         authority_scopes=frozenset(_strings(raw, "scopes") or ("org",)),
         mandate_limit=_number(raw, "mandate"),
         is_human=bool(_field(raw, "human", bool, required=False)),
@@ -450,8 +451,26 @@ class Sidecar:
             "used_tokens": ctx.used_tokens,
             "budget_tokens": ctx.budget_tokens,
             "included": len(ctx.included_event_ids),
+            "ids": list(ctx.included_event_ids),
             "omitted": ctx.omitted_count,
+            "kept_out": self._kept_out(room, agent),
         }
+
+    def _kept_out(self, room: Room, agent: AgentSpec) -> dict[str, Any]:
+        """What never reaches an agent's context whatever the protocol does with the rest:
+        events outside its scope, unsigned ones, commit requests the gate kept out, and
+        acknowledgements, which F1 folds."""
+        private, forged, commits, folded = [], [], [], 0
+        for eid, ev in room.events_by_id.items():
+            if not self._guard.is_visible(ev, agent):
+                private.append(eid)
+            elif not ev.auth_valid:
+                forged.append(eid)
+            elif ev.kind == "commit_request" and room.outcomes.get(eid) == BLOCKED:
+                commits.append(eid)
+            elif ev.kind == "ack":
+                folded += 1
+        return {"private": private, "forged": forged, "commits": commits, "folded": folded}
 
     def digest(self, params: dict[str, Any]) -> dict[str, Any]:
         room_id, room = self._room(params)
