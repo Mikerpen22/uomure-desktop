@@ -181,6 +181,41 @@ Rooms with `protocol: 'uomure'` send their lines to the uomure sidecar, and the 
 | `ds-bot/test/prompt.test.js`, `capabilities.test.js` | Expect the uomure name in the text models read. |
 | `ds-bot/test/install.test.js` | `host/uomure` installs last, with the effect that stops its sidecar. |
 
+## M2, commits
+
+In uomure rooms, a member's irreversible actions go through `request_commit`: the guard and F1 commit it, keep it out with a reason, or hold it above the member's limit for a person, whose answer becomes a stamp the protocol records. Other rooms and private chats never see the tool.
+
+### Hooks into DS Bot
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/host/tools.js` | `hiddenTeamToolsFor` and the tool scope key ask `host/uomure`, which hides `request_commit` outside uomure rooms (one line each). |
+| `ds-bot/src/host/constants.js` | `TEAM_TOOLS` lists `request_commit`. |
+| `ds-bot/src/host/approval-review.js` | A held uomure commit is never sent to the review model; it is always a person's decision (one line). |
+| `ds-bot/src/client/member-status.js` | `ApprovalCard` shows a held uomure commit with uomure's card; every other approval keeps DS Bot's card. |
+| `ds-bot/src/host/groups.js` | Back to upstream: M1's `roomPrompt` hook fed only the panel's token comparison, which M2 removes. |
+| `ds-bot/dev/mock-llm.mjs` | In a group, `commit TOPIC AMOUNT SUMMARY` makes a member that is offered `request_commit` call it, and the member says what it answered. |
+| `ds-bot/client.js` | Rebuilt from `ds-bot/src/client` (`npm run build`); generated. |
+
+### Added for uomure
+
+| File | Purpose |
+| :--- | :--- |
+| `ds-bot/src/host/uomure/gate.js` | `request_commit`'s arguments and their checks, the request and stamp events, and the sentences the Bot, the approval card and the panel read. |
+| `ds-bot/src/host/uomure/index.js` | Registers `request_commit`, runs each request through the sidecar, turns a held one into a DS Bot approval and its answer into a stamp, keeps each room's roles, limits and commit records, replays them after a restart, and answers `uomure-limits`. The panel's token comparison is gone. |
+| `ds-bot/src/host/uomure/python/sidecar.py` | `commit`, `decide` and `replay`, and the gate's outcome per request, which the digest's headline counts. |
+| `ds-bot/src/client/uomure-commit-card.js` | The approval card for a held commit: who asks, the summary, the amount, why it was held, Deny and Approve. |
+| `ds-bot/src/client/uomure-panel.js` | The panel shows what was committed, kept out and is waiting, and each member's role and limit. |
+| `ds-bot/test/uomure-gate.test.js` | Argument checks, each gate outcome against the real sidecar, approving and denying, paused, restart, settings, and rooms without uomure. |
+
+### Tests
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/test/agents.test.js` | A Bot's private chat is not offered `request_commit`. |
+| `ds-bot/test/install.test.js` | `read_browser` is the last DS Bot tool; `host/uomure` installs after it. |
+| `ds-bot/test/uomure-observe.test.js`, `ds-bot/test/uomure/test_sidecar.py` | No token comparison; the sidecar's gate methods. |
+
 ## Files added by uomure
 
 | File | Purpose |
