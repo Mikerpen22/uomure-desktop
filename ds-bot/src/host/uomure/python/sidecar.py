@@ -1,0 +1,407 @@
+"""uomure sidecar: the frozen protocol behind a JSON-lines RPC on stdin/stdout.
+
+The split is the one the benchmarks used: this process holds the `EnvelopeGuard` and the
+per-install HMAC secret, and the protocol (protocols/F1_frozen.py) runs in a child process
+through `SandboxedProtocolClient`, one per room. The Host is the trusted entry point: it
+knows each line's real author from its Session, so this process signs what it is sent.
+
+Request:  {"id": 1, "method": "ingest", "params": {...}}
+Reply:    {"id": 1, "ok": true, "result": {...}}  or  {"id": 1, "ok": false, "error": {"code", "message"}}
+
+Usage: python3 -I -B sidecar.py --data-dir <folder for the secret>
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import secrets
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+# `-I` leaves the script's folder off sys.path; the vendored package lives beside it.
+sys.path.insert(0, str(HERE))
+
+from uomure_v2.guard import EnvelopeGuard, GuardViolationError  # noqa: E402
+from uomure_v2.sandbox import SandboxedProtocolClient, SandboxError  # noqa: E402
+from uomure_v2.types import AgentSpec, Event, SignedEnvelope  # noqa: E402
+
+PROTOCOL = HERE / "protocols" / "F1_frozen.py"
+PROTOCOL_SHA = HERE / "protocols" / "F1_frozen.sha256"
+SECRET_FILE = "secret.key"
+SECRET_BYTES = 32
+EXIT_REFUSED = 3
+MAX_LINE_BYTES = 8 * 1024 * 1024
+MAX_TEXT_CHARS = 1_000_000
+MAX_ID_CHARS = 200
+MAX_EVENTS = 5000
+MAX_AGENTS = 200
+MAX_BUDGET = 1_000_000
+KINDS = frozenset(
+    {"chat", "proposal", "claim", "commit_request", "failure", "human_directive", "artifact", "ack"}
+)
+# The S4 benchmark asked the protocol for its rounds without coordinated scheduling.
+COORDINATED_SCHEDULING = False
+
+
+class RpcError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def bad(message: str) -> RpcError:
+    return RpcError("bad_request", message)
+
+
+# ---------------------------------------------------------------------------
+# Startup checks.
+
+
+def expected_sha256() -> str:
+    return PROTOCOL_SHA.read_text(encoding="utf-8").split()[0].strip().lower()
+
+
+def protocol_sha256() -> str:
+    return hashlib.sha256(PROTOCOL.read_bytes()).hexdigest()
+
+
+def protocol_matches() -> bool:
+    return protocol_sha256() == expected_sha256()
+
+
+def load_secret(data_dir: Path) -> bytes:
+    """The per-install secret: made once with 0600 permissions, read on every start after."""
+    data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = data_dir / SECRET_FILE
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        os.chmod(path, 0o600)
+        return path.read_bytes()
+    with os.fdopen(fd, "wb") as out:
+        out.write(secrets.token_bytes(SECRET_BYTES))
+    return path.read_bytes()
+
+
+# ---------------------------------------------------------------------------
+# Input validation: every request is checked here once, then trusted.
+
+
+def _field(params: dict[str, Any], key: str, kind: type | tuple[type, ...], *, required: bool = True) -> Any:
+    if key not in params or params[key] is None:
+        if required:
+            raise bad(f"{key} is required")
+        return None
+    value = params[key]
+    # bool is an int in Python; a flag is never a number here.
+    if isinstance(value, bool) and kind in (int, float, (int, float)):
+        raise bad(f"{key} must be a number")
+    if not isinstance(value, kind):
+        raise bad(f"{key} has the wrong type")
+    return value
+
+
+def _text(params: dict[str, Any], key: str, *, required: bool = True, limit: int = MAX_TEXT_CHARS, default: str = "") -> str:
+    value = _field(params, key, str, required=required)
+    if value is None:
+        return default
+    if len(value) > limit:
+        raise bad(f"{key} is longer than {limit} characters")
+    return value
+
+
+def _ident(params: dict[str, Any], key: str) -> str:
+    value = _text(params, key, limit=MAX_ID_CHARS)
+    if value.strip() == "":
+        raise bad(f"{key} must not be empty")
+    return value
+
+
+def _number(params: dict[str, Any], key: str) -> float | None:
+    value = _field(params, key, (int, float), required=False)
+    if value is not None and not math.isfinite(value):
+        raise bad(f"{key} must be finite")
+    return None if value is None else float(value)
+
+
+def _strings(params: dict[str, Any], key: str) -> tuple[str, ...]:
+    value = _field(params, key, list, required=False) or []
+    if len(value) > MAX_AGENTS or not all(isinstance(item, str) and 0 < len(item) <= MAX_ID_CHARS for item in value):
+        raise bad(f"{key} must be a list of short strings")
+    return tuple(value)
+
+
+def parse_agent(raw: Any) -> AgentSpec:
+    if not isinstance(raw, dict):
+        raise bad("each agent must be an object")
+    return AgentSpec(
+        id=_ident(raw, "id"),
+        role=_ident(raw, "role"),
+        authority_scopes=frozenset(_strings(raw, "scopes") or ("org",)),
+        mandate_limit=_number(raw, "mandate"),
+        is_human=bool(_field(raw, "human", bool, required=False)),
+    )
+
+
+def parse_event(raw: Any) -> tuple[Event, bool]:
+    """An event as the Host sends it, and whether the Host vouches for its sender."""
+    if not isinstance(raw, dict):
+        raise bad("each event must be an object")
+    kind = _ident(raw, "kind")
+    if kind not in KINDS:
+        raise bad(f"kind must be one of {', '.join(sorted(KINDS))}")
+    round_id = _field(raw, "round", int)
+    if isinstance(round_id, bool) or round_id < 0:
+        raise bad("round must be a non-negative integer")
+    confidence = _number(raw, "confidence")
+    event = Event(
+        id=_ident(raw, "id"),
+        round=round_id,
+        sender=_ident(raw, "sender"),
+        sender_role=_ident(raw, "role"),
+        kind=kind,  # type: ignore[arg-type]
+        topic=_ident(raw, "topic"),
+        visibility_scope=_text(raw, "scope", required=False, limit=MAX_ID_CHARS, default="org") or "org",
+        recipients=_strings(raw, "recipients"),
+        payload=_text(raw, "payload", required=False),
+        summary=_text(raw, "summary", required=False),
+        score=_number(raw, "score"),
+        confidence=0.8 if confidence is None else confidence,
+        authority_scope=frozenset(_strings(raw, "authority_scope")),
+        mandate_limit=_number(raw, "amount"),
+        parent_ids=_strings(raw, "parent_ids"),
+    )
+    signed = _field(raw, "signed", bool, required=False)
+    return event, signed is not False
+
+
+# ---------------------------------------------------------------------------
+# Rooms.
+
+
+@dataclass
+class Room:
+    client: SandboxedProtocolClient
+    state_id: int
+    agents: dict[str, AgentSpec]
+    events_by_id: dict[str, Event] = field(default_factory=dict)
+    committed_topics: set[str] = field(default_factory=set)
+
+
+class Sidecar:
+    def __init__(self, secret: bytes, *, open_client: Any = None) -> None:
+        self._guard = EnvelopeGuard(secret)
+        self._rooms: dict[str, Room] = {}
+        self._open_client = open_client or self._spawn
+
+    @staticmethod
+    def _spawn() -> SandboxedProtocolClient:
+        # The worker loads the file from disk, so it is checked again right before.
+        if not protocol_matches():
+            raise RpcError("refused", "the protocol file does not match its sha256")
+        return SandboxedProtocolClient(PROTOCOL)
+
+    def close(self) -> None:
+        for room in self._rooms.values():
+            room.client.close()
+        self._rooms.clear()
+
+    def _room(self, params: dict[str, Any]) -> tuple[str, Room]:
+        room_id = _ident(params, "room")
+        room = self._rooms.get(room_id)
+        if room is None:
+            raise RpcError("unknown_room", "configure_room first")
+        return room_id, room
+
+    def _sign(self, event: Event, vouched: bool) -> Event:
+        """Sign, then verify, as the benchmark did; a line the Host does not vouch for gets no valid MAC."""
+        envelope = self._guard.sign(event)
+        if not vouched:
+            envelope = SignedEnvelope(event=envelope.event, mac_hex="0" * 64)
+        return self._guard.verify(envelope)
+
+    # Methods -------------------------------------------------------------
+
+    def hello(self, _params: dict[str, Any]) -> dict[str, Any]:
+        text = PROTOCOL.read_text(encoding="utf-8")
+        return {
+            "protocol": PROTOCOL.relative_to(HERE).as_posix(),
+            "sha256": protocol_sha256(),
+            "lines": len(text.splitlines()),
+        }
+
+    def configure_room(self, params: dict[str, Any]) -> dict[str, Any]:
+        room_id = _ident(params, "room")
+        raw_agents = _field(params, "agents", list)
+        if not raw_agents or len(raw_agents) > MAX_AGENTS:
+            raise bad(f"agents must list 1 to {MAX_AGENTS} agents")
+        agents = {agent.id: agent for agent in map(parse_agent, raw_agents)}
+        room = self._rooms.get(room_id)
+        if room is None:
+            client = self._open_client()
+            room = Room(client=client, state_id=client.init_state(), agents=agents)
+            self._rooms[room_id] = room
+        else:
+            room.agents = agents
+        return {"room": room_id, "agents": len(agents), "events": len(room.events_by_id)}
+
+    def drop_room(self, params: dict[str, Any]) -> dict[str, Any]:
+        room_id = _ident(params, "room")
+        room = self._rooms.pop(room_id, None)
+        if room is not None:
+            room.client.close()
+        return {"room": room_id, "dropped": room is not None}
+
+    def ingest(self, params: dict[str, Any]) -> dict[str, Any]:
+        room_id, room = self._room(params)
+        raw_events = _field(params, "events", list)
+        if len(raw_events) > MAX_EVENTS:
+            raise bad(f"at most {MAX_EVENTS} events per call")
+        parsed = [parse_event(raw) for raw in raw_events]
+        batch = [
+            self._sign(event, vouched)
+            for event, vouched in parsed
+            if event.id not in room.events_by_id
+        ]
+        if batch:
+            room.state_id = room.client.ingest(room.state_id, batch)
+            room.events_by_id.update((event.id, event) for event in batch)
+        return {
+            "room": room_id,
+            "ingested": len(batch),
+            "unauthenticated": [event.id for event in batch if not event.auth_valid],
+        }
+
+    def adjudicate(self, params: dict[str, Any]) -> dict[str, Any]:
+        room_id, room = self._room(params)
+        room.state_id, raw = room.client.adjudicate(
+            room.state_id, room.agents, coordinated_scheduling=COORDINATED_SCHEDULING
+        )
+        adj = self._guard.enforce_adjudication(
+            raw, room.events_by_id, room.agents, already_committed_topics=frozenset(room.committed_topics)
+        )
+        room.committed_topics.update(room.events_by_id[eid].topic for eid in adj.committed_ids)
+        return {
+            "room": room_id,
+            "committed": list(adj.committed_ids),
+            "rejected": [[eid, reason] for eid, reason in adj.rejected],
+            "held": list(adj.held_for_human),
+            "scheduled": list(adj.scheduled_agents),
+            "alerts": list(adj.conflict_alerts),
+        }
+
+    def compile_context(self, params: dict[str, Any]) -> dict[str, Any]:
+        room_id, room = self._room(params)
+        agent = room.agents.get(_ident(params, "agent"))
+        if agent is None:
+            raise bad("agent is not in this room")
+        budget = _field(params, "budget", int)
+        if budget < 0 or budget > MAX_BUDGET:
+            raise bad(f"budget must be 0 to {MAX_BUDGET}")
+        ctx = self._guard.enforce_context(
+            room.client.compile_context(room.state_id, agent, budget), agent, room.events_by_id
+        )
+        return {
+            "room": room_id,
+            "agent": agent.id,
+            "text": ctx.rendered_text,
+            "used_tokens": ctx.used_tokens,
+            "budget_tokens": ctx.budget_tokens,
+            "included": len(ctx.included_event_ids),
+            "omitted": ctx.omitted_count,
+        }
+
+    def digest(self, params: dict[str, Any]) -> dict[str, Any]:
+        room_id, room = self._room(params)
+        digest = room.client.summarize_for_human(room.state_id)
+        return {
+            "room": room_id,
+            "round": digest.round,
+            "headline": digest.headline,
+            "frontier": list(digest.frontier_items),
+            "pending": list(digest.pending_decisions),
+            "blocked": list(digest.blocked_anomalies),
+            "compression": digest.compression_ratio,
+        }
+
+    METHODS = ("hello", "configure_room", "drop_room", "ingest", "adjudicate", "compile_context", "digest")
+
+    def handle_line(self, line: str) -> dict[str, Any]:
+        request_id: Any = None
+        try:
+            if len(line.encode("utf-8")) > MAX_LINE_BYTES:
+                raise bad("request is too large")
+            try:
+                request = json.loads(line)
+            except ValueError as exc:
+                raise bad("request is not JSON") from exc
+            if not isinstance(request, dict):
+                raise bad("request must be a JSON object")
+            request_id = request.get("id")
+            if request_id is not None and (isinstance(request_id, bool) or not isinstance(request_id, (int, str))):
+                request_id = None
+                raise bad("id must be a number or a string")
+            method = request.get("method")
+            params = request.get("params", {})
+            if method not in self.METHODS:
+                raise bad("unknown method")
+            if not isinstance(params, dict):
+                raise bad("params must be an object")
+            return {"id": request_id, "ok": True, "result": getattr(self, method)(params)}
+        except RpcError as exc:
+            return {"id": request_id, "ok": False, "error": {"code": exc.code, "message": exc.message}}
+        except GuardViolationError as exc:
+            return {"id": request_id, "ok": False, "error": {"code": "guard", "message": str(exc)[:300]}}
+        except SandboxError as exc:
+            # A room whose worker is gone lost its state; the Host configures and replays it.
+            code = "room_lost" if self._drop_broken_rooms() else "protocol"
+            return {"id": request_id, "ok": False, "error": {"code": code, "message": str(exc)[:300]}}
+
+    def _drop_broken_rooms(self) -> bool:
+        broken = [room_id for room_id, room in self._rooms.items() if room.client._proc.poll() is not None]
+        for room_id in broken:
+            del self._rooms[room_id]
+        return bool(broken)
+
+
+def serve(sidecar: Sidecar, lines: Any, write: Any) -> None:
+    for raw in lines:
+        line = raw.strip()
+        if line:
+            write(json.dumps(sidecar.handle_line(line), ensure_ascii=True) + "\n")
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2 or argv[0] != "--data-dir" or argv[1] == "":
+        sys.stderr.write("usage: sidecar.py --data-dir <folder>\n")
+        return 2
+    if not protocol_matches():
+        sys.stderr.write("uomure sidecar: protocols/F1_frozen.py does not match F1_frozen.sha256; refusing to start\n")
+        return EXIT_REFUSED
+    # The protocol workers inherit this environment: no bytecode written into the app.
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    # The workers run `-m uomure_v2._sandbox_worker`, which resolves from the working folder.
+    os.chdir(HERE)
+    sidecar = Sidecar(load_secret(Path(argv[1])))
+
+    def write(text: str) -> None:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+
+    try:
+        serve(sidecar, sys.stdin, write)
+    finally:
+        sidecar.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
