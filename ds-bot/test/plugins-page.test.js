@@ -1,3 +1,4 @@
+// Modified for uomure: expects the uomure name.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dirname, join } from 'node:path'
@@ -419,7 +420,7 @@ test('PluginsPage enforces readOnly mode, displays restart/unavailable/catalog-e
 
   assert.match(text, /Open in another dsh window/)
   assert.match(text, /Plugin removed/)
-  assert.match(text, /Restart DS Bot to finish applying plugin changes/)
+  assert.match(text, /Restart uomure to finish applying plugin changes/)
   assert.match(text, /team: HTTP 502/)
   assert.doesNotMatch(text, /Notes MCP/)
   const useBtn = findAll(tree, n => n.type === 'button' && textOf(n) === 'Use')[0]

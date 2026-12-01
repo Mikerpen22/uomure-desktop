@@ -1,3 +1,4 @@
+// Modified for uomure: no GitHub star count on the About page.
 // Shared team action orchestration, update polling, Bot browser bridge actions,
 // navigation helpers, and computer-use desktop bridge shared by both hosts.
 import { createBotBrowsers, serveBrowserReads } from '../bot-browsers.js'
@@ -510,7 +511,6 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     telemetryResetId: () => call('telemetry-reset-id'),
     telemetryClearLog: () => call('telemetry-clear-log'),
     telemetryClientError: payload => call('telemetry-client-error', payload).catch(() => {}),
-    repoStars: () => call('repo-stars'),
     // A failed action away from any form (a menu, the palette) shows as a toast.
     reportError: (error, where = 'action') => {
       noteClientError(where, error)

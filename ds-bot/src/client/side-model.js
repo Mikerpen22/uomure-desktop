@@ -1,3 +1,4 @@
+// Modified for uomure: user-visible text names uomure instead of DS Bot.
 // Side chats. `/side` is claimed only in a Bot's private chat. A group, an
 // attachment, or an empty question throws, so the draft stays and the line
 // never becomes a normal send. Until the roster is ready, Enter waits (or
@@ -10,7 +11,7 @@ export const SIDE_TOKEN = '/side '
 const GROUP_REFUSAL = "Side chat is only available in a Bot's private chat."
 const ATTACHMENT_REFUSAL = '/side does not take attachments.'
 const EMPTY_REFUSAL = 'Write a question after /side.'
-const LOADING_REFUSAL = 'DS Bot is still loading this chat.'
+const LOADING_REFUSAL = 'uomure is still loading this chat.'
 
 export function sideSurface(roster, sessionId) {
   if (!roster?.ready) return 'unknown'

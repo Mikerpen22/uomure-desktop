@@ -1,3 +1,4 @@
+// Modified for uomure: expects the uomure name.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -98,7 +99,7 @@ function setup(t, { privateBot = false, existingExtraDirs = [], readOnly = false
     home,
     dshHome,
     config: {},
-    readOnly: () => (readOnly ? 'This window is read-only. Close the other DS Bot window to make changes here.' : undefined),
+    readOnly: () => (readOnly ? 'This window is read-only. Close the other uomure window to make changes here.' : undefined),
     phoneServe: () => {},
     state: { version: 1, revision: 1, workspaceId: 'ws-1', bots, rooms, prefs: {} },
     chatOwners: new Map([['b1', 'b1'], ...(withRoom ? [['g-b1', 'b1']] : [])]),

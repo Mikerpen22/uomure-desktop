@@ -1,3 +1,4 @@
+// Modified for uomure: expects the uomure name.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -257,7 +258,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
     assert.equal(textOf(findAll(home, n => n.type === 'h2')[0]), 'Overview')
     const nav = findAll(home, n => n.type === 'nav' && n.props?.className === 'bt-settings-nav')[0]
     const labels = findAll(nav, n => n.props?.className === 'bt-settings-label').map(textOf)
-    assert.deepEqual(labels, ['Overview', 'General', 'Appearance', 'Models', 'Team', 'Connect', 'Tools', 'Plugins', 'Usage', 'About DS Bot'])
+    assert.deepEqual(labels, ['Overview', 'General', 'Appearance', 'Models', 'Team', 'Connect', 'Tools', 'Plugins', 'Usage', 'About uomure'])
     // Team shows its count; About shows an update when one is out.
     assert.equal(textOf(findAll(nav, n => n.props?.className === 'bt-settings-count')[0]), '2')
     assert.equal(textOf(findAll(nav, n => n.props?.className === 'bt-settings-chip')[0]), 'Update')
@@ -295,8 +296,8 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
       ['browser', 'Tools', 'Browser'],
       ['capabilities', 'Tools', 'Capabilities'],
       ['secrets', 'Tools', 'Secrets'],
-      ['about', 'About DS Bot', 'About'],
-      ['feedback', 'About DS Bot', 'Feedback'],
+      ['about', 'About uomure', 'About'],
+      ['feedback', 'About uomure', 'Feedback'],
     ]
     for (const [page, expectedGroup, expectedPart] of routes) {
       const tree = renderPage(page)
@@ -372,7 +373,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
       n => n.props?.className === 'bt-settings-label',
     ).map(textOf)
     assert.deepEqual(accountNavLabels.slice(0, 3), ['Overview', 'Account', 'General'])
-    assert.deepEqual(accountNavLabels.slice(-2), ['Agent presets', 'About DS Bot'])
+    assert.deepEqual(accountNavLabels.slice(-2), ['Agent presets', 'About uomure'])
     assert.equal(textOf(findAll(accountTree, n => n.type === 'h2')[0]), 'Account')
     const accountCall = desktopSlotCalls.find(c => c.name === 'settings.section' && c.opts.only === 'account')
     assert.ok(accountCall, 'Account renders its settings.section slot')

@@ -1,3 +1,4 @@
+// Modified for uomure: messages the client shows name uomure instead of DS Bot.
 // Models. Every Bot runs on one model of its own, fixed when it is created and changed
 // only in its settings or by a Main Bot. The team's first Main Bot has none until the
 // user picks one in its chat. The Session keeps the selection durably.
@@ -130,7 +131,7 @@ function canRetryPolicy(policy, code, retry) {
 // route with the provider's own retry policy, discarding partial chunks from failed attempts.
 export async function assembleLlmStream(ctx, options, { signal, backoff, random = Math.random } = {}) {
   const service = serviceOf(ctx, 'llm')
-  if (service === undefined) throw Object.assign(new Error('DS Bot is shutting down'), { code: 'ABORTED', failure: { code: 'ABORTED', message: 'DS Bot is shutting down' } })
+  if (service === undefined) throw Object.assign(new Error('uomure is shutting down'), { code: 'ABORTED', failure: { code: 'ABORTED', message: 'uomure is shutting down' } })
   const fused = options.signal && signal ? AbortSignal.any([options.signal, signal]) : (options.signal ?? signal)
   const request = fused === options.signal ? options : { ...options, signal: fused }
   if (request !== options && isPrefixReusableCompaction(options)) markPrefixReusableCompaction(request)
@@ -614,7 +615,7 @@ export function install(rt) {
     const { provider, model } = splitRef(ref)
     if (rt.isLocalAgentAvailable?.(provider) === false) throw new Error(`Model ${ref} is not available: its local agent route is not registered`)
     const service = llm()
-    if (service === undefined) throw new Error('DS Bot is shutting down')
+    if (service === undefined) throw new Error('uomure is shutting down')
     const scoped = workspaceModels(ref, scope)
     const known = scoped === undefined ? await service.listModels(provider).catch(() => []) : await scoped
     const probed = scoped === undefined && !known.some(entry => entry.id === model)

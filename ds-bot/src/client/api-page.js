@@ -1,3 +1,4 @@
+// Modified for uomure: user-visible text names uomure instead of DS Bot.
 // Settings → API: local HTTP/SSE/MCP/OpenAI gateway switch, token management, and audit log.
 import { createElement as h, useCallback, useEffect, useState } from 'react'
 import { Switch } from './bot-settings.js'
@@ -35,7 +36,7 @@ function statusHint(api) {
   if (api.status === 'readonly') return t('Read-only window: API is served by the primary window.')
   if (api.status === 'error' && api.error) return api.error
   if (api.status === 'running' && api.baseUrl) return t('Running at {url}', { url: api.baseUrl })
-  return t('Off. External apps cannot reach DS Bot.')
+  return t('Off. External apps cannot reach uomure.')
 }
 
 function targetSummary(token) {

@@ -1,3 +1,4 @@
+// Modified for uomure: user-visible text names uomure instead of DS Bot.
 // Settings → Models → Providers: the model providers DSH serves, one page each for its
 // key, endpoint, models and retry policy, and the providers it can add. DSH keeps all of
 // it; a key only ever travels from these inputs to the host, and a stored key comes back
@@ -162,7 +163,7 @@ function Logo({ id, name, model, size = 32 }) {
 function keyState(key) {
   if (key === null || key === undefined) return null
   if (!key.configured) return ['missing', t('Needs an API key')]
-  return key.writable ? ['set', t('Key set')] : ['outside', t('Key set outside DS Bot')]
+  return key.writable ? ['set', t('Key set')] : ['outside', t('Key set outside uomure')]
 }
 
 // ---------------------------------------------------------------------------------------
@@ -559,13 +560,13 @@ function KeyField({ info, env, value, disabled, autoFocus, required, removable =
   const typed = typeof value === 'string' ? value : ''
   const detected = env.find(entry => entry.configured)
   const masked = !shown && typed !== ''
-  const placeholder = outside ? (info.masked ?? t('Set outside DS Bot'))
+  const placeholder = outside ? (info.masked ?? t('Set outside uomure'))
     : removing ? t('Removed when you save')
       : saved ? (info.masked ?? '••••••••••••')
         : fromEnv ? t('Using {name}', { name: info.ref })
           : detected ? t('Using {name}', { name: detected.name })
           : t('Paste the API key')
-  const hint = outside ? t('This key comes from outside DS Bot, such as an environment variable, and cannot be changed here.')
+  const hint = outside ? t('This key comes from outside uomure, such as an environment variable, and cannot be changed here.')
     : typed !== '' && saved ? t('Replaces the saved key when you save')
       : required && typed === '' ? t('This protocol needs an API key')
         : fromEnv && typed === '' ? t('Found {name} in the environment', { name: info.ref })

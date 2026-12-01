@@ -1,3 +1,4 @@
+// Modified for uomure: user-visible text names uomure instead of DS Bot.
 // What went wrong in this browser, for Settings → Feedback and the report it builds.
 // Calls whose failures the interface swallows (polls, previews) still land here.
 import { t, language } from './i18n.js'
@@ -41,7 +42,7 @@ export const clientErrors = () => entries.map(entry => (entry.count > 1 ? { ...e
 
 export function clientFacts() {
   return {
-    surface: globalThis.dsBotApp ? 'DS Bot Desktop' : window.dshDesktop ? 'DSH Desktop' : 'DSH Web',
+    surface: globalThis.dsBotApp ? 'uomure Desktop' : window.dshDesktop ? 'DSH Desktop' : 'DSH Web',
     language: language(),
     userAgent: navigator.userAgent,
   }
@@ -84,8 +85,8 @@ export function failureLabel(code, message) {
 // GitHub refuses very long addresses; past this the diagnostics go by the clipboard.
 const URL_LIMIT = 7000
 export const WHAT_MAX = 2000
-const PASTE_NOTE = 'DS Bot copied the diagnostics to the clipboard. Paste them here.'
-const REST_NOTE = 'The recent errors do not fit in the link. DS Bot copied the diagnostics to the clipboard: paste them below this line.'
+const PASTE_NOTE = 'uomure copied the diagnostics to the clipboard. Paste them here.'
+const REST_NOTE = 'The recent errors do not fit in the link. uomure copied the diagnostics to the clipboard: paste them below this line.'
 
 export function issueUrl(base, { what = '', diagnostics }) {
   const text = what.trim().slice(0, WHAT_MAX)

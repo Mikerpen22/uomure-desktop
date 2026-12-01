@@ -1,3 +1,4 @@
+// Modified for uomure: user-visible text names uomure instead of DS Bot.
 // Shared cookie import flow (hook + UI views) used by both the Bot browser panel
 // (`browser-pane.js`) and Settings → Browser (`browser-settings.js`).
 import { createElement as h, useEffect, useRef, useState } from 'react'
@@ -388,10 +389,10 @@ export function SafariPermissionCard({ flow, busy, imports, inline = false, onOp
   return h('div', { className: 'bt-import-stage' },
     h(ImportHeader, { title: t('Allow Safari access'), mark: h(BrowserMark, { source: { kind: 'safari' }, size: 22 }), onBack, onClose: inline ? null : onCancel, busy }),
     h('div', { className: 'bt-import-text' },
-      t('macOS protects Safari cookies with Full Disk Access. Enable DS Bot once in System Settings to import from Safari.')),
+      t('macOS protects Safari cookies with Full Disk Access. Enable uomure once in System Settings to import from Safari.')),
     h('div', { className: 'bt-import-steps' },
-      h('div', { className: 'bt-import-step' }, t('1. Open Full Disk Access in System Settings and turn on DS Bot.')),
-      h('div', { className: 'bt-import-step' }, t('2. If macOS asks to quit and reopen DS Bot, click Quit & Reopen, then try again.'))),
+      h('div', { className: 'bt-import-step' }, t('1. Open Full Disk Access in System Settings and turn on uomure.')),
+      h('div', { className: 'bt-import-step' }, t('2. If macOS asks to quit and reopen uomure, click Quit & Reopen, then try again.'))),
     granted ? h('div', { className: 'bt-import-ready-note' },
       h(CheckIcon),
       h('span', null, t('Full Disk Access granted — ready to import.'))) : null,

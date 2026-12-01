@@ -1,3 +1,4 @@
+// Modified for uomure: user-visible text names uomure instead of DS Bot.
 // Interactive step-by-step spotlight walkthrough for Settings.
 // Highlights actual controls inside `.bt-settings` (`[data-tour="..."]`) and gives one
 // concise action cue telling the user where to click. Runs once automatically on first
@@ -125,7 +126,7 @@ export function stepsForTour(mode, { hasProviders = true } = {}) {
         : { page: 'bot-models', target: 'bm-bar', title: 'Bot models', cue: 'Select Bots below and pick a model here to switch them together.' },
       { page: 'bots', target: 'new-bot', title: 'Team', cue: 'Click "+ New Bot" to add a member, or click any Bot row to edit it.' },
       { page: 'phone', target: 'phone-pair', title: 'Connect', cue: 'Click "Turn on & pair" to show a one-time QR code, then scan it on your phone.' },
-      { page: 'appearance', target: 'theme-grid', title: 'Appearance', cue: 'Pick a theme, accent color, and layout here. Replay this guide anytime in About DS Bot.' },
+      { page: 'appearance', target: 'theme-grid', title: 'Appearance', cue: 'Pick a theme, accent color, and layout here. Replay this guide anytime in About uomure.' },
     ]
   }
   return SECTION_TOURS[mode] ?? []

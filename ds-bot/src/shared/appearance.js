@@ -1,3 +1,4 @@
+// Modified for uomure: messages the client shows name uomure instead of DS Bot.
 // The team's appearance beyond the theme: user themes, shape, density, background, fonts and a
 // user stylesheet. The host checks every change with these rules before it saves one, and
 // the windows read saved values with the same rules, so a value the host would refuse
@@ -251,8 +252,8 @@ export function themeFile(theme, appearance = {}, image) {
  */
 export function readThemeFile(text) {
   let parsed
-  try { parsed = JSON.parse(text) } catch { refuse('This file is not a DS Bot theme') }
-  if (parsed?.format !== THEME_FILE || parsed.version !== 1) refuse('This file is not a DS Bot theme')
+  try { parsed = JSON.parse(text) } catch { refuse('This file is not a theme for uomure') }
+  if (parsed?.format !== THEME_FILE || parsed.version !== 1) refuse('This file is not a theme for uomure')
   const theme = withoutBase(cleanTheme(parsed.theme))
   const appearance = readAppearance(parsed.appearance)
   for (const field of NOT_CARRIED) delete appearance[field]

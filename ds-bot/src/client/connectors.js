@@ -1,3 +1,4 @@
+// Modified for uomure: user-visible text names uomure instead of DS Bot.
 // Settings → Connectors: connected rows, a catalog with search and categories,
 // an Add menu, and the mailbox. One row component draws the mark, name, status
 // and the expanding panels (browser sign-in, device code, key/token, client).
@@ -328,7 +329,7 @@ const GMAIL_FAILURES = {
 export function mailDiagnostics(code, provider) {
   const facts = clientFacts()
   return [
-    'DS Bot mailbox add diagnostics',
+    'uomure mailbox add diagnostics',
     `Code: ${code}`,
     `Provider: ${provider}`,
     `Surface: ${facts.surface}`,

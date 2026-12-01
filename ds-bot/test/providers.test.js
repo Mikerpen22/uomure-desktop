@@ -1,3 +1,4 @@
+// Modified for uomure: keys set outside the app name uomure.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Config as PiAiConfig } from '@deepseek-ai/dsh-llm-pi-ai'
@@ -114,10 +115,10 @@ test('a saved API key goes to the provider\'s reference and frees its models', a
   await assert.rejects(rt.setProviderKey('deepseek-account', 'sk-test'), /deepseek-account takes no API key here/)
 })
 
-test('a key set outside DS Bot is not overwritten or removed', async () => {
+test('a key set outside uomure is not overwritten or removed', async () => {
   const { rt, writes } = dsh({ keys: { DEEPSEEK_API_KEY: 'k' }, readOnly: ['DEEPSEEK_API_KEY'] })
-  await assert.rejects(rt.setProviderKey('deepseek-official', 'sk-test'), /set outside DS Bot/)
-  await assert.rejects(rt.clearProviderKey('deepseek-official'), /set outside DS Bot/)
+  await assert.rejects(rt.setProviderKey('deepseek-official', 'sk-test'), /set outside uomure/)
+  await assert.rejects(rt.clearProviderKey('deepseek-official'), /set outside uomure/)
   assert.deepEqual(writes, [])
   assert.deepEqual(row(await rt.providersView(), 'deepseek-official').key, { configured: true, writable: false })
 })
@@ -439,7 +440,7 @@ test('a key the environment supplies is used but not removed from the page', asy
   const detail = await rt.providerDetail('relay')
   assert.equal(detail.key.source, 'env')
   writes.length = 0
-  await assert.rejects(rt.saveProvider({ provider: 'relay', revision: detail.revision, key: null }), /set outside DS Bot/)
+  await assert.rejects(rt.saveProvider({ provider: 'relay', revision: detail.revision, key: null }), /set outside uomure/)
   assert.deepEqual(writes, [])
 })
 

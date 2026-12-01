@@ -1,3 +1,4 @@
+// Modified for uomure: messages the client shows name uomure instead of DS Bot.
 // DeepSeek's document and speech services (api.deepseek.com/v1/tools/{ocr,asr,tts}):
 // an optional OCR tool for every Bot, a speech-to-text provider for DSH's voice input,
 // and speech synthesis for the voice chat's own reading. These are paid calls on the
@@ -80,7 +81,7 @@ export function install(rt) {
       // is the only credential an independent service could mean — unless the env
       // points the route elsewhere: then a DEEPSEEK_API_KEY set for that env is the
       // gateway's key under the official name.
-      if (envOrigin !== undefined && envOrigin !== OFFICIAL_ORIGIN) return { blocked: `DEEPSEEK_BASE_URL points at another endpoint and the only credential name is ${DEFAULT_REF}; DS Bot cannot tell that key from the official DeepSeek API key` }
+      if (envOrigin !== undefined && envOrigin !== OFFICIAL_ORIGIN) return { blocked: `DEEPSEEK_BASE_URL points at another endpoint and the only credential name is ${DEFAULT_REF}; uomure cannot tell that key from the official DeepSeek API key` }
       return { ref: DEFAULT_REF }
     }
     const section = ctx.get?.('settings')?.describe?.({ redactSecrets: true })?.find(section => section.ns === entry.settingsNs)
@@ -108,7 +109,7 @@ export function install(rt) {
     // resolves DEEPSEEK_API_KEY. Only when both names coincide would the other
     // server's key go out under the official name, so that combination is refused.
     if (ref === DEFAULT_REF) {
-      return { blocked: `the DeepSeek model route points at another endpoint and stores its key as ${DEFAULT_REF}; DS Bot cannot tell that key from the official DeepSeek API key` }
+      return { blocked: `the DeepSeek model route points at another endpoint and stores its key as ${DEFAULT_REF}; uomure cannot tell that key from the official DeepSeek API key` }
     }
     return { ref: DEFAULT_REF }
   }
@@ -116,7 +117,7 @@ export function install(rt) {
   // A plain-string ref rides the credentials seam the same way providers.js' set does.
   async function describeKey() {
     const route = keyRoute()
-    if (route.blocked !== undefined) return { ref: DEFAULT_REF, configured: false, reason: `DS Bot cannot tell the DeepSeek key from another server's: ${route.blocked}. These services stay off until the DeepSeek model route points at api.deepseek.com or its key uses another credential name.` }
+    if (route.blocked !== undefined) return { ref: DEFAULT_REF, configured: false, reason: `uomure cannot tell the DeepSeek key from another server's: ${route.blocked}. These services stay off until the DeepSeek model route points at api.deepseek.com or its key uses another credential name.` }
     const creds = credentials()
     if (creds === undefined) return { ref: route.ref, configured: false, reason: 'This DSH has no credential store.' }
     const info = await creds.describe(route.ref).catch(() => undefined)

@@ -1,3 +1,4 @@
+// Modified for uomure: no GitHub star count, so no repo-stars endpoint.
 // The remote boundary of the api/bot channel. A paired phone or browser acts on the
 // team; endpoints that open OS dialogs, expose or operate the computer's own windows,
 // files, terminals or computer-only settings stay in the computer's window.
@@ -39,7 +40,7 @@ export const TEAM_ENDPOINTS = new Set([
   'notices', 'presets', 'private-release', 'provider-add',
   'provider-detail', 'provider-key', 'provider-models', 'provider-remove', 'provider-save',
   'providers', 'push-register', 'push-unregister', 'remove-agent',
-  'repo-stars', 'recover-session', 'resume', 'resume-room-pause', 'resume-work',
+  'recover-session', 'resume', 'resume-room-pause', 'resume-work',
   'room-chat', 'room-progress', 'room-todo', 'run-stats',
   'schedule-create', 'schedule-delete', 'schedule-pause', 'schedules',
   'secret-allow', 'secret-cancel', 'secret-decrypt', 'secret-delete',

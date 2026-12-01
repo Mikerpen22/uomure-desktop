@@ -1,3 +1,4 @@
+// Modified for uomure: no GitHub star count is fetched.
 // Updates: compare this package's version with the newest release where it was
 // installed from (the npm registry, or a GitHub tag for a versioned git install)
 // and, when the user asks, reinstall it through DSH's plugin manager. A new version
@@ -117,8 +118,6 @@ const releasesUrl = () => {
   const repo = repoUrl()
   return repo ? `${repo}/releases` : (PKG.homepage ?? null)
 }
-
-export const STARS_TTL_MS = 60 * 60_000
 
 async function loadDshModule(ctx, specifier) {
   const loader = ctx.get?.('loader')
@@ -369,22 +368,6 @@ export function install(rt) {
     checkedAt: status.checkedAt, phase: status.phase, installed: status.installed, error: status.error,
     available: status.phase !== 'installed' && status.phase !== 'updated' && target !== null && status.latest !== null && newer(status.latest, status.current),
   })
-
-  // Asked only while the About page is open, so a closed page never calls GitHub.
-  // A failed answer keeps the last count and is asked again next time.
-  let stars = { count: null, at: 0 }
-  let starring = null
-  async function repoStars() {
-    const repo = repoSlug()
-    if (repo === null) return null
-    if (Date.now() - stars.at < STARS_TTL_MS) return stars.count
-    starring ??= fetchJson(`https://api.github.com/repos/${repo}`, { 'user-agent': `${PKG.name}/${PKG.version}` })
-      .then((info) => { if (Number.isInteger(info?.stargazers_count)) stars = { count: info.stargazers_count, at: Date.now() } })
-      .catch(error => rt.warn('ds-bot: star count failed: %s', error?.message ?? error))
-      .finally(() => { starring = null })
-    await starring
-    return stars.count
-  }
 
   async function newestFromRegistry() {
     for (const registry of await registryPlan(config, manager())) {
@@ -710,5 +693,5 @@ export function install(rt) {
     }
   }, 'ds-bot: update check')
 
-  Object.assign(rt, { updateCheck: check, updateStart: start, updateView: view, repoStars })
+  Object.assign(rt, { updateCheck: check, updateStart: start, updateView: view })
 }

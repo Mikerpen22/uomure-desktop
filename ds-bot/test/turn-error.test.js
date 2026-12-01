@@ -1,3 +1,4 @@
+// Modified for uomure: expects the uomure name.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -197,7 +198,7 @@ test('once the host no longer holds the failure, Retry leads and asks the Bot to
 
 test('a failed retry says why and can be tried again', async () => {
   const side = cell({ code: 'SERVER' })
-  side.actions.failResume = 'DS Bot is still loading this chat.'
+  side.actions.failResume = 'uomure is still loading this chat.'
   side.buttons(side.render())[0].node.props.onClick()
   await tick()
   const tree = side.render()

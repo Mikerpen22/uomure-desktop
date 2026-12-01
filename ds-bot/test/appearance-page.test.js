@@ -1,3 +1,4 @@
+// Modified for uomure: the theme import error names uomure.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { loadClientBundle, makeStatefulReact } from './stateful-react.js'
@@ -443,7 +444,7 @@ test('theme import accepts both ds-bot theme files and VS Code themes', async (t
   await sleep(10)
   assert.equal(sent.length, 2)
   assert.equal(errors.length, 1)
-  assert.match(errors[0].message, /not a DS Bot theme/)
+  assert.match(errors[0].message, /not a theme for uomure/)
   harness.unmount()
 })
 

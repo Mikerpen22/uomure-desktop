@@ -1,3 +1,4 @@
+// Modified for uomure: messages the client shows name uomure instead of DS Bot.
 // Roster: creating, changing, and deleting Bots and group chats, the Main Bot role, and
 // the first Main Bot of a new team.
 import { isMissingSessionError, openSessions, ownChatSessions, retiredTaskSessionIds } from './threads.js'
@@ -225,12 +226,12 @@ export function install(rt) {
       const assembly = await prompt.assemble({ scope: lease.key })
       return (assembly?.sections ?? []).some(section => section?.name === BOT_IDENTITY_SECTION)
         ? { fits: true }
-        : { fits: false, reason: 'DS Bot needs the Bot\'s own prompt, which this preset replaces' }
+        : { fits: false, reason: 'uomure needs the Bot\'s own prompt, which this preset replaces' }
     } catch (error) {
       // The probe exists but failed: the preset cannot be verified, so it is refused
       // rather than offered and possibly replacing the Bot's own prompt.
       rt.warn('ds-bot: the agent preset "%s" could not be checked for a Bot: %s', id, error?.message ?? error)
-      return { fits: false, reason: 'DS Bot could not verify that it keeps the Bot\'s own prompt' }
+      return { fits: false, reason: 'uomure could not verify that it keeps the Bot\'s own prompt' }
     } finally {
       try {
         await lease?.[Symbol.asyncDispose]?.()

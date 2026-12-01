@@ -1,3 +1,4 @@
+// Modified for uomure: user-visible text names uomure instead of DS Bot.
 // Lazy-loaded Engine settings pages for the desktop app's own interface:
 // Account, Web search, Plugins, Engine diagnostics, Agent presets,
 // and Archived sessions.
@@ -977,7 +978,7 @@ function shortBundleName(name) {
 function bundleDisplayMeta(bundle, lang) {
   if (isCoreDsBotEntry(bundle)) {
     return {
-      title: 'DS Bot',
+      title: 'uomure',
       description: t('Multi-Bot team chat, scheduled tasks, and group collaboration.'),
     }
   }
@@ -1032,7 +1033,7 @@ function validateNumberText(text, { min, max, integer = false } = {}) {
 function ReadOnlyBanner({ readOnly = false, writable = true }) {
   if (!readOnly && writable !== false) return null
   const text = readOnly
-    ? t('This window is read-only. Close the other DS Bot window to make changes here.')
+    ? t('This window is read-only. Close the other uomure window to make changes here.')
     : t('Engine settings are read-only in this profile.')
   return h('div', { className: 'dsb-engine-readonly', role: 'status' }, text)
 }

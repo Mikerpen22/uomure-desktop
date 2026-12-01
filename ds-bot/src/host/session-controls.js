@@ -1,3 +1,4 @@
+// Modified for uomure: messages the client shows name uomure instead of DS Bot.
 // Per-session controls, queue management, slash/skill/file discovery, and DSH
 // user-questions/plan-review bridging for DS Bot's own desktop window over `/api/bot`.
 // The `user-questions/request` bridge prepends like `approvals.js`, but claims a request
@@ -1128,7 +1129,7 @@ export function install(rt) {
     offProjections?.()
     observedColdQuestions.clear()
     for (const entry of Array.from(pendingQuestions.values())) {
-      entry.reject(userQuestionError('DS Bot is shutting down', 'ASK_ABORTED'))
+      entry.reject(userQuestionError('uomure is shutting down', 'ASK_ABORTED'))
     }
     pendingQuestions.clear()
   }, 'ds-bot: session controls')

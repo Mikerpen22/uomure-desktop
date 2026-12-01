@@ -111,7 +111,7 @@ test('automatic updates switch calls setOwnAppAutoUpdate and stays hidden outsid
 test('without an app update state the row keeps today\'s text and no button', () => {
   for (const ownApp of [undefined, null, 'checking', {}]) {
     const view = page({ source: 'app', ownApp })
-    assert.equal(view.hint, 'Updates come with the DS Bot app.')
+    assert.equal(view.hint, 'Updates come with the uomure app.')
     assert.deepEqual(view.buttons, [])
   }
 })

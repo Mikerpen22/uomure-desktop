@@ -1,3 +1,4 @@
+// Modified for uomure: user-visible text names uomure instead of DS Bot.
 // Scheduled tasks: Settings → Scheduled tasks, a Bot's card in its settings, and the
 // line in its details panel. DSH runs the tasks (see src/host/schedules.js); a task
 // sends its prompt to the Bot's chat when it is due.
@@ -315,7 +316,7 @@ function AutomationOff({ view, actions, readOnly, onEnabled, onRetry }) {
     return h('div', { className: 'bt-set-card bt-task-off' },
       h('span', { className: 'bt-task-off-mark' }, h(ClockIcon)),
       h('span', { className: 'bt-task-off-title' }, t('Scheduled tasks are off')),
-      h('span', { className: 'bt-set-hint' }, t('Restart DS Bot for scheduled tasks to take effect.')))
+      h('span', { className: 'bt-set-hint' }, t('Restart uomure for scheduled tasks to take effect.')))
   }
   if (canEnable) {
     return h('div', { className: 'bt-set-card bt-task-off' },
@@ -329,7 +330,7 @@ function AutomationOff({ view, actions, readOnly, onEnabled, onRetry }) {
     return h('div', { className: 'bt-set-card bt-task-off' },
       h('span', { className: 'bt-task-off-mark' }, h(ClockIcon)),
       h('span', { className: 'bt-task-off-title' }, t('Scheduled tasks failed to start')),
-      h('span', { className: 'bt-set-hint' }, t('Restart DS Bot, or refresh status after fixing the issue.')),
+      h('span', { className: 'bt-set-hint' }, t('Restart uomure, or refresh status after fixing the issue.')),
       view?.error ? h('span', { className: 'bt-danger bt-set-hint', role: 'alert' }, hostText(view.error)) : null,
       h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => onRetry?.() }, t('Refresh status')))
   }
@@ -428,7 +429,7 @@ export function BotSchedules({ bot, roster, actions }) {
             h('div', { key: 'off', className: 'bt-set-row bt-bs-row' },
               h('span', { className: 'bt-set-copy' }, h('span', { className: 'bt-set-hint' },
                 pending ? t('Starting scheduled tasks…')
-                  : restartRequired ? t('Restart DS Bot for scheduled tasks to take effect.')
+                  : restartRequired ? t('Restart uomure for scheduled tasks to take effect.')
                     : canEnable || lockedDisabled ? t('Scheduled tasks are off')
                       : view.reason === 'error' ? t('Scheduled tasks failed to start')
                         : t('Switch on Automation tasks on the Plugins page in Settings.'))),
@@ -452,7 +453,7 @@ export function ScheduleSummary({ bot, actions }) {
   const view = useSchedules(actions)
   const tasks = view?.available ? view.tasks.filter(task => task.botId === bot.id && task.status === 'active') : []
   const offLabel = view?.pending ? t('Starting scheduled tasks…')
-    : view?.restartRequired ? t('Restart DS Bot for scheduled tasks to take effect.')
+    : view?.restartRequired ? t('Restart uomure for scheduled tasks to take effect.')
       : view?.canEnable || view?.reason === 'disabled' ? t('Scheduled tasks are off')
         : view?.reason === 'error' ? t('Scheduled tasks failed to start')
           : t('Switch on Automation tasks on the Plugins page in Settings.')

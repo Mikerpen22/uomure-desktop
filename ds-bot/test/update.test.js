@@ -1,3 +1,4 @@
+// Modified for uomure: no star-count test, since uomure asks GitHub for no star count.
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -202,19 +203,6 @@ test('in the desktop app, which updates as a whole, it never asks the network an
   assert.equal(view.available, false)
   assert.deepEqual(fetched, [])
   assert.throws(() => rt.updateStart(), /No DS Bot update/)
-})
-
-test('the star count comes from the repository, is kept for an hour, and survives a failed answer', async () => {
-  const repo = 'https://api.github.com/repos/Fei-Craft/DS-Bot'
-  const answers = { [repo]: new Error('offline') }
-  const { rt, fetched } = start({ source: `${PKG.name}@^${PKG.version}`, answers })
-  assert.equal(rt.updateView().repoUrl, 'https://github.com/Fei-Craft/DS-Bot')
-  assert.equal(await rt.repoStars(), null)
-  answers[repo] = { stargazers_count: 42 }
-  assert.equal(await rt.repoStars(), 42)
-  answers[repo] = new Error('offline')
-  assert.equal(await rt.repoStars(), 42)
-  assert.deepEqual(fetched, [repo, repo])
 })
 
 test('without a source from the plugin manager, the profile\'s own dependency entry decides', async () => {

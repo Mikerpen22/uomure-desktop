@@ -1,3 +1,4 @@
+// Modified for uomure: the core bundle is named uomure.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -456,7 +457,7 @@ test('PluginsSettingsPage renders 3 clean sections, hides internal/banned subage
   const whaleMark = findAll(coreTile, n => n.props?.['data-shape'] === 'whale')[0]
   assert.ok(whaleMark, 'core ds-bot renders signature whale BotMark')
   assert.equal(whaleMark.props.style?.width, 20)
-  assert.equal(textOf(findAll(dsBotRow, n => n.props?.className === 'dsb-plug-name')[0]), 'DS Bot')
+  assert.equal(textOf(findAll(dsBotRow, n => n.props?.className === 'dsb-plug-name')[0]), 'uomure')
   assert.equal(textOf(findAll(dsBotRow, n => n.props?.className === 'dsb-plug-desc')[0]), 'Multi-Bot team chat, scheduled tasks, and group collaboration.')
   assert.equal(textOf(dsBotRow).includes('raw English package.json description'), false)
 
@@ -475,7 +476,7 @@ test('PluginsSettingsPage renders 3 clean sections, hides internal/banned subage
   try {
     const zhLoaded = harness.render()
     const zhDsBotRow = findAll(zhLoaded, n => n.props?.['data-plugin-bundle'] === 'ds-bot')[0]
-    assert.equal(textOf(findAll(zhDsBotRow, n => n.props?.className === 'dsb-plug-name')[0]), 'DS Bot')
+    assert.equal(textOf(findAll(zhDsBotRow, n => n.props?.className === 'dsb-plug-name')[0]), 'uomure')
     assert.equal(textOf(findAll(zhDsBotRow, n => n.props?.className === 'dsb-plug-desc')[0]), mod.t('Multi-Bot team chat, scheduled tasks, and group collaboration.'))
     assert.notEqual(textOf(findAll(zhDsBotRow, n => n.props?.className === 'dsb-plug-desc')[0]), 'Multi-Bot team chat, scheduled tasks, and group collaboration.')
   } finally {

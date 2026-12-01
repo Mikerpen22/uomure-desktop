@@ -1,3 +1,4 @@
+// Modified for uomure: messages the client shows name uomure instead of DS Bot.
 // Parts: making room in a long conversation (a checkpoint in place, or a switch to a
 // fresh Session), the handoff note and package, and earlier pages for the chat view.
 //
@@ -2470,7 +2471,7 @@ export function install(rt) {
   // request claims it.
   const handoffSource = (job, resume, { omitOrigin = false } = {}) => {
     const base = {
-      ...(resume && job.info ? job.info : { kind: SOURCE_KIND, form: 'relay', role: 'handoff', senderName: 'DS Bot' }),
+      ...(resume && job.info ? job.info : { kind: SOURCE_KIND, form: 'relay', role: 'handoff', senderName: 'uomure' }),
       exchangeId: job.info?.exchangeId ?? randomUUID(),
       handoff: true,
       ...(resume ? { resume: true } : {}),
@@ -3417,7 +3418,7 @@ export function install(rt) {
               source: {
                 ...carryOriginSource(job, job.info
                   ? { ...job.info, ...(job.joined?.length ? { joined: job.joined } : {}) }
-                  : { kind: SOURCE_KIND, form: 'relay', role: 'resume', exchangeId: randomUUID(), senderName: 'DS Bot', ...(job.joined?.length ? { joined: job.joined } : {}) }),
+                  : { kind: SOURCE_KIND, form: 'relay', role: 'resume', exchangeId: randomUUID(), senderName: 'uomure', ...(job.joined?.length ? { joined: job.joined } : {}) }),
                 transferId: randomUUID(),
               },
             })

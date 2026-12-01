@@ -1,3 +1,4 @@
+// Modified for uomure: messages the client shows name uomure instead of DS Bot.
 // Model providers and their API keys, for a window that has no DSH Models page of its
 // own. DSH keeps all of it: a provider route in the settings of the adapter that serves
 // it, the route's key in DSH's credential store under the reference the route names.
@@ -469,7 +470,7 @@ export function install(rt) {
     if (provider === CHATGPT_PROVIDER) throw invalid('Use ChatGPT sign-in and sign-out to manage this connection, not an API key.')
     const ref = keyRefs().get(provider)
     if (ref === undefined) throw invalid(`${provider} takes no API key here`)
-    if ((await usable().credentials.describe(ref)).writable === false) throw invalid(`The API key for ${provider} is set outside DS Bot and cannot be changed here`)
+    if ((await usable().credentials.describe(ref)).writable === false) throw invalid(`The API key for ${provider} is set outside uomure and cannot be changed here`)
     return ref
   }
 
@@ -505,7 +506,7 @@ export function install(rt) {
     const key = typeof body.key === 'string' && body.key.trim() !== '' ? checkKey(body.key) : undefined
     const ref = keyRefFor(provider)
     const info = await credentials.describe(ref)
-    if (key !== undefined && info.writable === false) throw invalid(`The API key for ${provider} is set outside DS Bot and cannot be changed here`)
+    if (key !== undefined && info.writable === false) throw invalid(`The API key for ${provider} is set outside uomure and cannot be changed here`)
     // A blank key keeps a key that is already there, else the provider's own sign-in.
     const keyed = key !== undefined || info.configured === true
     const protocols = protocolsOf(map.get(PI_AI))
@@ -859,7 +860,7 @@ export function install(rt) {
         if (named === undefined) throw invalid(`${provider} has no stored API key`)
         const info = await credentials.describe(named)
         // Only a key DS Bot stored can be removed here; one from the environment stays.
-        if (info.writable === false || (info.source !== undefined && info.source !== 'file')) throw invalid(`The API key for ${provider} is set outside DS Bot and cannot be changed here`)
+        if (info.writable === false || (info.source !== undefined && info.source !== 'file')) throw invalid(`The API key for ${provider} is set outside uomure and cannot be changed here`)
         dropRef = named
         // A catalog route that authenticates natively goes back to it once the key this
         // page derived is gone; any other reference stays for its environment fallback.
@@ -870,7 +871,7 @@ export function install(rt) {
         const value = checkKey(body.key)
         const ref = named ?? keyRefFor(provider)
         const info = await credentials.describe(ref)
-        if (info.writable === false) throw invalid(`The API key for ${provider} is set outside DS Bot and cannot be changed here`)
+        if (info.writable === false) throw invalid(`The API key for ${provider} is set outside uomure and cannot be changed here`)
         if (named === undefined) {
           if (family !== 'pi-ai') throw invalid(`${provider} takes no API key here`)
           ops.push({ op: 'set', path: sectionPath(entry, 'apiKeyEnv'), value: ref })

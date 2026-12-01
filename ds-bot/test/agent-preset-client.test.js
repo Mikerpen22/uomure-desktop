@@ -1,3 +1,4 @@
+// Modified for uomure: expects the uomure name.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createPayload } from '../src/client/bot-draft.js'
@@ -214,7 +215,7 @@ test('built-in presets use the host locale at render time and keep custom names 
     const custom = [{ id: 'standard', name: 'My standard', description: 'My description' }]
     assert.equal(presetState('standard', custom).name, 'My standard')
     assert.equal(presetState('standard', custom).description, 'My description')
-    const broken = [{ id: 'minimal', broken: 'DS Bot needs the Bot\'s own prompt, which this preset replaces' }]
+    const broken = [{ id: 'minimal', broken: 'uomure needs the Bot\'s own prompt, which this preset replaces' }]
     assert.equal(presetRows('minimal', broken)[1].description, '这个预设会覆盖 Bot 的身份和指令，无法用于 Bot。')
     assert.doesNotMatch(presetHint({ agentPreset: 'minimal' }, broken, ''), /DS Bot needs/)
     language = 'en'

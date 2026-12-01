@@ -1,3 +1,4 @@
+// Modified for uomure: user-visible text names uomure instead of DS Bot.
 // Secret cards: a Bot's request_secret shows a card where the user types a key the
 // Bot never sees, or lets the Bot use a key that is already saved. The settings page
 // lists the saved keys and who may use them. Values only ever travel from these
@@ -511,7 +512,7 @@ function SecretStoreCard({ store, actions, run, Section, readOnly = false }) {
         row(h('button', { type: 'button', className: 'bt-send bt-soft-sm', disabled: readOnly || busy || passphrase.length < 8, onClick: () => submit(actions.secretUnlock) }, t('Unlock')))))
   }
   if (mode === 'encrypted') {
-    const desc = t('Keys are stored encrypted. They stay decrypted in memory while DS Bot runs.')
+    const desc = t('Keys are stored encrypted. They stay decrypted in memory while uomure runs.')
     return h(Section, { title: t('Encryption at rest'), tour: 'secret-encrypt' },
       form === 'decrypt' && !readOnly
         ? [
