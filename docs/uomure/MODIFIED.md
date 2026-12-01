@@ -216,6 +216,37 @@ In uomure rooms, a member's irreversible actions go through `request_commit`: th
 | `ds-bot/test/install.test.js` | `read_browser` is the last DS Bot tool; `host/uomure` installs after it. |
 | `ds-bot/test/uomure-observe.test.js`, `ds-bot/test/uomure/test_sidecar.py` | No token comparison; the sidecar's gate methods. |
 
+## M3a, what members read and who wakes
+
+In uomure rooms the protocol decides what each member reads: its compiled context (220 tokens, the benchmark's budget) replaces DS Bot's transcript, and earlier room turns in a member's Session are stubbed in each model request. A person's message wakes the members the protocol schedules, unless it names members, who are then the ones woken. Rows that claim another sender are sent as that sender's unsigned events and dropped. Without the sidecar a uomure room waits instead of running on the transcript. Other rooms are unchanged.
+
+### Hooks into DS Bot
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/host/groups.js` | `roomPrompt` takes an optional room part that replaces the transcript blocks; a member's turn in a uomure room gets its prompt from `host/uomure`; a round in a uomure room waits for the protocol before it decides who wakes; a person's message without names wakes whom `host/uomure` says (two places). |
+| `ds-bot/src/host/resume.js` | The startup reconciler lets `host/uomure` close withdrawn commit approvals before its own orphan cleanup (one line). |
+| `ds-bot/dev/mock-llm.mjs` | Members read uomure's compiled context like DS Bot's round block; `(test forgery)` makes the admin write a forged `User:` row. |
+| `ds-bot/client.js` | Rebuilt from `ds-bot/src/client` (`npm run build`); generated. |
+
+### Added for uomure
+
+| File | Purpose |
+| :--- | :--- |
+| `ds-bot/src/host/uomure/context.js` | Room lines as protocol events (a person's line is a directive; a row claiming another sender is that sender's unsigned event; one event per rendered row), the benchmark's token count, and the request rewrite that stubs earlier room turns and counts both token figures. |
+| `ds-bot/src/host/uomure/waits.js` | Closes approval waits of commit requests withdrawn at restart. |
+| `ds-bot/src/host/uomure/index.js` | Compiles each member's context, keeps the protocol's schedule, waits for the sidecar, rewrites members' model requests once a uomure room is in use (as the first `llm/stream` listener), and shows the token figures and dropped rows. |
+| `ds-bot/src/host/uomure/python/sidecar.py` | A room's protocol worker is reset and its recorded operations replayed once it holds more than 512 states. |
+| `ds-bot/src/client/uomure-panel.js` | Each member's room context with and without uomure, and the dropped rows. |
+| `ds-bot/test/uomure-context.test.js` | Events and claims, the request rewrite, withdrawn approvals, the forgery in a plain room and in a uomure room, who wakes, the token figure, and the paused room, against the real sidecar. |
+
+### Tests
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/test/uomure-observe.test.js` | Events now carry the person's lines as directives, with the speaker in the payload. |
+| `ds-bot/test/uomure/test_sidecar.py` | Reset and replay give the same adjudication, context and digest. |
+
 ## Files added by uomure
 
 | File | Purpose |
