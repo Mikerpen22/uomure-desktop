@@ -1,3 +1,4 @@
+// Modified for uomure: request_commit is a team tool, offered only to members of uomure rooms.
 import assert from 'node:assert/strict'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
@@ -447,8 +448,9 @@ test('a Bot Session gets the team tools in its own scope; a DSH Agent Session ge
   })
   await flush()
   // Main Bot m1 in a team with no groups and no catalog packs omits group-only tools
-  // (keeping create_group), delete_group, group_relay, and catalog pack tools.
-  const prunedForGrouplessMain = new Set(['read_browser', 'read_document', 'group_relay', 'delete_group', ...GROUP_ONLY_TOOLS, ...CATALOG_PACK_TOOLS])
+  // (keeping create_group), delete_group, group_relay, and catalog pack tools; request_commit is
+  // only for members of uomure rooms.
+  const prunedForGrouplessMain = new Set(['read_browser', 'read_document', 'group_relay', 'delete_group', 'request_commit', ...GROUP_ONLY_TOOLS, ...CATALOG_PACK_TOOLS])
   assert.deepEqual(scoped.filter(entry => entry.sessionId === 'm1').map(entry => entry.name).sort(),
     [...TEAM_TOOLS].filter(name => !prunedForGrouplessMain.has(name)).sort())
   assert.equal(restricted.length, 0)

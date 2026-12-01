@@ -1,3 +1,4 @@
+// Modified for uomure: a Bot's own Session is not offered request_commit, which is only for uomure rooms.
 import { Context } from '@deepseek-ai/cordis'
 import { SystemPointerRequest as CuaSystemPointerRequest } from '@deepseek-ai/dsh-cua/protocol'
 import { LlmAdapter, createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -408,7 +409,7 @@ test('team tools retry without a step, without registering successful tools twic
     return register(tool)
   }
   await until(() => scopedNames(host, 'a').includes('list_bots'), 5000)
-  const mainExpected = TEAM_TOOLS.filter(name => !['read_browser', 'read_document', 'group_relay', ...CATALOG_PACK_TOOLS].includes(name))
+  const mainExpected = TEAM_TOOLS.filter(name => !['read_browser', 'read_document', 'group_relay', 'request_commit', ...CATALOG_PACK_TOOLS].includes(name))
   for (const name of mainExpected) assert.equal(scopedNames(host, 'a').filter(n => n === name).length, 1)
 })
 
@@ -454,7 +455,7 @@ test('a Bot Session gets its eligible team tools in its own scope', async (t) =>
   t.after(host.stop)
   await host.call('state', {})
   await host.agentCreated('a')
-  const expected = [...TEAM_TOOLS].filter(name => !['read_browser', 'read_document', 'group_relay', ...CATALOG_PACK_TOOLS].includes(name)).sort()
+  const expected = [...TEAM_TOOLS].filter(name => !['read_browser', 'read_document', 'group_relay', 'request_commit', ...CATALOG_PACK_TOOLS].includes(name)).sort()
   assert.deepEqual(scopedNames(host, 'a').sort(), expected)
 })
 
@@ -741,7 +742,7 @@ test("a Bot's own Session the creation path missed gets the whole scope at the a
   await host.call('state', {})
   const agent = host.agentOf('a')
   const assembled = await assemble(host, agent, { tools: [{ name: 'read' }], sections: [] })
-  const expected = [...TEAM_TOOLS].filter(name => !['read_browser', 'read_document', 'group_relay', ...CATALOG_PACK_TOOLS].includes(name)).sort()
+  const expected = [...TEAM_TOOLS].filter(name => !['read_browser', 'read_document', 'group_relay', 'request_commit', ...CATALOG_PACK_TOOLS].includes(name)).sort()
   assert.deepEqual(scopedNames(host, 'a').sort(), expected)
   assert.deepEqual(assembled.tools.map(tool => tool.name).sort(), ['read', ...expected].sort())
   // The hidden DSH tools are masked and filtered as on the creation path: none

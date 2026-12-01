@@ -1,9 +1,9 @@
-// Added for uomure: rooms with the uomure protocol send their lines to the sidecar and show what it
-// would send, and nothing reaches it from other rooms or while it is down.
+// Added for uomure: rooms with the uomure protocol send their lines to the sidecar and show its
+// digest, and nothing reaches it from other rooms or while it is down.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { countTokens, eventsOf, install } from '../src/host/uomure/index.js'
+import { eventsOf, install } from '../src/host/uomure/index.js'
 
 // An in-memory sidecar: records each call and answers like the real one in shape.
 function fakeSidecar() {
@@ -22,7 +22,6 @@ function fakeSidecar() {
       if (fake.status !== 'live') throw Object.assign(new Error('paused'), { code: 'uomure/paused' })
       fake.calls.push([method, params])
       if (method === 'digest') return { headline: 'Round 1: 0 committed, 0 pending, 0 blocked' }
-      if (method === 'compile_context') return { used_tokens: params.agent === 'ann' ? 12 : 7 }
       return {}
     },
   }
@@ -95,41 +94,38 @@ test('room lines map to signed-by-host chat events, a user line opening each rou
 test('a room without the protocol never reaches the sidecar', async () => {
   const { rt, sidecar, room } = setup()
   rt.draw(room, botLine(2, 'ann', 'hi'))
-  rt.uomure.sent(room, { id: 'ann' }, () => assert.fail('a room without uomure renders nothing for it'))
   await settle(rt)
   assert.equal(sidecar.status, 'stopped')
   assert.deepEqual(sidecar.calls, [])
   assert.equal(rt.uomure.view(room).status, 'off')
 })
 
-test('turning the protocol on replays the log, then forwards each line and compiles each member', async () => {
+test('turning the protocol on replays the log, then forwards each line and shows the digest', async () => {
   const { rt, sidecar, room } = setup()
   const view = await rt.uomureEndpoint('set', { roomId: room.id, on: true })
   assert.equal(room.protocol, 'uomure')
   assert.equal(rt.saves, 1)
   assert.equal(view.status, 'live')
   await settle(rt)
-  assert.deepEqual(sidecar.calls.map(([method]) => method), ['configure_room', 'ingest', 'adjudicate', 'digest', 'compile_context', 'compile_context'])
+  assert.deepEqual(sidecar.calls.map(([method]) => method), ['configure_room', 'ingest', 'adjudicate', 'digest'])
   assert.deepEqual(sidecar.calls[0][1].agents, [
-    { id: 'ann', role: 'admin', scopes: ['org'] }, { id: 'bob', role: 'member', scopes: ['org'] }, { id: 'user', role: 'human', human: true },
+    { id: 'ann', role: 'admin', scopes: ['org'] }, { id: 'bob', role: 'member', scopes: ['org'] }, { id: 'user', role: 'human', human: true, scopes: ['org'] },
   ])
   assert.deepEqual(sidecar.calls[1][1].events.map(e => e.id), ['G1'])
-  assert.deepEqual(sidecar.calls.filter(([m]) => m === 'compile_context').map(([, p]) => [p.agent, p.budget]), [['ann', 220], ['bob', 220]])
 
   sidecar.calls.length = 0
   rt.draw(room, botLine(2, 'bob', 'I can take the copy'))
   rt.draw(room, { seq: 3, kind: 'done', botId: 'bob' })
-  const sent = 'User: hello team\nBob: I can take the copy'
-  rt.uomure.sent(room, { id: 'ann' }, () => sent)
   await settle(rt)
   const ingests = sidecar.calls.filter(([m]) => m === 'ingest')
   assert.deepEqual(ingests.map(([, p]) => p.events.map(e => [e.id, e.round, e.sender, e.payload])), [[['G2', 1, 'bob', 'I can take the copy']]])
   const shown = await rt.uomureEndpoint('room', { roomId: room.id })
   assert.equal(shown.headline, 'Round 1: 0 committed, 0 pending, 0 blocked')
   assert.deepEqual(shown.bots, [
-    { id: 'ann', name: 'Ann', uomure: 12, room: countTokens(sent) },
-    { id: 'bob', name: 'Bob', uomure: 7, room: null },
+    { id: 'ann', name: 'Ann', role: '', limit: 0 },
+    { id: 'bob', name: 'Bob', role: '', limit: 0 },
   ])
+  assert.deepEqual(shown.gate, { waiting: [], committed: [], kept: [] })
 })
 
 test('while the sidecar is down the room reports paused and nothing is sent; it is replayed when back', async () => {

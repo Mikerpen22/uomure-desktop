@@ -1,3 +1,4 @@
+// Modified for uomure: a held uomure commit is always a person's decision, never the review model's.
 import { createHash } from 'node:crypto'
 import { isAbsolute, sep } from 'node:path'
 import { BlockAssembler, createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -5,6 +6,7 @@ import { stableCacheKey } from './cache-key.js'
 import { splitRef, textOf } from './text.js'
 import { REFERENCE_KIND, REPLY_KIND } from './constants.js'
 import { isFileTool } from './native-targets.js'
+import { COMMIT_EVIDENCE } from './uomure/gate.js'
 
 export const REVIEW_TIMEOUT_MS = 30_000
 const INPUT_MAX = 96_000
@@ -923,6 +925,7 @@ export async function reviewApproval(rt, { request, owner, evidence, validateEvi
   if (evidence.kind === 'privacy') throw reviewError('protected-evidence', 'A privacy request is reviewed by the user, not the model')
   // A folder grant changes the durable write boundary; that decision stays human.
   if (evidence.kind === 'folder' && evidence.persistent === true) throw reviewError('policy-manual', 'A durable folder grant is reviewed by the user, not the model')
+  if (evidence.kind === COMMIT_EVIDENCE) throw reviewError('policy-manual', 'A held uomure commit is decided by a person, not the model')
   if (evidence.kind === 'browser' && evidence.action?.evidenceComplete !== true) {
     throw reviewError('evidence-incomplete', 'The browser action needs more evidence; review it manually')
   }
