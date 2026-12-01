@@ -1,4 +1,4 @@
-# Modified for uomure: app identity, no upstream GUID or package replacement, and no update feed.
+# Modified for uomure: app identity, no upstream GUID or package replacement, no update feed, and the uomure sidecar unpacked.
 appId: app.uomure.desktop
 productName: uomure
 copyright: Copyright 2026 the uomure contributors; portions copyright 2026 Fei2411 and contributors
@@ -21,6 +21,8 @@ asarUnpack:
   - node_modules/ds-bot/office.js
   # Bots and local agent CLIs read bundled skill files and references from disk on demand.
   - node_modules/ds-bot/src/host/skills/**
+  # The bundled Python runs the uomure sidecar and its protocol from disk.
+  - node_modules/ds-bot/src/host/uomure/python/**
   # Automatic unpacking misses versioned Linux libraries such as libvips-cpp.so.8.18.7.
   - node_modules/@img/sharp*/**
   # The signed "DSH Computer Use" helper and the Cua Driver binaries are programs;

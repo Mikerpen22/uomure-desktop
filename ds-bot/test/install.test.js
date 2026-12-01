@@ -1,3 +1,4 @@
+// Modified for uomure: host/uomure installs last, with an effect that stops its sidecar.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -242,6 +243,7 @@ test('apply registers listeners and effects in a fixed order', (t) => {
     'route POST /api/bot',
     'effect ds-bot: load state',
     'effect ds-bot: local agents',
+    'effect uomure: sidecar',
   ])
 })
 
