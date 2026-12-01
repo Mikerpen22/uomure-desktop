@@ -329,3 +329,10 @@ uomure desktop
 ==============================================================================
 
 uomure desktop — a fork of DS Bot, modified by the uomure contributors. Files changed from upstream are listed in docs/uomure/MODIFIED.md.
+
+uomure protocol (ds-bot/src/host/uomure/python/)
+Copyright 2026 the uomure contributors. Licensed under the Apache License,
+Version 2.0. The uomure_v2 package and protocols/F1_frozen.py are copied
+unchanged from the uomure research code, so the app runs the protocol that was
+benchmarked; protocols/F1_frozen.sha256 pins it, and the sidecar refuses to
+start if the file does not match. See ds-bot/src/host/uomure/python/README.md.
