@@ -67,7 +67,8 @@ function agentsOf(room, members) {
 const ENV_KEPT = ['PATH', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']
 const sidecarEnv = env => Object.fromEntries(ENV_KEPT.filter(key => env[key] !== undefined).map(key => [key, env[key]]))
 
-function defaultSidecar(rt) {
+// How the Host starts the sidecar; the parity run (scripts/uomure-parity.mjs) starts it the same way.
+export function defaultSidecar(rt) {
   const python = findPython()
   if (python === undefined) return undefined
   return createSidecar({
