@@ -1,4 +1,6 @@
+// Modified for uomure: the Main Bot's whale has uomure's fish as its flat silhouette (fish-mark.js).
 import { INKS, GRADIENTS, isHex, inkFill } from './inks.js'
+import { FISH_DEF, FISH_SHAPE } from './fish-mark.js'
 import { lruGet, lruSet } from './lru.js'
 
 // -------------------------------------------------------------------------
@@ -113,6 +115,8 @@ export const shapeId = (id) => {
   return typeof resolved === 'string' && Object.hasOwn(SHAPES, resolved) ? resolved : FALLBACK_SHAPE
 }
 export const shapeOf = id => SHAPES[shapeId(id)]
+// The silhouette as drawn: the whale's mark is uomure's fish, while its 3D model stays the whale's.
+export const flatShapeOf = id => (shapeId(id) === FISH_SHAPE ? FISH_DEF : shapeOf(id))
 // `flat` draws the silhouette alone, for masks and selection rings.
 export function bodyOf(def, paint, flat = false) {
   if (def.path) return `<g fill-rule="evenodd"><path d="${def.path}" fill="${paint}"/>${flat ? '' : def.layers}</g>`
@@ -155,7 +159,7 @@ export function maskOf(shape) {
   const resolved = shapeId(shape)
   let mask = lruGet(maskCache, resolved)
   if (mask === undefined) {
-    const def = SHAPES[resolved]
+    const def = flatShapeOf(resolved)
     const body = `<g mask="url(#e)">${bodyOf(def, '#000', true)}</g>`
     mask = svgUrl(`<mask id="e" ${maskBox(def.size)}>${holes(def, def.eyes.map(eyeMarkup).join('').replaceAll('class="bt-eye"', 'fill="#000"'))}</mask>${def.wrap ? `<g transform="${def.wrap}">${body}</g>` : body}`, def.size)
     lruSet(maskCache, resolved, mask, MAX_MASK_CACHE)

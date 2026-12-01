@@ -1,3 +1,4 @@
+// Modified for uomure: the Main Bot's whale is drawn as uomure's 2D fish.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
@@ -5,6 +6,7 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { STATES, stateName } from '../src/client/avatar/states.js'
+import { flatShapeOf, maskOf, shapeOf } from '../src/client/characters.js'
 
 const bundle = await build({
   stdin: { contents: "export { botPendingOf, botState, dmMarkState, lastTurnFailed, latestTurnOf, BotAvatar, BotMark, RoomAvatar } from './src/client/mark.js'", resolveDir: dirname(dirname(fileURLToPath(import.meta.url))) },
@@ -237,4 +239,29 @@ test('a photo that does not load shows the Bot\'s character instead', () => {
   // A new photo is tried again.
   states.push(photo)
   assert.equal(BotMark({ bot: { ...bot, avatar: { ...bot.avatar, image: `${photo}AA` } } }).children[0].type, 'img')
+})
+
+test('the Main Bot\'s whale is drawn as uomure\'s 2D fish, its eye follows the state, and it has no live layer to poke', () => {
+  const fish = (state, size = 52) => BotMark({ look: { shape: 'whale', color: 'deepseek' }, size, state, live: true, pokeable: true })
+  const idle = fish('idle')
+  assert.equal(idle.props['data-poke'], undefined)
+  assert.equal(idle.props.onClick, undefined)
+  const art = mark => mark.children[0].props.dangerouslySetInnerHTML.__html
+  assert.match(art(idle), /<ellipse [^>]*fill="var\(--bt-ink\)"/)
+  assert.doesNotMatch(art(idle), /bt-eye/)
+  // Each kind of state has its own eye: working glances, a question half-closes it, done smiles,
+  // a failure goes flat.
+  const eyes = ['idle', 'working', 'alert', 'done', 'failed'].map(state => art(fish(state)))
+  assert.equal(new Set(eyes).size, eyes.length)
+  assert.equal(art(fish('searching')), art(fish('working')))
+  assert.equal(art(fish('replied')), art(fish('done')))
+  // At 32 px and below the strokes are heavier.
+  assert.notEqual(art(fish('idle', 24)), art(idle))
+  // Other characters keep their own art.
+  assert.match(BotMark({ look: { shape: 'star', color: 'blue' }, size: 52 }).children[0].props.dangerouslySetInnerHTML.__html, /bt-eye/)
+  // Masks and the picker use the fish's outline and name; the whale's own model is untouched.
+  assert.equal(flatShapeOf('whale').label, 'Fish')
+  assert.equal(shapeOf('whale').label, 'Whale')
+  assert.equal(flatShapeOf('star'), shapeOf('star'))
+  assert.match(decodeURIComponent(maskOf('whale')), new RegExp(flatShapeOf('whale').path.slice(0, 40).replace(/[.]/g, '\\.')))
 })

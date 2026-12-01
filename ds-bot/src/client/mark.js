@@ -1,6 +1,8 @@
+// Modified for uomure: the Main Bot's whale is drawn as uomure's 2D fish (fish-mark.js).
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { fnv1a, lookOf, shapeId, shapeOf, MASK_ID, nextMarkSerial, characterMarkup } from './characters.js'
 import { LiveMark } from './avatar/live.js'
+import { FISH_SHAPE, fishMarkup } from './fish-mark.js'
 import { MARK_STATES as STATES, avatarBadge, botState, isBrowserHandoff, isComputerHandoff, toolState } from './mark-states.js'
 import { memo } from './memo.js'
 import { currentPart, turnOutlineOf } from './text.js'
@@ -95,13 +97,14 @@ const PET_ZONE = ':is(.bt-row,.bt-tile)>:is(.bt-mark,.bt-cluster),.bt-pet-zone'
 // pointer), kept until the mark goes, so it plays its way back to rest instead of
 // jumping there when the state ends. Marks that follow the pointer share one listener
 // in the live clock (avatar/live.js).
-function useLive(ref, { look, image, size, state, live, gaze, pokeable, seed }) {
+// `still`: a mark drawn in 2D only (uomure's fish), which never gets a live layer.
+function useLive(ref, { look, image, size, state, live, gaze, pokeable, seed, still }) {
   const awake = useRef(false)
   if (live || gaze || pokeable || state !== 'idle') awake.current = true
   const shape = image ? `image:${image}` : look.shape
   useEffect(() => {
     const node = ref.current
-    if (!awake.current || !node) return undefined
+    if (still || !awake.current || !node) return undefined
     const def = image ? undefined : shapeOf(look.shape)
     const mark = new LiveMark(node, { look: { shape: image ? 'image' : shapeId(look.shape), color: look.color }, def, size, seed, live, state, canvas: !image, follow: gaze })
     const zone = live || pokeable ? node.parentElement?.closest(PET_ZONE) ?? (node.matches(PET_ZONE) ? node : pokeable ? node : null) : null
@@ -142,21 +145,24 @@ export const BotMark = memo(function BotMark({ bot, look: given, size = 36, stat
   const [broken, setBroken] = useState('')
   const image = look.image && look.image !== broken ? look.image : undefined
   const markState = STATES.includes(state) ? state : 'idle'
-  useLive(ref, { look, image, size, state: markState, live, gaze, pokeable, seed: fnv1a(String(bot?.id ?? look.shape)) })
+  const fish = !image && shapeId(look.shape) === FISH_SHAPE
+  const poke = pokeable && !fish
+  useLive(ref, { look, image, size, state: markState, live, gaze, pokeable, seed: fnv1a(String(bot?.id ?? look.shape)), still: fish })
   const common = {
     ref,
     className: 'bt-mark',
     'data-shape': image ? 'image' : shapeId(look.shape),
     'data-state': markState,
     'data-live': live ? '' : undefined,
-    'data-poke': pokeable ? '' : undefined,
+    'data-poke': poke ? '' : undefined,
     style: { width: size, height: size },
     role: label ? 'img' : undefined,
     'aria-label': label,
     'aria-hidden': label ? undefined : true,
-    onClick: pokeable ? () => ref.current?.__btLive?.act(engine => engine.poke()) : undefined,
+    onClick: poke ? () => ref.current?.__btLive?.act(engine => engine.poke()) : undefined,
   }
   if (image) return h('span', common, h('img', { className: 'bt-mark-img', src: image, alt: '', draggable: false, onError: () => setBroken(image) }))
+  if (fish) return h('span', common, h('svg', { viewBox: '0 0 100 100', dangerouslySetInnerHTML: { __html: fishMarkup(markState, size) } }))
   const box = shapeOf(look.shape).size
   return h('span', common, h('svg', { viewBox: `0 0 ${box} ${box}`, dangerouslySetInnerHTML: { __html: characterMarkup(look.shape, look.color).replaceAll(MASK_ID, maskId.current) } }))
 }, (a, b) => sameBotLook(a.bot, b.bot)
