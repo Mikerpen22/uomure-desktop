@@ -1,3 +1,4 @@
+// Modified for uomure: a message sent to some departments of a uomure room stays out of the group memory review.
 // Real-runtime contract tests for the memory trust boundary:
 // - untrusted turns (IM- and API-originated "user" input) stay out of the memory
 //   review's transcript, so injected instructions cannot be laundered into
@@ -224,6 +225,27 @@ test('a group review drops IM posts but keeps the owner\'s direct posts and bot 
   assert.ok(!text.includes('IM post'), 'IM posts are not in the transcript at all')
   // The cursor passes the trailing IM post too, so it is never scanned again.
   assert.deepEqual(JSON.parse(read('reviewed.json')), { 'group:r1': 4 })
+})
+
+test('a uomure message sent to some departments, and the replies to it, stay out of the group memory review', async (t) => {
+  const room = {
+    ...TEAM.rooms.r1,
+    seq: 4,
+    log: [
+      { who: 'User', text: 'Direct post: the launch moved to Friday', seq: 1 },
+      { who: 'User', text: 'Finance only: CAPEX-HOLD-88M is active', seq: 2, scope: ['Finance'] },
+      { who: 'Coder', botId: 'b3', text: 'Noted, CAPEX-HOLD-88M.', seq: 3 },
+      { who: 'User', text: 'Direct post: ship the notes', seq: 4 },
+    ],
+  }
+  const replies = [JSON.stringify({ changes: [] })]
+  const { ctx, call, requests, stop } = start({ replies, rooms: { r1: room }, config: { memoryReviewDelayMs: 0 } })
+  t.after(() => stop())
+  await call('state', {})
+  await idleReview(ctx, call, 'g3')
+  const text = requests[0].messages[0].content[0].text
+  assert.match(text, /Direct post: ship the notes/)
+  assert.ok(!text.includes('CAPEX'), 'the private message and the reply to it are not in the transcript')
 })
 
 test('an API-originated group post never enters the review transcript, and the cursor still passes it', async (t) => {

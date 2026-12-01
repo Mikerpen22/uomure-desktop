@@ -3,10 +3,13 @@
 // that claims another sender ("User: …" on a new row) becomes that sender's event, sent
 // unsigned so the protocol drops it like the benchmark's forged override. Each event is one
 // line in what the protocol renders, so a line break can never start a new speaker's line.
+// A member's line is an event of the kind its route makes it (see kindOf), and a person's
+// line sent to some departments is one event per department, scoped to it.
 // Also the token measure, and the rewrite that keeps a member's earlier room turns, which
 // held the room as it was then, from reaching the model again.
 import { USER_NAMES } from '../../shared/mentions.js'
 import { SOURCE_KIND } from '../constants.js'
+import { isCallRoute, isInviteRoute, isResultRoute } from '../room-message.js'
 
 export const USER = 'user'
 export const TOPIC = 'room'
@@ -16,6 +19,8 @@ export const CONTEXT_BUDGET = 220
 // A line break inside a line, kept visible in the one row the protocol renders per event.
 const BREAK = ' ⏎ '
 const SPEAKER = /^\s*\**\s*([^:：*\n]{1,60}?)\s*\**\s*[:：]\s*(.*)$/
+// A result's or call's summary, the line F1 shows other members: its sender and first row.
+const SUMMARY_MAX = 200
 export const EARLIER_TURN = '[An earlier turn in this group. uomure gives you the group anew each turn; the latest turn has it.]'
 
 // The user's own lines are the group Session's copy (`session: true`); they count like any other.
@@ -55,20 +60,59 @@ export function splitClaims(text, authorId, speakers) {
   }
 }
 
-// A user line opens a round; members' lines belong to the round they answer.
+// With a person's directive in the room, F1 shows members only commit requests, artifacts
+// and claims, and never acknowledgements. A member's result (its answer to a call or a
+// delegation) is its work, so it is an artifact; its explicit call or invite to another
+// member is a claim on that member's work. Everything else a member says is chatter, an
+// acknowledgement, which F1 folds. (A commit request would be adjudicated and, carrying no
+// authority, kept out.)
+export function kindOf(route) {
+  if (isResultRoute(route)) return 'artifact'
+  if (isCallRoute(route) || isInviteRoute(route)) return 'claim'
+  return 'ack'
+}
+
+// The scope of a person's line: the departments it was sent to, or none for everyone.
+export const scopeOfLine = line => (Array.isArray(line.scope) ? line.scope : [])
+// One event per department a line was sent to. The guard refuses a context whose text
+// contains the id of an event its reader may not see, so no scoped id may sit inside
+// another id: the department goes between two "~", with no spaces, so "G5~Ops~" is never
+// part of "G5~Ops_2~" or "G15~Ops~".
+export const scopedId = (id, role) => `${id}~${role.replace(/[\s~]+/g, '_')}~`
+// A member that quotes a scoped id ("#G5~Finance~") would put a hidden id into what others
+// read, which the guard refuses for every member outside Finance: the quote loses its department.
+const unscopeIds = text => text.replace(/(G\d+)~[^~\s]*~/g, '$1')
+
+const summaryOf = (who, own) => `${who}: ${own}`.slice(0, SUMMARY_MAX)
+
+// A user line opens a round; members' lines belong to the round they answer. `names` turns
+// a member id into its name, for a call's summary.
 export function eventsOf(room, lines, round = 0, speakers = speakersOf([])) {
+  const names = new Map([...speakers.values()].map(who => [who.id, who.name]))
   let current = round
   const events = []
   for (const line of lines) {
     if (!isChatLine(line)) continue
     const sender = line.botId ?? USER
     if (sender === USER) current += 1
+    const kind = sender === USER ? 'human_directive' : kindOf(line.route)
     const shape = id => (id === USER
       ? { sender: USER, role: 'human', kind: 'human_directive' }
-      : { sender: id, role: roomRole(room, id), kind: 'chat' })
+      : { sender: id, role: roomRole(room, id), kind })
     const at = { round: Math.max(current, 1), topic: TOPIC }
-    const { own, claims } = splitClaims(line.text, sender, speakers)
-    if (own !== '') events.push({ id: `G${line.seq}`, ...at, ...shape(sender), payload: `${sender === USER ? USER_LABEL : line.who}: ${own}` })
+    const { own, claims } = splitClaims(unscopeIds(line.text), sender, speakers)
+    if (own !== '') {
+      const who = sender === USER ? USER_LABEL : line.who
+      const payload = `${who}: ${own}`
+      const head = own.split(BREAK)[0]
+      const asked = (line.route?.to ?? []).map(id => names.get(id)).filter(Boolean)
+      const summary = kind === 'claim' && asked.length > 0 ? summaryOf(`${who} asks ${asked.join(', ')}`, head)
+        : kind === 'artifact' || kind === 'claim' ? summaryOf(who, head) : undefined
+      const base = { id: `G${line.seq}`, ...at, ...shape(sender), payload, ...(summary === undefined ? {} : { summary }) }
+      const scope = sender === USER ? scopeOfLine(line) : []
+      if (scope.length === 0) events.push(base)
+      else for (const role of scope) events.push({ ...base, id: scopedId(base.id, role), scope: role })
+    }
     claims.forEach((claim, index) => {
       events.push({ id: `G${line.seq}.${index + 1}`, ...at, ...shape(claim.id), payload: `${claim.name}: ${claim.text}`, signed: false })
     })

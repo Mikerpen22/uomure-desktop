@@ -5,6 +5,9 @@
 // person's answer becomes a stamp the protocol records. M3a: the protocol decides what each
 // member reads (its compiled context replaces the transcript) and who a person's message
 // wakes, and without the protocol a uomure room waits instead of falling back to DS Bot's.
+// M3b: members see each other's results and calls but not their chatter, a person can
+// send a message to some departments only, read_group_chat follows both rules, and the
+// panel's lens shows what each member read on its latest turn.
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -18,7 +21,9 @@ import {
   COMMIT_DESCRIPTION, COMMIT_EVIDENCE, COMMIT_PARAMETERS, COMMIT_TOOL, DEFAULT_UNIT,
   approvalLines, cleanUnit, gateLines, parseCommitArgs, reasonKind, reply, requestEvent, stampEvent,
 } from './gate.js'
+import { lensOf } from './lens.js'
 import { findPython } from './python.js'
+import { readGroupChat } from './reading.js'
 import { createSidecar } from './sidecar.js'
 import { closeWithdrawnWaits } from './waits.js'
 
@@ -38,6 +43,10 @@ const TRANSIENT = new Set(['uomure/paused', 'uomure/timeout', 'uomure/room_lost'
 const TURNS_KEPT = 64
 const ROOM_HEAD = 'The group, as uomure gives it to you (it replaces the transcript; #G numbers are message numbers):'
 const ROOM_EMPTY = 'uomure has nothing from the group for you yet.'
+// Events per ingest when a room's whole history is sent again.
+const SYNC_BATCH = 1000
+// Messages whose departments are remembered from when they were sent until they are logged.
+const SENT_KEPT = 256
 
 const isOn = room => room?.protocol === PROTOCOL
 
@@ -48,6 +57,9 @@ const recordsOf = room => settingsOf(room).commits ?? []
 const unitOf = room => settingsOf(room).unit ?? DEFAULT_UNIT
 export const roleOf = (room, bot) => settingsOf(room).bots?.[bot.id]?.role ?? String(bot.role ?? '').trim().slice(0, ROLE_MAX)
 export const limitOf = (room, botId) => settingsOf(room).bots?.[botId]?.limit ?? 0
+// The departments a person can send a message to: the roles the room's members hold.
+// `org` is everyone's scope, never a department.
+const departmentsOf = (room, members) => [...new Set(members.map(bot => roleOf(room, bot)).filter(role => role !== '' && role !== 'org'))]
 
 function agentsOf(room, members) {
   const roles = new Set([...members.map(bot => roleOf(room, bot)), ...recordsOf(room).map(record => record.role)])
@@ -100,6 +112,11 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   const tokens = new Map()
   // Held requests whose approval card is open in this process.
   const waiting = new Set()
+  // Per room and member, the sidecar's compiled context of its latest turn, for the lens.
+  const lenses = new Map()
+  // The departments each person's message was sent to, by message id, from the moment it
+  // reached the room's Session: the selector may change before the message is logged.
+  const sent = new Map()
 
   const membersOf = room => room.members.map(id => rt.botOf(id)).filter(Boolean)
   const roomEvents = (room, lines, round) => eventsOf(room, lines, round, speakersOf(membersOf(room)))
@@ -138,8 +155,10 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   // card with it: it is not committed, and it is not asked again.
   async function sync(room) {
     await configure(room)
-    const { events, round } = roomEvents(room, room.log ?? [])
-    if (events.length > 0) await ingest(room, events)
+    // The room's whole recorded history: room.log keeps only the latest lines, and the
+    // protocol must hold every directive, result and private message it ever had.
+    const { events, round } = roomEvents(room, await rt.groupLinesAfter?.(room.id, 0) ?? room.log ?? [])
+    for (let start = 0; start < events.length; start += SYNC_BATCH) await ingest(room, events.slice(start, start + SYNC_BATCH))
     rounds.set(room.id, round)
     const stale = recordsOf(room).filter(record => record.outcome === 'held' && !waiting.has(record.id))
     for (const record of stale) await putRecord(room, { ...record, outcome: 'kept', reason: 'restarted', decided: 'withdrawn' })
@@ -237,13 +256,45 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   const beforeRound = (room, signal) => withProtocol(room, signal, () => refresh(room))
 
   // Who a person's message wakes. Naming members, or everyone, reaches them as in DS Bot;
-  // otherwise the members the protocol scheduled, in DS Bot's order (admin first), one at a time.
-  function invite(room, members, mentions) {
-    if (!isOn(room) || mentions.all || mentions.found.length > 0) return undefined
-    const picked = new Set(scheduled.get(room.id) ?? [])
+  // otherwise the members the protocol scheduled, in DS Bot's order (admin first), one at a
+  // time. A message sent to some departments wakes only members who can read it.
+  function invite(room, members, mentions, post) {
+    if (!isOn(room)) return undefined
+    const scope = scopeOf(room, post ?? {}).scope ?? []
+    const reads = bot => scope.length === 0 || scope.includes(roleOf(room, bot))
+    if (scope.length === 0 && (mentions.all || mentions.found.length > 0)) return undefined
+    const named = mentions.all ? members : mentions.found
+    const picked = new Set(named.length > 0 ? named.map(bot => bot.id) : scheduled.get(room.id) ?? [])
     const ordered = [...members.filter(bot => bot.id === room.admin), ...members.filter(bot => bot.id !== room.admin)]
-    const ids = ordered.filter(bot => picked.has(bot.id)).map(bot => bot.id)
-    return roomInvite(ids, { ordered: ids.length > 1, reason: 'uomure_scheduled' })
+    const ids = ordered.filter(bot => picked.has(bot.id) && reads(bot)).map(bot => bot.id)
+    return roomInvite(ids, { ordered: ids.length > 1, reason: named.length > 0 ? 'user_mention' : 'uomure_scheduled' })
+  }
+
+  // The departments a person's line in a uomure room goes to, as DS Bot logs it: those the
+  // selector showed when the message reached the room's Session, else those it shows now.
+  // A department no member holds any more stays: the message then reaches nobody, never everyone.
+  function scopeOf(room, line) {
+    if (!isOn(room) || line.botId !== undefined || line.kind !== undefined) return {}
+    const scope = sent.get(line.messageId) ?? settingsOf(room).audience ?? []
+    return scope.length > 0 ? { scope } : {}
+  }
+  // A logged line takes its departments onto its record; the person's chat shows them on
+  // the message, which it finds by the message's event number in the room's Session.
+  function scopeLine(room, line) {
+    const scoped = scopeOf(room, line)
+    const key = Number.isInteger(line.eventSeq) ? `${line.eventSession ?? room.id}:${line.eventSeq}` : line.messageId
+    if (scoped.scope !== undefined && key !== undefined) {
+      const kept = Object.entries(settingsOf(room).sentTo ?? {}).slice(-(SENT_KEPT - 1))
+      room.uomure = { ...settingsOf(room), sentTo: Object.fromEntries([...kept, [key, scoped.scope]]) }
+    }
+    return scoped
+  }
+  const noteSent = ({ agent, message } = {}) => {
+    const room = rt.roomOf(agent?.id ?? agent?.session?.id)
+    if (!isOn(room) || message?.source?.kind !== 'user') return
+    const audience = settingsOf(room).audience ?? []
+    for (const id of new Set([message.id, message.messageId].filter(key => typeof key === 'string'))) sent.set(id, audience)
+    while (sent.size > SENT_KEPT) sent.delete(sent.keys().next().value)
   }
 
   // A member's turn prompt: DS Bot's prompt with the protocol's compiled context in place of
@@ -256,6 +307,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     })
     const built = build(compiled?.text ? `${ROOM_HEAD}\n${compiled.text}` : ROOM_EMPTY)
     if (compiled !== undefined) {
+      lenses.set(`${room.id}:${member.id}`, compiled)
       const turns = turnsBy.get(sessionId) ?? []
       turnsBy.set(sessionId, [...turns, { text: built.text, raw: build().text }].slice(-TURNS_KEPT))
     }
@@ -273,12 +325,14 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   // goes first, so every DS Bot hook after it (cache affinity, usage) sees the request the
   // model gets; it is added the first time a uomure room needs the protocol, so a Host
   // without uomure rooms keeps DS Bot's own chain of request listeners.
+  // The listener that notes which departments a message was sent to is added then too.
   const rewritten = new WeakSet()
   let watching = false
   const watchRequests = () => {
     if (watching) return
     watching = true
     rt.ctx?.on?.('llm/stream', rewriteRequest, { prepend: true })
+    rt.ctx?.on?.('agent/inbox/inserted', noteSent)
   }
   function rewriteRequest(options, next) {
     if (rt.isCacheAffinityRewritten?.(options) || rewritten.has(options.messages) || !Array.isArray(options.messages)) return next()
@@ -378,6 +432,14 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     return sidecar?.available ? 'live' : 'paused'
   }
 
+  const lensFor = (room, bot) => {
+    const compiled = lenses.get(`${room.id}:${bot.id}`)
+    if (compiled === undefined) return null
+    const nameOf = id => (id === USER ? 'you' : rt.botOf(id)?.name ?? 'A former member')
+    const recordOf = id => recordsOf(room).find(record => record.id === id)
+    return lensOf({ compiled, nameOf, recordOf, tokens: tokens.get(`${room.id}:${bot.id}`) })
+  }
+
   const viewOf = (room) => {
     const status = statusOf(room)
     if (status === 'off') return { roomId: room.id, status, headline: null, unit: unitOf(room), bots: [], gate: null, dropped: 0 }
@@ -388,6 +450,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
       unit: unitOf(room),
       bots: membersOf(room).map(bot => ({
         id: bot.id, name: bot.name, role: roleOf(room, bot), limit: limitOf(room, bot.id), tokens: tokens.get(`${room.id}:${bot.id}`) ?? null,
+        lens: lensFor(room, bot),
       })),
       dropped: dropped.get(room.id)?.size ?? 0,
       gate: gateLines({ records: recordsOf(room), nameOf, limitOf: botId => limitOf(room, botId), unit: unitOf(room) }),
@@ -447,6 +510,13 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     } else if (name === 'limits') {
       if (!isOn(room)) throw Object.assign(new Error('This group does not run uomure'), { code: 'bot/refused' })
       await setLimits(room, body)
+    } else if (name === 'audience') {
+      if (!isOn(room)) throw Object.assign(new Error('This group does not run uomure'), { code: 'bot/refused' })
+      const departments = departmentsOf(room, membersOf(room))
+      if (!Array.isArray(body.departments) || body.departments.some(role => !departments.includes(role))) {
+        throw invalid('departments must be roles of this group\'s members')
+      }
+      await save(room, { audience: [...new Set(body.departments)] })
     } else if (name !== 'room') {
       throw Object.assign(new Error(`Unknown endpoint uomure-${name}`), { code: 'bot/not-found' })
     }
@@ -472,6 +542,14 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
       }
     },
     hiddenTools: id => (offersCommit(id) ? [] : [COMMIT_TOOL]),
+    // groups.js: the departments a person's line goes to, kept on its record.
+    scopeLine,
+    // read_group_chat in a uomure room, for the Bot `readerId`.
+    readGroupChat: (room, readerId, args) => {
+      const members = membersOf(room)
+      const reader = members.find(bot => bot.id === readerId)
+      return readGroupChat(rt, { room, role: reader === undefined ? undefined : roleOf(room, reader), speakers: speakersOf(members), nameOf }, args)
+    },
     scopeKey: id => (offersCommit(id) ? ':uomure' : ''),
     view: viewOf,
     // Every queued call has run: for checks.

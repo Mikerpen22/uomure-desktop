@@ -1,5 +1,8 @@
 // Modified for uomure: in uomure rooms the room part of a member's prompt, and who a person's
-// message wakes, come from host/uomure, and a round waits for the protocol before it starts.
+// message wakes (also when it joins a running round), come from host/uomure, and a round
+// waits for the protocol before it starts;
+// a person's line keeps the departments it was sent to, and read_group_chat reads through
+// host/uomure.
 // Group chats: the room ledger, members' group Sessions, 3-way message protocol
 // (`visible` / `invite` / `call`), SQLite-backed Bot-to-Bot delegations (`room_work`
 // + `calls` + `waits`), group report-back, and group tools (`group_relay`,
@@ -597,7 +600,7 @@ export function install(rt) {
   const appendLine = (room, line, references) => {
     ensureRoomLog(room)
     room.seq += 1
-    const record = { ...line, seq: room.seq, time: line.time ?? Date.now() }
+    const record = { ...line, seq: room.seq, time: line.time ?? Date.now(), ...rt.uomure?.scopeLine(room, line) }
     if (line.kind === undefined && typeof line.text === 'string') {
       const stored = rt.sessionMentionRefs?.(line.eventSession ?? rt.sessionOfRoom(room), line.eventSeq)
       const bots = line.botId === undefined ? room.members.map(rt.botOf).filter(Boolean) : Object.values(rt.state.bots)
@@ -673,7 +676,7 @@ export function install(rt) {
     const time = record.time
     if (record.kind === undefined) {
       const mentions = record.mentionRefs === undefined ? {} : { mentionRefs: record.mentionRefs }
-      if (record.botId === undefined) return { kind: 'user', text: record.text, time, ...mentions, ...(record.via ? { via: record.via } : {}) }
+      if (record.botId === undefined) return { kind: 'user', text: record.text, time, ...mentions, ...(record.via ? { via: record.via } : {}), ...(record.scope ? { scope: record.scope } : {}) }
       return {
         ...who, text: record.text, time,
         ...mentions,
@@ -1599,7 +1602,7 @@ export function install(rt) {
       let opened
       if (post.botId === undefined) {
         const mentions = mentionsIn(String(post.text ?? ''), members)
-        const invite = rt.uomure?.invite(room, members, mentions) ?? resolveUserInvite({ members, adminId: room.admin, mode: room.mode, mentions })
+        const invite = rt.uomure?.invite(room, members, mentions, post) ?? resolveUserInvite({ members, adminId: room.admin, mode: room.mode, mentions })
         opened = { speakers: addressedMembers(invite, members), kind: 'invite' }
       } else {
         opened = openingCall(room, { ...post, botId: post.botId })
@@ -3487,7 +3490,7 @@ export function install(rt) {
       }
       say(room, { who: 'User', text: line.text, ...(line.via ? { via: line.via } : {}), ...(line.eventSeq !== undefined ? { eventSeq: line.eventSeq } : {}), ...(line.eventSession !== undefined ? { eventSession: line.eventSession } : {}), ...(line.messageId !== undefined ? { messageId: line.messageId } : {}) })
       const mentions = mentionsIn(line.text, members)
-      const invite = resolveUserInvite({ members, adminId: room.admin, mode: room.mode, mentions })
+      const invite = rt.uomure?.invite(room, members, mentions, line) ?? resolveUserInvite({ members, adminId: room.admin, mode: room.mode, mentions })
       const speakers = addressedMembers(invite, members)
       const note = mentions.all || mentions.found.length > 0 ? 'the user mentioned you' : 'new message from the user'
       callIn(round, speakers, note, undefined, { ordered: invite.ordered === true, inviteText: line.text ?? '' })
@@ -3845,7 +3848,7 @@ export function install(rt) {
 
     // User message -> `invite`.
     const mentions = mentionsIn(opener.text ?? '', everyone, opener.references)
-    const invite = rt.uomure?.invite(room, everyone, mentions) ?? resolveUserInvite({ members: everyone, adminId: room.admin, mode: room.mode, mentions })
+    const invite = rt.uomure?.invite(room, everyone, mentions, opener) ?? resolveUserInvite({ members: everyone, adminId: room.admin, mode: room.mode, mentions })
     return at(addressedMembers(invite, everyone), 'invite', invite.ordered === true)
   }
   const openingSpeakers = (room, opener) => openingCall(room, opener).speakers
@@ -4051,7 +4054,7 @@ export function install(rt) {
       round.userMessage = true
       rt.goalUserMessage?.(room.id)
       const mentions = mentionsIn(post.text ?? '', members)
-      const invite = resolveUserInvite({ members, adminId: room.admin, mode: room.mode, mentions })
+      const invite = rt.uomure?.invite(room, members, mentions, post) ?? resolveUserInvite({ members, adminId: room.admin, mode: room.mode, mentions })
       callIn(round, addressedMembers(invite, members), mentions.all || mentions.found.length > 0 ? 'the user mentioned you' : 'new message from the user', undefined, { ordered: invite.ordered === true, inviteText: post.text ?? '' })
       resumePausedRoomWorks(room, round, { reason: 'user_message' })
       clearDequeuedPost(round, room.id, post)
@@ -4865,6 +4868,7 @@ export function install(rt) {
       const { room, error } = rt.pickRoom(args.group, self)
       if (error) return error
       ensureRoomLog(room)
+      if (rt.uomure?.isOn(room)) return rt.uomure.readGroupChat(room, self, args)
       if (args.seq !== undefined) {
         const seq = Number(args.seq)
         const line = room.log.find(entry => entry.seq === seq)

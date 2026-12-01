@@ -38,6 +38,12 @@ the sidecar keeps each request's gate outcome and the digest's headline counts t
 `replay` restores a decided request after a restart: it goes in unsigned, so F1 can never
 commit or hold it again, and a committed one gets a stamp so its topic stays closed.
 
+An agent may name the topics it follows, as the benchmark's agents did. `compile_context`
+returns, beside the text, the ids of the events it included and what never reached the
+agent: events outside its scopes, unsigned ones, commit requests the gate kept out, and how
+many acknowledgements F1 folded, with each named event's sender, kind, scope and the start
+of its text, for the panel's lens.
+
 The secret is 32 random bytes in `secret.key` in the folder given with `--data-dir`,
 created with 0600 permissions. It is never logged and never sent over the RPC. If
 `protocols/F1_frozen.py` does not match `F1_frozen.sha256`, the sidecar exits with code 3

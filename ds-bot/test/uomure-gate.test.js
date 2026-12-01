@@ -213,8 +213,8 @@ test('after a restart, decided commits are replayed and a request left waiting i
 test('roles, limits and the unit are checked and kept with the room', async (t) => {
   const { rt, room } = setup(t, { sidecar: () => undefined })
   const shown = await limits(rt, { botId: 'proc', role: '  Buying team  ', limit: 40 })
-  assert.deepEqual(shown.bots.find(bot => bot.id === 'proc'), { id: 'proc', name: 'Procurement', role: 'Buying team', limit: 40, tokens: null })
-  assert.deepEqual(shown.bots.find(bot => bot.id === 'sales'), { id: 'sales', name: 'Sales', role: 'sales', limit: 0, tokens: null })
+  assert.deepEqual(shown.bots.find(bot => bot.id === 'proc'), { id: 'proc', name: 'Procurement', role: 'Buying team', limit: 40, tokens: null, lens: null })
+  assert.deepEqual(shown.bots.find(bot => bot.id === 'sales'), { id: 'sales', name: 'Sales', role: 'sales', limit: 0, tokens: null, lens: null })
   assert.equal((await limits(rt, { unit: 'hours' })).unit, 'hours')
   await assert.rejects(limits(rt, { botId: 'proc', limit: -1 }), { code: 'bot/invalid' })
   await assert.rejects(limits(rt, { botId: 'proc', limit: '5' }), { code: 'bot/invalid' })

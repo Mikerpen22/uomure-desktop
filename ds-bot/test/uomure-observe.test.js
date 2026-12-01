@@ -88,7 +88,7 @@ test('room lines map to signed-by-host events, a user line a directive opening e
   assert.deepEqual(events.map(e => [e.id, e.round, e.sender, e.role]), [
     ['G1', 1, 'bob', 'member'], ['G2', 1, 'user', 'human'], ['G3', 1, 'ann', 'admin'], ['G6', 2, 'user', 'human'], ['G7', 2, 'bob', 'member'],
   ])
-  assert.deepEqual(events.map(e => e.kind), ['chat', 'human_directive', 'chat', 'human_directive', 'chat'])
+  assert.deepEqual(events.map(e => e.kind), ['ack', 'human_directive', 'ack', 'human_directive', 'ack'])
   assert.deepEqual(events.map(e => e.payload), ['bob: early hello', 'User: plan the launch', 'ann: on it', 'User: ship it', 'bob: done'])
   assert.ok(events.every(e => e.topic === 'room' && e.scope === undefined && e.signed === undefined))
   assert.equal(round, 2)
@@ -125,8 +125,8 @@ test('turning the protocol on replays the log, then forwards each line and shows
   const shown = await rt.uomureEndpoint('room', { roomId: room.id })
   assert.equal(shown.headline, 'Round 1: 0 committed, 0 pending, 0 blocked')
   assert.deepEqual(shown.bots, [
-    { id: 'ann', name: 'Ann', role: '', limit: 0, tokens: null },
-    { id: 'bob', name: 'Bob', role: '', limit: 0, tokens: null },
+    { id: 'ann', name: 'Ann', role: '', limit: 0, tokens: null, lens: null },
+    { id: 'bob', name: 'Bob', role: '', limit: 0, tokens: null, lens: null },
   ])
   assert.deepEqual(shown.gate, { waiting: [], committed: [], kept: [] })
 })

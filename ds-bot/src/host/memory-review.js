@@ -1,3 +1,5 @@
+// Modified for uomure: a message sent to some departments of a uomure room, and the replies to it, stay out of
+// the group's memory, which every member reads.
 // The memory review. When a conversation goes idle, a model reads what is new there
 // and keeps, changes, or removes entries, as a person would after a talk. A Bot's own
 // chat goes to its own memory, read by its model; a group chat goes to the group's
@@ -249,7 +251,7 @@ export function installReview(rt, memory) {
     const log = []
     for (const entry of reached) {
       if (entry.botId === undefined && entry.who === 'User') {
-        externalTurn = entry.via !== undefined
+        externalTurn = entry.via !== undefined || entry.scope !== undefined
         if (!externalTurn) log.push(entry)
       } else if (!externalTurn) {
         log.push(entry)
