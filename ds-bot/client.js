@@ -80796,7 +80796,7 @@ var LIMIT_WIDTH = { width: 64, flex: "none", minWidth: 0 };
 var ROLE_WIDTH = { width: 112, flex: "none", minWidth: 0 };
 var NAME = { flex: "1 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 var STATUS_TEXT = {
-  paused: "Paused: the uomure protocol is not running, so nothing is committed.",
+  paused: "Paused: the uomure protocol is not running, so members wait and nothing is committed.",
   refused: "Stopped: the protocol file does not match the version that was benchmarked."
 };
 function SavedInput({ value, label, placeholder, type = "text", style, disabled, onSave }) {
@@ -80869,6 +80869,12 @@ function UomurePanel({ room: room2, readOnly = false }) {
     on && STATUS_TEXT[view.status] ? (0, import_react101.createElement)("div", { className: "bt-kv", role: "status" }, (0, import_react101.createElement)("span", null, STATUS_TEXT[view.status])) : null,
     on && view.status === "live" && view.headline ? (0, import_react101.createElement)("div", { className: "bt-kv" }, (0, import_react101.createElement)("span", null, view.headline)) : null,
     lines.map((line) => (0, import_react101.createElement)("div", { key: line, className: "bt-kv" }, (0, import_react101.createElement)("span", null, line))),
+    on && view.dropped > 0 ? (0, import_react101.createElement)("div", { className: "bt-kv" }, (0, import_react101.createElement)("span", null, `Dropped ${view.dropped} ${view.dropped === 1 ? "line" : "lines"} claiming another sender.`)) : null,
+    on ? view.bots.filter((bot) => bot.tokens).map((bot) => (0, import_react101.createElement)(
+      "div",
+      { key: `tokens-${bot.id}`, className: "bt-kv" },
+      (0, import_react101.createElement)("span", null, `${bot.name} read ${bot.tokens.uomure.toLocaleString("en-US")} tokens of the group, ${bot.tokens.without.toLocaleString("en-US")} without uomure.`)
+    )) : null,
     on ? view.bots.map((bot) => (0, import_react101.createElement)(
       "div",
       { key: bot.id, className: "bt-kv", style: { alignItems: "center", marginTop: 6 } },
