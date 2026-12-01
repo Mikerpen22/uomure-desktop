@@ -136,6 +136,51 @@ Apache-2.0 grants no trademark rights, so nothing a user sees carries DS Bot's n
 | `app/test/engine-settings.test.mjs` | The core bundle's title is uomure. |
 | `ds-bot/test/appearance-page.test.js`, `providers.test.js` | Expect the uomure name in the errors they check. |
 
+## M1, observe-only sidecar
+
+Rooms with `protocol: 'uomure'` send their lines to the uomure sidecar, and the room's details show what the protocol would send. DS Bot's prompts, wake rules and approvals are unchanged.
+
+### Hooks into DS Bot
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/index.js` | Installs `host/uomure` as the last module. |
+| `ds-bot/src/host/groups.js` | `roomPrompt` tells `host/uomure` which room lines it gave a member (one line). |
+| `ds-bot/src/host/channel.js` | `uomure-*` endpoints go to `host/uomure` (one line). |
+| `ds-bot/src/client/details-drawer.js` | A group's details show the uomure panel (one element). |
+| `app/electron-builder.yml` | The sidecar's Python files are unpacked from the asar, so the bundled Python can read them. |
+| `ds-bot/client.js` | Rebuilt from `ds-bot/src/client` (`npm run build`); generated. |
+
+### Product fixes
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/client/about.js` | Source code links to uomure-desktop. |
+| `ds-bot/src/host/diagnostics.js` | Problem reports (Report a problem, the issue tool) go to uomure-desktop's issues. |
+| `ds-bot/src/host/prompt.js`, `memory-copy.js`, `tools.js` | Text the models read names uomure, so Bots do not call themselves DS Bot. |
+| `ds-bot/src/client/model-menu.js` | Chief's first-run picker also offers the local Claude Code CLI when it is installed, and DS Bot's Anthropic provider when the Host has `ANTHROPIC_API_KEY`. The Bot keeps the permission preset it would get anyway; nothing turns on full access. |
+
+### Added for uomure
+
+| File | Purpose |
+| :--- | :--- |
+| `ds-bot/src/host/uomure/index.js` | Maps room lines to protocol events, keeps each uomure room in step with the sidecar, and answers `uomure-room`, `uomure-set` and `uomure-anthropic`. |
+| `ds-bot/src/host/uomure/sidecar.js` | Starts the sidecar, restarts it with backoff, and reports `live`, `paused` or `refused`; calls fail closed while it is not live. |
+| `ds-bot/src/host/uomure/python.js` | Finds the app's bundled CPython, else a `python3` of 3.11 or newer in development. |
+| `ds-bot/src/host/uomure/python/sidecar.py` | The JSON-lines sidecar: guard and per-install secret in the parent, F1 in a child per room. |
+| `ds-bot/src/host/uomure/python/uomure_v2/*.py`, `protocols/F1_frozen.py`, `protocols/F1_frozen.sha256` | The protocol, copied unchanged from the uomure research code. |
+| `ds-bot/src/host/uomure/python/README.md`, `LICENSE` | What each vendored file is, F1's sha256, and the Apache-2.0 note. |
+| `ds-bot/src/client/uomure-panel.js` | The uomure switch and panel in a group's details. |
+| `ds-bot/test/uomure-sidecar.test.js`, `uomure-observe.test.js`, `uomure-python.test.js`, `ds-bot/test/uomure/test_sidecar.py` | Supervisor, forwarding and sidecar tests. |
+
+### Tests
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/test/diagnostics.test.js`, `connectors.test.js`, `view-reply.test.js` | Expect uomure-desktop's issues. The capped-link test uses a nine-character shorter title, as uomure's issue address is nine characters longer. |
+| `ds-bot/test/prompt.test.js`, `capabilities.test.js` | Expect the uomure name in the text models read. |
+| `ds-bot/test/install.test.js` | `host/uomure` installs last, with the effect that stops its sidecar. |
+
 ## Files added by uomure
 
 | File | Purpose |
