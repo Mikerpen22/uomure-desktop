@@ -1,3 +1,4 @@
+// Modified for uomure: a person's message sent to some departments of a uomure room shows uomure's lock.
 // DM current-segment chat over `api/bot/session` (host/session-follow.js) and
 // `ds-bot/src/client/session-log.js`: follows DSH frames directly, pages earlier
 // messages via `session-page`, bridges earlier segments via `EarlierParts`, and renders
@@ -25,6 +26,7 @@ import { clockLabel, messageClock, normalizeFileLinks } from '../../../ds-bot/sr
 import { layoutOf, thinkingShown } from '../../../ds-bot/src/client/themes.js'
 import { FailureCell, failureText } from '../../../ds-bot/src/client/turn-error.js'
 import { ViaTag, contentParts, mentionableBots } from '../../../ds-bot/src/client/user-message.js'
+import { UomureLock, sentScopeOf } from '../../../ds-bot/src/client/uomure-audience.js'
 import { AnsweredReply } from '../../../ds-bot/src/client/widget-cell.js'
 import { openSessionFollow } from './api.js'
 import { ComputerToolView, isComputerToolName } from './browser-computer-tool-views.js'
@@ -703,6 +705,7 @@ const UserRow = memo(function UserRow({ row, sessionId, parent, mode, ancestors,
   })
   const hasTime = Number.isFinite(row.time)
   const sentAt = hasTime ? messageClock(row.time) : undefined
+  const scope = sentScopeOf(roster, sessionId, row.seq)?.split('\u0000')
   const timeTitle = hasTime ? clockLabel(row.time) : undefined
   if (classic) {
     return h('div', {
@@ -723,6 +726,7 @@ const UserRow = memo(function UserRow({ row, sessionId, parent, mode, ancestors,
       control ? h('div', { className: 'bt-fold-body' }, body) : body,
       control) : null),
     (row.text !== '' || sentAt) ? h('div', { className: 'dsb-dsh-user-actions' },
+      scope ? h(UomureLock, { scope }) : null,
       sentAt ? h('span', { className: 'dsb-dsh-msg-time', title: timeTitle }, sentAt) : null,
       row.text !== '' ? h(CopyTextButton, { text: copyText, className: 'dsb-dsh-act-btn' }) : null) : null)
   }
@@ -732,8 +736,9 @@ const UserRow = memo(function UserRow({ row, sessionId, parent, mode, ancestors,
       row.text !== '' ? h('div', { className: 'bt-ubody', title: timeTitle, 'data-folded': folded || undefined, 'data-text-interaction-source': '', onClick: tapTools },
         control ? h('div', { className: 'bt-fold-body' }, body) : body,
         control) : null,
-      (sentAt || row.via) ? h('div', { className: 'bt-utime', title: timeTitle },
+      (sentAt || row.via || scope) ? h('div', { className: 'bt-utime', title: timeTitle },
         row.via ? h(ViaTag, { via: row.via }) : null,
+        scope ? h(UomureLock, { scope }) : null,
         sentAt) : null),
     row.text === '' ? null : h('div', { className: 'bt-utools', 'data-open': toolsOpen || undefined }, h(CopyTextButton, { text: copyText })))
 })

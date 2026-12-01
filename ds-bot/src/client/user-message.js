@@ -1,3 +1,4 @@
+// Modified for uomure: a message sent to some departments of a uomure room shows uomure's lock.
 import { createElement as h, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import * as ui from './dsh-primitives.js'
@@ -17,6 +18,7 @@ import { ESCAPE_PRIORITY, useEscape } from './overlay-hooks.js'
 import { clockLabel, messageClock } from './text.js'
 import { messageAnchor } from './message-jump.js'
 import { useFold } from './fold.js'
+import { UomureLock, sentScopeOf } from './uomure-audience.js'
 
 const EMPTY_REVEALED_SECRETS = new Set()
 
@@ -447,6 +449,7 @@ const USER_ROSTER_FIELDS = ['bots', 'byId', 'roomsById', 'imVia', 'apiVia', 'api
 export function UserMessageCell({ node, sessionId, useRoster, actions, renderMessageImages, openFile, openSkill, loadImage, renderFactorySlot }) {
   const data = node.data ?? {}
   const prev = useRef(null)
+  const scope = useRoster(value => sentScopeOf(value, sessionId, data.seq))
   const picked = useRoster((value) => {
     if (!projects) {
       const apiName = value.apiVia?.[sessionId]?.[data.seq]
@@ -505,7 +508,7 @@ export function UserMessageCell({ node, sessionId, useRoster, actions, renderMes
       prepared === undefined
         ? h(ProjectedContent, { ...fold, fullSecrets, revealedSecrets, onToggleSecret: toggleSecret, roster, sessionId, actions, renderMessageImages, openFile, openSkill, mentionRefs: shownMentionRefs })
         : h(HostContent, { ...fold, prepared, loadImage, renderFactorySlot, mentionRefs: shownMentionRefs }),
-      (sentAt || via) ? h('div', { className: 'bt-utime', title: clockLabel(data.time) }, ...(via ? [h(ViaTag, { key: 'via', via })] : []), sentAt) : null),
+      (sentAt || via || scope) ? h('div', { className: 'bt-utime', title: clockLabel(data.time) }, ...(via ? [h(ViaTag, { key: 'via', via })] : []), ...(scope ? [h(UomureLock, { key: 'uomure', scope: scope.split('\u0000') })] : []), sentAt) : null),
     text === '' ? null : h('div', { className: 'bt-utools', 'data-open': toolsOpen || undefined }, h(CopyButton, { text: copyText })))
 }
 

@@ -1,8 +1,10 @@
+// Modified for uomure: a uomure room's composer has uomure's department selector.
 import { createElement as h, Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { call } from '../../../ds-bot/src/client/api.js'
 import { BtwDock } from '../../../ds-bot/src/client/btw.js'
 import { ComposerPlus, ComposerVoice } from '../../../ds-bot/src/client/composer.js'
+import { UomureAudience } from '../../../ds-bot/src/client/uomure-audience.js'
 import { AppAccessDock, ComputerHandoffDock } from '../../../ds-bot/src/client/computer.js'
 import { ConnectorDock, MailDock } from '../../../ds-bot/src/client/connectors.js'
 import { chatOfSession, keepDraft, keepDraftText, readDraftText, takeDraft } from '../../../ds-bot/src/client/draft-keep.js'
@@ -1650,7 +1652,8 @@ export const Composer = memo(function Composer({ sessionId, placeholder, disable
           trailingControls))
       : h(Fragment, null,
         h('div', { className: 'dsb-composer-tools' },
-          h(ComposerPlus, { sessionId, inputActions, useRoster, useWork, actions })),
+          h(ComposerPlus, { sessionId, inputActions, useRoster, useWork, actions }),
+          h(UomureAudience, { sessionId, useRoster })),
         inputField,
         trailingControls)))
 })

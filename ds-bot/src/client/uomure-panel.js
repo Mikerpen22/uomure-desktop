@@ -1,8 +1,9 @@
 // Added for uomure: a group's uomure switch and, while it is on, the commit gate: the
 // protocol's digest, what was committed, kept out or is waiting for a person, each
-// member's role and limit, how much room context each member's model last received next to
-// what DS Bot alone would have sent, and how many lines claiming another sender were dropped. The panel's copy is English until uomure's interface is
-// localized (M5).
+// member's role and limit, and how many lines claiming another sender were dropped. A
+// member's name opens its lens: what it read on its latest turn, what was kept out of it,
+// and how much room context its model received next to what DS Bot alone would have sent.
+// The panel's copy is English until uomure's interface is localized (M5).
 import { createElement as h, useEffect, useState } from 'react'
 import { call } from './api.js'
 import { Switch } from './bot-settings.js'
@@ -10,11 +11,23 @@ import { Switch } from './bot-settings.js'
 const POLL_MS = 2000
 const LIMIT_WIDTH = { width: 64, flex: 'none', minWidth: 0 }
 const ROLE_WIDTH = { width: 112, flex: 'none', minWidth: 0 }
-const NAME = { flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+const NAME = { flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: 0, border: 0, background: 'none', color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer' }
+const LENS = { display: 'grid', gap: 2, margin: '4px 0 8px', paddingLeft: 10, borderLeft: '2px solid var(--bt-line)' }
+const LENS_LINE = { overflowWrap: 'anywhere' }
 
 const STATUS_TEXT = {
   paused: 'Paused: the uomure protocol is not running, so members wait and nothing is committed.',
   refused: 'Stopped: the protocol file does not match the version that was benchmarked.',
+}
+
+function Lens({ lens }) {
+  if (lens === null) return h('div', { style: LENS }, h('span', { className: 'bt-note' }, 'No turn yet.'))
+  return h('div', { style: LENS },
+    h('span', null, lens.head),
+    lens.read.map((line, index) => h('span', { key: `r${index}`, style: LENS_LINE }, line)),
+    lens.keptOut.length > 0 ? h('span', { className: 'bt-note', style: { marginTop: 4 } }, 'Kept out') : null,
+    lens.keptOut.map((line, index) => h('span', { key: `k${index}`, style: LENS_LINE }, line)),
+    lens.model ? h('span', { className: 'bt-note', style: { marginTop: 4 } }, lens.model) : null)
 }
 
 // A field that saves when it is left or Enter is pressed, and shows the saved value again
@@ -35,6 +48,7 @@ function SavedInput({ value, label, placeholder, type = 'text', style, disabled,
 export function UomurePanel({ room, readOnly = false }) {
   const [view, setView] = useState(null)
   const [error, setError] = useState('')
+  const [lensOf, setLensOf] = useState(null)
   useEffect(() => {
     let current = true
     const read = () => call('uomure-room', { roomId: room.id }).then(
@@ -61,15 +75,14 @@ export function UomurePanel({ room, readOnly = false }) {
     on && view.status === 'live' && view.headline ? h('div', { className: 'bt-kv' }, h('span', null, view.headline)) : null,
     lines.map(line => h('div', { key: line, className: 'bt-kv' }, h('span', null, line))),
     on && view.dropped > 0 ? h('div', { className: 'bt-kv' }, h('span', null, `Dropped ${view.dropped} ${view.dropped === 1 ? 'line' : 'lines'} claiming another sender.`)) : null,
-    on ? view.bots.filter(bot => bot.tokens).map(bot => h('div', { key: `tokens-${bot.id}`, className: 'bt-kv' },
-      h('span', null, `${bot.name} read ${bot.tokens.uomure.toLocaleString('en-US')} tokens of the group, ${bot.tokens.without.toLocaleString('en-US')} without uomure.`))) : null,
-    on ? view.bots.map(bot => h('div', { key: bot.id, className: 'bt-kv', style: { alignItems: 'center', marginTop: 6 } },
-      h('span', { style: NAME }, bot.name),
+    on ? view.bots.map(bot => [h('div', { key: bot.id, className: 'bt-kv', style: { alignItems: 'center', marginTop: 6 } },
+      h('button', { type: 'button', style: NAME, 'aria-expanded': lensOf === bot.id, title: `What ${bot.name} read`, onClick: () => setLensOf(lensOf === bot.id ? null : bot.id) }, bot.name),
       h(SavedInput, { value: bot.role, label: `${bot.name}'s role`, placeholder: 'No role', style: ROLE_WIDTH, disabled: readOnly, onSave: role => send('uomure-limits', { botId: bot.id, role }) }),
       h(SavedInput, {
         value: bot.limit === 0 ? '' : String(bot.limit), type: 'number', label: `${bot.name}'s limit in ${view.unit}`, placeholder: 'Always ask', style: LIMIT_WIDTH, disabled: readOnly,
         onSave: limit => send('uomure-limits', { botId: bot.id, limit: limit === '' ? 0 : Number(limit) }),
-      }))) : null,
+      })),
+    lensOf === bot.id ? h(Lens, { key: `lens-${bot.id}`, lens: bot.lens }) : null]) : null,
     on ? h('div', { className: 'bt-kv', style: { alignItems: 'center', marginTop: 6 } },
       h('span', null, 'Limits in'),
       h(SavedInput, { value: view.unit, label: 'Limit unit', style: LIMIT_WIDTH, disabled: readOnly, onSave: unit => send('uomure-limits', { unit }) })) : null)

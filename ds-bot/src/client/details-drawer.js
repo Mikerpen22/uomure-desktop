@@ -1,4 +1,5 @@
-// Modified for uomure: user-visible text names uomure instead of DS Bot; a group's details show the uomure panel.
+// Modified for uomure: user-visible text names uomure instead of DS Bot; a group's details show the uomure panel, and
+// say that uomure decides who answers in a uomure room.
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
 import { isMainOf } from './sources.js'
 import { currentPart, runStatsOf, usageOf } from './text.js'
@@ -23,6 +24,7 @@ import { ComputerView } from './computer.js'
 import { useEscape } from './overlay-hooks.js'
 import { t } from './i18n.js'
 import { UomurePanel } from './uomure-panel.js'
+import { uomureWhoAnswers } from './uomure-audience.js'
 
 const TAB_LABELS = { details: 'Details', tasks: 'Tasks', browser: 'Browser', computer: 'Computer' }
 
@@ -220,7 +222,7 @@ function GroupOverview({ room, roster, actions, usage, useWork, useComputer, ope
             onClick: () => actions.composeGoal(room.id),
           }, t('Set a goal')))),
     h('div', { key: 'mode' }, h('div', { className: 'bt-section-title' }, t('Who answers')),
-      h('div', { className: 'bt-kv' }, h('span', null, t(ROOM_MODES.find(([id]) => id === shownMode(room, roster))?.[1] ?? 'Everyone')))),
+      h('div', { className: 'bt-kv' }, h('span', null, uomureWhoAnswers(room) ?? t(ROOM_MODES.find(([id]) => id === shownMode(room, roster))?.[1] ?? 'Everyone')))),
     room.permission ? h('div', { key: 'permission' }, h('div', { className: 'bt-section-title' }, t('Permissions')),
       h('div', { className: 'bt-kv' }, h('span', { className: presetDanger(room.permission) ? 'bt-perm-danger' : undefined }, presetName(room.permission, roster.permissions)))) : null,
     roster.memory === false ? null : h(MemoryRow, { key: 'memory', owner: { id: room.id, name: room.name, group: true }, actions }),
