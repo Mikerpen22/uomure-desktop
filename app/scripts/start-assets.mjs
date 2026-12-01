@@ -1,8 +1,9 @@
+// Modified for uomure: the start page's mascot is uomure's fish from assets/fish.svg.
 // Writes the generated blocks of the start page in src/start from the plugin's client modules
 // in ../ds-bot (read only, as scripts/icon.mjs does):
-// - start.html, between <!-- whale --> markers: the Main Bot's whale from CHARACTERS.whale, cut at
-//   the tail stock into two copies so the tail can move on its own. The mask is st-eyes, the
-//   clips st-tail-cut and st-torso-cut; the fill stays var(--bt-ink-deepseek).
+// - start.html, between <!-- whale --> markers: uomure's fish from assets/fish.svg, cut at the
+//   narrow of the tail into two copies so the tail can move on its own. The clips are
+//   st-tail-cut and st-torso-cut; the colors are start.css's --fish-* variables.
 // - start.css, between /* tokens */ markers: the DeepSeek theme's light and dark colors.
 // - start.css, between /* springs */ markers: motion.js's springs as linear() curves.
 // - ../page-card.css, between the same two markers: the same colors and springs, scoped to the
@@ -10,8 +11,7 @@
 // Usage: node scripts/start-assets.mjs [--check]   (--check exits 1 when a block is stale and
 // writes nothing)
 import { readFileSync, writeFileSync } from 'node:fs'
-import { CHARACTERS, holes, maskBox, shapeOf } from '../../ds-bot/src/client/characters.js'
-import { INKS, inkFill } from '../../ds-bot/src/client/inks.js'
+import { INKS } from '../../ds-bot/src/client/inks.js'
 import { allThemes, themeCss } from '../../ds-bot/src/client/themes.js'
 
 const client = new URL('../../ds-bot/src/client/', import.meta.url)
@@ -24,65 +24,42 @@ const SPRINGS = ['shape', 'tap', 'pop', 'stretch', 'list']
 // The layer of the team window's card (preload.cjs).
 const CARD_SCOPE = '.dsb-card-layer'
 
-// Wraps the one self-closing element that starts with `start` in <g id>.
-function wrap(markup, id, start) {
-  const at = markup.indexOf(start)
-  if (at < 0 || markup.indexOf(start, at + 1) >= 0) throw new Error(`${id}: expected exactly one match`)
-  const stop = markup.indexOf('/>', at) + 2
-  return `${markup.slice(0, at)}<g id="${id}">${markup.slice(at, stop)}</g>${markup.slice(stop)}`
-}
-function group(markup, start) {
-  const at = markup.indexOf(start)
-  const tags = /<g[\s>]|<\/g>/gu
-  tags.lastIndex = at
-  let depth = 0
-  for (let match = tags.exec(markup); match !== null; match = tags.exec(markup)) {
-    depth += match[0] === '</g>' ? -1 : 1
-    if (depth === 0) return markup.slice(at, match.index + 4)
-  }
-  throw new Error('unclosed group')
-}
-
-// The start whale's own eyes, cut out of the body: the open eyes (.bt-eye) and, on the same
-// spots, closed happy arcs (.bt-eye-happy) that whale.js fades in, inside #gaze, which follows
-// the pointer. The app's marks draw their eyes with the avatar engine instead, so the plain
-// character markup carries none of these hooks.
-const eyeMarkup = ([cx, cy, w, h, tilt]) => `<g transform="translate(${cx} ${cy}) rotate(${tilt})"><rect class="bt-eye" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${w / 2}"/></g>`
-const happyEyeMarkup = ([cx, cy, w, h, tilt]) => `<g transform="translate(${cx} ${cy}) rotate(${tilt})"><path class="bt-eye-happy" opacity="0" d="M${-w * 0.62} ${h * 0.14}Q0 ${-h * 0.42} ${w * 0.62} ${h * 0.14}" fill="none" stroke="#000" stroke-width="${w * 0.5}" stroke-linecap="round"/></g>`
+// The start page's fish, from assets/fish.svg, scaled up to fill the box the whale filled. Its
+// colors are the start page's --fish-* variables, so it follows the light and dark modes. The
+// eye takes the hooks whale.js moves: .bt-eye open, .bt-eye-happy arcs on the same spot, inside
+// #gaze, which follows the pointer. Two copies cut at the narrow of the tail, #tail and #torso,
+// let the tail beat on its own; #tail turns about the --fish pivot that start.css names.
+const FISH_SCALE = 1.18
+const FISH_CENTER = [49.75, 51.55]
+// The narrow of the tail, in the fish's own box: start.css's #tail transform-origin is this
+// point after FISH_SCALE (26.1px 49.9px).
+const FISH_PIVOT = [29.5, 51.5]
+const toBox = ([x, y]) => [50 + FISH_SCALE * (x - FISH_CENTER[0]), 50 + FISH_SCALE * (y - FISH_CENTER[1])]
+const num = n => Number(n.toFixed(2))
 
 function rig() {
-  const whale = CHARACTERS.whale
-  if (inkFill('deepseek') !== 'var(--bt-ink-deepseek)') throw new Error('the whale no longer fills with var(--bt-ink-deepseek)')
-  const def = shapeOf('whale')
-  const eyes = `<g id="gaze" class="bt-gaze"><g id="eye-pair" class="bt-eyes" fill="#000">${def.eyes.map(eyeMarkup).join('')}${def.eyes.map(happyEyeMarkup).join('')}</g></g>`
-  const mask = `<mask id="st-eyes" ${maskBox(def.size)}>${holes(def, eyes)}</mask>`
-  // The start whale keeps the highlight layer and the stronger shade it was designed
-  // with; the runtime characters draw the body without them.
-  let layers = `<g fill-rule="evenodd"><path d="${whale.body}" fill="var(--bt-ink-deepseek)"/>`
-    + (whale.paints ?? []).map(([d, fill, opacity]) => `<path d="${d}" fill="${fill}" fill-opacity="${opacity}"/>`).join('')
-    + `<path d="${whale.shade}" fill="#000" fill-opacity=".14"/>`
-    + `<path d="${whale.light}" fill="#fff" fill-opacity=".16"/></g>`
-  layers = wrap(layers, 'w-body', `<path d="${whale.body}"`)
-  layers = wrap(layers, 'w-belly', `<path d="${whale.paints[0][0]}"`)
-  layers = wrap(layers, 'w-shade', `<path d="${whale.shade}"`)
-  layers = wrap(layers, 'w-light', `<path d="${whale.light}"`)
-  layers = layers.replace('<g fill-rule="evenodd">', '<g id="whale-layers" fill-rule="evenodd">')
-  // The cut runs from the notch behind the upper fluke down through the bottom contour at the
-  // pivot (27.9, 61.1), where the tail turns. The tail copy reaches 4 units past the cut under
-  // the torso, so tipping the flukes opens no gap; at rest the two copies draw the plain whale.
-  const top = [32.45, 52.05]
-  const bottom = [23.35, 70.15]
-  const pivot = [27.9, 61.1]
-  const length = Math.hypot(bottom[0] - top[0], bottom[1] - top[1])
-  const normal = [-(bottom[1] - top[1]) / length, (bottom[0] - top[0]) / length]
-  const notch = [top[0] - normal[0] * 4, top[1] - normal[1] * 4].map(n => n.toFixed(2))
-  const tailCut = `M-100 -100H${top[0]}V${top[1]}L${notch[0]} ${notch[1]}L${pivot[0]} ${pivot[1]}L${bottom[0]} ${bottom[1]}L${bottom[0]} 200H-100Z`
-  const torsoCut = `M${top[0]} -100H200V200H-100V${bottom[1]}H${bottom[0]}L${top[0]} ${top[1]}Z`
-  return `<svg class="whale-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs>${mask}`
-    + `<clipPath id="st-tail-cut" clipPathUnits="userSpaceOnUse"><path d="${tailCut}"/></clipPath>`
-    + `<clipPath id="st-torso-cut" clipPathUnits="userSpaceOnUse"><path d="${torsoCut}"/></clipPath>${layers}</defs>`
-    + '<g class="bt-b"><g mask="url(#st-eyes)"><g id="tail"><use href="#whale-layers" clip-path="url(#st-tail-cut)"/></g>'
-    + '<g id="torso"><use href="#whale-layers" clip-path="url(#st-torso-cut)"/></g></g></g></svg>'
+  const source = readFileSync(new URL('../../assets/fish.svg', page), 'utf8')
+  const eye = /<ellipse cx="([\d.-]+)" cy="([\d.-]+)" rx="([\d.-]+)" ry="([\d.-]+)" transform="rotate\(([\d.-]+) [^"]*\)"[^>]*\/>/u.exec(source)
+  if (eye === null) throw new Error('assets/fish.svg: expected one ellipse eye')
+  const body = source.replace(/^[\s\S]*?<svg[^>]*>/u, '').replace(/<\/svg>\s*$/u, '').replace(eye[0], '')
+    .replaceAll('fill="#ffffff"', 'fill="var(--fish-fill)"')
+    .replaceAll('"#1f1f1e"', '"var(--fish-ink)"')
+    .replace('fill-opacity="1"', 'fill-opacity="var(--fish-wash)"')
+  const [cx, cy] = toBox([Number(eye[1]), Number(eye[2])]).map(num)
+  const [w, h] = [2 * Number(eye[3]), 2 * Number(eye[4])].map(n => num(n * FISH_SCALE))
+  const at = `translate(${cx} ${cy}) rotate(${eye[5]})`
+  const eyes = `<g id="gaze" class="bt-gaze"><g id="eye-pair" class="bt-eyes" fill="var(--fish-ink)">`
+    + `<g transform="${at}"><rect class="bt-eye" x="${num(-w / 2)}" y="${num(-h / 2)}" width="${w}" height="${h}" rx="${num(w / 2)}"/></g>`
+    + `<g transform="${at}"><path class="bt-eye-happy" opacity="0" d="M${num(-w * 0.62)} ${num(h * 0.14)}Q0 ${num(-h * 0.42)} ${num(w * 0.62)} ${num(h * 0.14)}" fill="none" stroke="var(--fish-ink)" stroke-width="${num(w * 0.5)}" stroke-linecap="round"/></g></g></g>`
+  const scale = `translate(50 50) scale(${FISH_SCALE}) translate(${-FISH_CENTER[0]} ${-FISH_CENTER[1]})`
+  // The tail copy reaches past the cut under the torso, so a beat opens no gap.
+  const [pivotX] = toBox(FISH_PIVOT).map(num)
+  return `<svg class="whale-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs>`
+    + `<clipPath id="st-tail-cut" clipPathUnits="userSpaceOnUse"><path d="M-100 -100H${num(pivotX + 3)}V200H-100Z"/></clipPath>`
+    + `<clipPath id="st-torso-cut" clipPathUnits="userSpaceOnUse"><path d="M${num(pivotX - 0.5)} -100H200V200H${num(pivotX - 0.5)}Z"/></clipPath>`
+    + `<g id="fish-layers" transform="${scale}">${body}</g></defs>`
+    + '<g class="bt-b"><g id="tail"><use href="#fish-layers" clip-path="url(#st-tail-cut)"/></g>'
+    + `<g id="torso"><use href="#fish-layers" clip-path="url(#st-torso-cut)"/></g>${eyes}</g></svg>`
 }
 
 const rules = css => [...css.matchAll(/\{([^}]*)\}/gu)].map(([, body]) => new Map(body.split(';').filter(Boolean).map(item => item.split(/:(.*)/su).slice(0, 2))))

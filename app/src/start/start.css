@@ -1,3 +1,4 @@
+/* Modified for uomure: the mascot is uomure's fish. */
 /* DS Bot start window. Geometry in DIP of the 720 x 540 window content (52 px band on top). */
 /* tokens */
 /* Generated from the DeepSeek theme in ds-bot/src/client/themes.js, inks.js and styles.js by scripts/start-assets.mjs; do not edit. */
@@ -70,7 +71,10 @@ html[data-up] .pond{translate:0 -60px;scale:.62}
 .whale-gaze,.whale,.whale-move,.whale-loop{transform-origin:49.95% 79%}
 .whale-gaze{translate:calc(var(--gx,0) * 4.6 * var(--u)) calc(var(--gy,0) * 2.3 * var(--u));transition:translate .18s ease-out}
 .whale-svg{display:block;width:100%;height:100%;overflow:visible;forced-color-adjust:none}
-#tail{transform-box:view-box;transform-origin:27.9px 61.1px}
+#tail{transform-box:view-box;transform-origin:26.1px 49.9px}
+/* uomure's fish (assets/fish.svg) in the avatar engine's light and dark themes. */
+.whale-svg{--fish-fill:#ffffff;--fish-ink:#1f1f1e;--fish-wash:1}
+@media (prefers-color-scheme:dark){.whale-svg{--fish-fill:#191919;--fish-ink:#ecebe8;--fish-wash:.34}}
 .bt-eye,#eye-pair,#gaze{transform-box:fill-box;transform-origin:center}
 #gaze{transform:translate(calc(var(--gx,0) * 12%),calc(var(--gy,0) * 11%));transition:transform .18s ease-out}
 .whale-hit{position:absolute;left:290px;top:140px;width:140px;height:108px;border-radius:50%;pointer-events:auto}

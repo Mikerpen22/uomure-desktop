@@ -1,16 +1,16 @@
-// Draws the app icon from the Main Bot's whale in ../ds-bot and writes assets/icon.svg,
+// Modified for uomure: the icon and tray marks are uomure's fish (assets/fish.svg, fish-small.svg).
+// Draws the app icon from uomure's fish in assets/fish.svg and writes assets/icon.svg,
 // assets/icon.png (1024 px), assets/icon.ico (Windows, 16 to 256 px) and the tray marks:
 // assets/tray.ico (Windows), assets/tray.png (Linux), assets/trayTemplate.png with its
 // @2x (macOS), and the per-size PNGs in assets/icons/, which electron-builder installs
 // into hicolor/<size>x<size>/apps/ for the Linux menu and taskbar.
 // Usage: npm run icon. It runs itself again inside Electron, which turns the SVG into PNGs.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { characterMarkup, MASK_ID } from '../../ds-bot/src/client/characters.js'
 import { mockKeychainArgs } from '../src/legacy.mjs'
 
 const here = fileURLToPath(import.meta.url)
@@ -22,13 +22,22 @@ const HICOLOR_SIZES = [16, 24, 32, 48, 64, 96, 128, 256, 512]
 // The tray icon is small: the sizes a notification area shows, and one plain png for Linux.
 const TRAY_ICO_SIZES = [16, 20, 24, 32]
 const TRAY_PNG_SIZE = 24
-// macOS draws a template image itself, in the colour of the menu bar: a black mark with the
-// shape of the whale.
+// macOS draws a template image itself, in the colour of the menu bar: the fish's ink lines in black.
 const TRAY_TEMPLATE_SIZES = [16, 32]
-const WHALE_INK = '#4D6BFE'
 
-// The whale's body spans x 4..95.9 and y 20.9..79 of its 100 box.
-const WHALE = { cx: 49.95, cy: 49.95, width: 91.9 }
+// The fish spans x 11.7..87.8 and y 33.2..69.9 of its 100 box. Drawn smaller than SMALL_BELOW px
+// across, it takes the heavier strokes the avatar engine draws at small sizes.
+const FISH = { cx: 49.75, cy: 51.55, width: 76.1 }
+const SMALL_BELOW = 64
+const inner = file => readFileSync(join(assets, file), 'utf8').replace(/^[\s\S]*?<svg[^>]*>/u, '').replace(/<\/svg>\s*$/u, '')
+const FISH_MARKUP = { regular: inner('fish.svg'), small: inner('fish-small.svg') }
+const fishAt = width => FISH_MARKUP[width < SMALL_BELOW ? 'small' : 'regular']
+// The template keeps only the ink: the body and its wash would fill solid in the menu bar.
+const inkOnly = markup => markup.replace(/<path[^>]*fill="#ffffff"[^>]*\/>/u, '').replace(/<path[^>]*transform="[^"]*"[^>]*\/>/u, '').replaceAll('#1f1f1e', '#000000')
+const place = (size, width, markup) => {
+  const scale = width / FISH.width
+  return `<g transform="translate(${(size / 2 - FISH.cx * scale).toFixed(2)} ${(size / 2 - FISH.cy * scale).toFixed(2)}) scale(${scale.toFixed(4)})">${markup}</g>`
+}
 
 // A superellipse close to the system's rounded-square app tile.
 function tile(size, inset) {
@@ -47,13 +56,8 @@ function tile(size, inset) {
 // draws its icons nearly edge to edge, so its sizes use a fuller tile.
 function iconSvg(plate, size = 1024) {
   const inset = (size * (1 - plate)) / 2
-  const whaleWidth = (size - 2 * inset) * 0.85
-  const scale = whaleWidth / WHALE.width
-  // The head carries the weight, so the whale sits a little left of and above center.
-  const x = size / 2 - WHALE.cx * scale - whaleWidth * 0.015
-  const y = size / 2 - WHALE.cy * scale - whaleWidth * 0.018
+  const fishWidth = (size - 2 * inset) * 0.8
   const path = tile(size, inset)
-  const whale = characterMarkup('whale', 'deepseek').replaceAll(MASK_ID, 'eyes').replaceAll('var(--bt-ink-deepseek)', WHALE_INK)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
 <defs>
 <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eef1f7"/></linearGradient>
@@ -61,22 +65,18 @@ function iconSvg(plate, size = 1024) {
 </defs>
 <path d="${path}" fill="url(#plate)" filter="url(#shadow)"/>
 <path d="${path}" fill="none" stroke="rgba(20,20,40,.1)" stroke-width="${size * 0.004}"/>
-<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(4)})">${whale}</g>
+${place(size, fishWidth, fishAt(fishWidth))}
 </svg>
 `
 }
 
-// The tray mark: the whale alone, so that it still reads at the size of a tray icon. The
-// macOS template is the same shape in black, because macOS paints it in the colour of the
-// menu bar itself.
-function traySvg(size, ink) {
-  const whaleWidth = size * 0.94
-  const scale = whaleWidth / WHALE.width
-  const x = size / 2 - WHALE.cx * scale - whaleWidth * 0.015
-  const y = size / 2 - WHALE.cy * scale - whaleWidth * 0.018
-  const whale = characterMarkup('whale', 'deepseek').replaceAll(MASK_ID, 'eyes').replaceAll('var(--bt-ink-deepseek)', ink)
+// The tray mark: the fish alone, so that it still reads at the size of a tray icon. The macOS
+// template is its ink alone, because macOS paints it in the colour of the menu bar itself.
+function traySvg(size, template = false) {
+  const fishWidth = size * 0.94
+  const fish = template ? inkOnly(fishAt(0)) : fishAt(0)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-<g transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(4)})">${whale}</g>
+${place(size, fishWidth, fish)}
 </svg>
 `
 }
@@ -126,9 +126,9 @@ if (process.versions.electron) {
   const jobs = [
     { svg: iconSvg(0.805), size: 1024 },
     ...ICO_SIZES.map(size => ({ svg: iconSvg(0.92, size), size })),
-    ...TRAY_ICO_SIZES.map(size => ({ svg: traySvg(size, WHALE_INK), size })),
-    { svg: traySvg(TRAY_PNG_SIZE, WHALE_INK), size: TRAY_PNG_SIZE },
-    ...TRAY_TEMPLATE_SIZES.map(size => ({ svg: traySvg(size, '#000000'), size })),
+    ...TRAY_ICO_SIZES.map(size => ({ svg: traySvg(size), size })),
+    { svg: traySvg(TRAY_PNG_SIZE), size: TRAY_PNG_SIZE },
+    ...TRAY_TEMPLATE_SIZES.map(size => ({ svg: traySvg(size, true), size })),
     ...hicolor,
   ]
   // Not awaited at the top: Electron is ready only after the main module has run.
@@ -161,7 +161,7 @@ if (process.versions.electron) {
   // A terminal inside an Electron-based editor may set ELECTRON_RUN_AS_NODE, which would keep Electron plain Node.
   const { ELECTRON_RUN_AS_NODE: _runAsNode, ...env } = process.env
   const electron = createRequire(import.meta.url)('electron')
-  const work = mkdtempSync(join(tmpdir(), 'ds-bot-icon-'))
+  const work = mkdtempSync(join(tmpdir(), 'uomure-icon-'))
   let status
   try {
     status = spawnSync(electron, [here, ...mockKeychainArgs(), `--user-data-dir=${work}`], { stdio: 'inherit', env }).status
