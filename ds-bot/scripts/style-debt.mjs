@@ -1,4 +1,4 @@
-// Modified for uomure: uomure's generated fish art keeps the avatar engine's wash color.
+// Modified for uomure: uomure's generated cast art keeps the avatar engine's wash colors.
 // Finds the colors, corner radii and springs in src/client that skip the shared ones.
 // test/style-debt.json lists the ones written before the check; the test fails when a
 // file gets one more, and when one is gone but still listed.
@@ -16,8 +16,8 @@ const CLIENT = join(PLUGIN, 'src', 'client')
 export const DEBT = join(PLUGIN, 'test', 'style-debt.json')
 
 // The theme colors, the Bot colors, the characters (their models and the generated
-// flat art, uomure's fish among them) and the service logos.
-const PALETTES = new Set(['themes.js', 'inks.js', 'characters.js', 'fish-art.js', 'avatar/models.js', 'connector-marks.js', 'plugin-marks.js', 'browser-marks.js', 'provider-logo-data.js'])
+// flat art, uomure's cast among them) and the service logos.
+const PALETTES = new Set(['themes.js', 'inks.js', 'characters.js', 'cast-art.js', 'avatar/models.js', 'connector-marks.js', 'plugin-marks.js', 'browser-marks.js', 'provider-logo-data.js'])
 export const RADII = ['0', '4px', '6px', '8px', '10px', '12px', '16px', '18px', '20px', '22px', '999px', '50%', 'inherit']
 
 const COLOR = /#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)/gi
