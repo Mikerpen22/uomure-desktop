@@ -1,5 +1,6 @@
 // Modified for uomure: user-visible text names uomure instead of DS Bot; a group's details show the uomure panel, and
-// say that uomure decides who answers in a uomure room.
+// say that uomure decides who answers in a uomure room; a teammate's details leave out what only the Host owner can
+// change (settings, the name, the notice, a goal, memory, stopping work, the Host's terminal and files).
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
 import { isMainOf } from './sources.js'
 import { currentPart, runStatsOf, usageOf } from './text.js'
@@ -190,21 +191,22 @@ function MemberRow({ member, entry, room, roster, actions }) {
 function GroupOverview({ room, roster, actions, usage, useWork, useComputer, openSettings }) {
   const members = room.members.map(id => roster.byId[id]).filter(Boolean)
   const { entries } = useMemberWork(room, useWork, useComputer)
+  const teammate = roster.uomurePerson !== undefined
   return [
     room.notice
       ? h(About, { key: 'notice', title: 'Notice', text: room.notice })
-      : h('button', { key: 'notice', type: 'button', className: 'bt-more', onClick: openSettings }, t('Add a notice in group settings')),
+      : teammate ? null : h('button', { key: 'notice', type: 'button', className: 'bt-more', onClick: openSettings }, t('Add a notice in group settings')),
     h(GroupTodos, { key: 'todos', room, actions }),
     h('div', { key: 'members' },
       h('div', { className: 'bt-members-head' },
         h('div', { className: 'bt-section-title' }, t('Members · {count}', { count: members.length })),
-        h(StopRoomWork, { room, entries, actions })),
+        teammate ? null : h(StopRoomWork, { room, entries, actions })),
       h('div', { className: 'bt-members', role: 'list' }, members.map(member => h(MemberRow, {
         key: member.id, member, entry: entries.find(item => item.id === member.id), room, roster, actions,
       })))),
     h(UomurePanel, { key: 'uomure', room, roster, readOnly: Boolean(roster.readOnly) }),
     h('div', { key: 'tasks' }, h(TaskBoard, { room, roster, actions })),
-    h('div', { key: 'goal' }, h('div', { className: 'bt-section-title' }, t('Goal')),
+    teammate && !room.goal ? null : h('div', { key: 'goal' }, h('div', { className: 'bt-section-title' }, t('Goal')),
       h('div', { className: 'bt-kv' },
         room.goal
           ? [h('span', { key: 't' }, room.goal.title, ' ', h('span', { className: 'bt-note' }, goalView(room.goal, { roster })?.barLabel ?? '')),
@@ -225,7 +227,7 @@ function GroupOverview({ room, roster, actions, usage, useWork, useComputer, ope
       h('div', { className: 'bt-kv' }, h('span', null, uomureWhoAnswers(room) ?? t(ROOM_MODES.find(([id]) => id === shownMode(room, roster))?.[1] ?? 'Everyone')))),
     room.permission ? h('div', { key: 'permission' }, h('div', { className: 'bt-section-title' }, t('Permissions')),
       h('div', { className: 'bt-kv' }, h('span', { className: presetDanger(room.permission) ? 'bt-perm-danger' : undefined }, presetName(room.permission, roster.permissions)))) : null,
-    roster.memory === false ? null : h(MemoryRow, { key: 'memory', owner: { id: room.id, name: room.name, group: true }, actions }),
+    roster.memory === false || teammate ? null : h(MemoryRow, { key: 'memory', owner: { id: room.id, name: room.name, group: true }, actions }),
     usage ? h('div', { key: 'usage' }, h('div', { className: 'bt-section-title' }, t('Usage')),
       h('div', { className: 'bt-kv' }, h('span', null, room.name), h('span', null, usage))) : null,
   ]
@@ -298,7 +300,8 @@ export function DetailsDrawer({ sessionId, startRenaming, startTab, hasStrip, ro
   }
   // The `+` button opens Browser, a new side chat, and workspace tabs; it hides
   // when none of them applies.
-  const more = drawerMenuKeys({
+  const teammate = roster.uomurePerson !== undefined
+  const more = teammate ? [] : drawerMenuKeys({
     bot: bot !== undefined,
     room: room !== undefined,
     canBrowse: bot !== undefined && roster.browser === true && actions.openBrowser !== undefined,
@@ -306,7 +309,7 @@ export function DetailsDrawer({ sessionId, startRenaming, startTab, hasStrip, ro
     canFiles: actions.canOpenFiles?.() === true,
   }).map(key => menuItemFor(key, actions, sessionId))
   const top = h('div', { className: 'bt-drawer-top', 'data-move': side, 'data-window-drag': !hasStrip || undefined },
-    bot || room ? h('button', { type: 'button', className: 'bt-round', 'aria-label': bot ? t('Edit Bot') : t('Group settings'), title: bot ? t('Edit Bot') : t('Group settings'), 'data-info-row': 'settings', onClick: () => setView('settings') }, h(GearIcon)) : null,
+    (bot || room) && !teammate ? h('button', { type: 'button', className: 'bt-round', 'aria-label': bot ? t('Edit Bot') : t('Group settings'), title: bot ? t('Edit Bot') : t('Group settings'), 'data-info-row': 'settings', onClick: () => setView('settings') }, h(GearIcon)) : null,
     more.length > 0 ? h('span', { 'data-info-row': 'more' }, h(PanelMenu, { items: more, className: 'bt-round', 'aria-label': t('New tab') })) : null,
     hasStrip ? null : h('button', { type: 'button', className: 'bt-round', 'aria-label': t('Close details'), onClick: close }, h(CloseIcon)))
   if (!bot && !room) {
@@ -343,6 +346,7 @@ export function DetailsDrawer({ sessionId, startRenaming, startTab, hasStrip, ro
               }
             },
           })
+        : teammate ? h('span', { className: 'bt-drawer-name' }, current)
         : h('button', { type: 'button', className: 'bt-drawer-name', 'aria-label': t('Rename {name}', { name: current }), title: t('Rename'), onClick: () => { cancellingRename.current = false; setDraftName(room && !room.named ? '' : current); setEditing(true) } }, current),
       bot
         ? (roster.readOnly

@@ -2,9 +2,10 @@
 // selector picks the departments (the roles members hold, set in the uomure panel); the
 // choice stays until changed, and the Host takes it onto each message as the message
 // arrives. A message sent to some departments carries a quiet lock naming them, in the
-// person's chat and in a round's rows. In team mode the message also names its person.
-// The copy is English until uomure's interface is
-// localized (M5).
+// person's chat and in a round's rows. In team mode the message also names its person, a
+// teammate picks only among their own departments, and a line from a department they are
+// not in reaches them as a grey "Finance only" row. The copy is English until uomure's
+// interface is localized (M5).
 import { createElement as h, Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { call } from './api.js'
@@ -26,6 +27,9 @@ export function LockIcon() {
 }
 
 export const UomureLock = ({ scope }) => h('span', { className: 'bt-uvia', title: `Only ${listed(scope)} can read this` }, h(LockIcon), listed(scope))
+
+// What a teammate gets of a line sent to departments they are not in: no words, no author.
+export const UomureHidden = ({ scope }) => h('div', { className: 'bt-event', role: 'note' }, h(LockIcon), `${listed(scope)} only`)
 
 // The departments a message in the person's chat went to, as one string the roster keeps
 // stable: the Host files them under the message's event number in the room's Session.
@@ -55,7 +59,8 @@ export function UomureAudience({ sessionId, useRoster }) {
   if (!isUomureRoom(room)) return null
   // A chosen department no member holds any more still shows, so the person sees where messages go.
   const audience = room.uomure?.audience ?? []
-  const departments = [...new Set([...departmentsOf(room, roster), ...audience])]
+  const person = roster.uomurePerson
+  const departments = [...new Set([...departmentsOf(room, roster), ...audience])].filter(role => person === undefined || person.departments.includes(role))
   if (departments.length === 0) return null
   const choose = departments => call('uomure-audience', { roomId: room.id, departments }).catch(() => {})
   const toggle = role => choose(audience.includes(role) ? audience.filter(item => item !== role) : [...audience, role])

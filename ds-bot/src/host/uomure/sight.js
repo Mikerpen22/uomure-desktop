@@ -33,8 +33,9 @@ const hiddenOf = (item, scope) => ({
   scope,
   time: item.time ?? null,
 })
-// A round's event (done, failed, a reminder) keeps its shape and loses its words.
-const structural = ({ text: _text, ...event }) => event
+// A round's event (done, failed, a reminder) keeps its shape and loses its words and the
+// files its work changed: which thread it belongs to is not known.
+const structural = ({ text: _text, changes: _changes, ...event }) => event
 
 /**
  * @param {object} options

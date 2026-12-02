@@ -1,6 +1,7 @@
 // Modified for uomure: user-visible text names uomure instead of DS Bot; a round's row for a
 // message sent to some departments shows uomure's lock; a Bot's name is in the text's ink; in team
-// mode a person's message names who sent it.
+// mode a person's message names who sent it, and a line from a department they are not in is
+// a grey "Finance only" row.
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MarkdownText, writeClipboard } from './dsh-primitives.js'
@@ -32,7 +33,7 @@ import { noHover, useViewport, viewBottom } from './motion.js'
 import { BtwCardView } from './btw.js'
 import { partIndexOf, withBtwRows } from './btw-model.js'
 import { EarlierUserAttachments, PresentedFiles, ViaTag } from './user-message.js'
-import { UomureLock, sentByOf, sentScopeOf } from './uomure-audience.js'
+import { UomureHidden, UomureLock, sentByOf, sentScopeOf } from './uomure-audience.js'
 import { botReactionIdentity, firstPendingLegacyKey, postReactionIdentity, readReactionsFor } from './reaction-key.js'
 import { layoutOf, thinkingShown } from './themes.js'
 import { ESCAPE_PRIORITY, useEscape } from './overlay-hooks.js'
@@ -1245,6 +1246,7 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, hasUi, c
       }[row.role] ?? t('Message from')
       return h(MemoEventLine, { key, prefix, bots: stableEventBots(row, other), onOpen: stableEventOpen(row, selfId, other.id, actions), whole: true, locale })
     }
+    case 'hidden': return h(UomureHidden, { key, scope: row.scope })
     default: return null
   }
 }
@@ -1995,6 +1997,7 @@ function GroupReplies({ sessionId, callId, done, content, roster, actions, useRo
           showTime: true,
         })
       }
+      if (reply.kind === 'hidden') return h(UomureHidden, { key: `hidden-${index}`, scope: reply.scope })
       if (reply.kind === 'goal') {
         return h('div', { key: `goal-${index}`, className: 'bt-event', title: reply.text || undefined },
           h('span', { className: 'bt-event-ico', 'aria-hidden': true }, h(GoalIcon)), goalEventText(reply))
