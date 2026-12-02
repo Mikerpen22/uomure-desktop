@@ -1,4 +1,4 @@
-/* Modified for uomure: the mascot is uomure's fish, and it does not spout. */
+/* Modified for uomure: the mascot is uomure's fish, and it does not spout; uomure's Join card. */
 /* DS Bot start window. Geometry in DIP of the 720 x 540 window content (52 px band on top). */
 /* tokens */
 /* Generated from the DeepSeek theme in ds-bot/src/client/themes.js, inks.js and styles.js by scripts/start-assets.mjs; do not edit. */
@@ -183,6 +183,11 @@ html[data-sheet=none] .sheet{pointer-events:none}
 .lead{font-size:14px;line-height:22px}
 .small{font-size:13px;line-height:18px;color:var(--bt-ink-2)}
 .dim{color:var(--bt-ink-2)}
+/* uomure's Join card */
+.join-form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.join-field{height:34px;box-sizing:border-box;padding:0 10px;border:1px solid var(--bt-line-2);border-radius:8px;background:var(--bt-card);color:var(--bt-ink);font:inherit;font-size:14px}
+.join-field:focus{outline:2px solid var(--bt-accent);outline-offset:1px}
+.join-field::placeholder{color:var(--bt-ink-2)}
 .ink{color:var(--bt-ink)}
 .danger{color:var(--bt-danger)}
 .card{position:absolute;inset:0 0 auto;max-height:100%;box-sizing:border-box;padding:14px 16px;display:flex;flex-direction:column;transition:opacity .22s ease-out .07s,filter .22s ease-out .07s}

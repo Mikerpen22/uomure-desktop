@@ -1,3 +1,4 @@
+// Modified for uomure: uomure's Join card (an address and a personal token).
 // The start page: binds window.dsBotStart and applies each full snapshot to the page (the
 // whale's line and the hint row, which speak only when the user is needed, the sheet and its
 // cards, focus and the live region). The whale, the ring of arcs that is the progress and the
@@ -367,6 +368,24 @@ function fillBlock(name) {
   if (name === 'import') importCard(el)
   if (name === 'failed') failed(el)
   if (name === 'moveFailed') el.querySelector('[data-old]').dataset.look = s.card?.why === 'copy' ? 'soft' : 'primary'
+  if (name === 'join') joinCard(el)
+}
+// uomure's Join card: the fields carry their names as labels and placeholders; the address the
+// main process sends fills an empty field once, and the token never comes back.
+function joinCard(el) {
+  for (const field of el.querySelectorAll('[data-t-label]')) {
+    field.placeholder = say(field.dataset.tLabel)
+    field.setAttribute('aria-label', field.placeholder)
+  }
+  const url = el.querySelector('[name=url]')
+  if (url.value === '' && s.card?.url) url.value = s.card.url
+  const working = s.card?.why === 'working'
+  el.querySelector('[data-act=join]').disabled = working
+  if (!working && s.card?.why) el.querySelector('[name=token]').value = ''
+  ;(url.value === '' ? url : el.querySelector('[name=token]')).focus()
+}
+function join(form) {
+  bridge?.act('join', { url: form.url.value, token: form.token.value })
 }
 let missSeen = 0
 let missTimer = 0
@@ -480,7 +499,11 @@ document.addEventListener('click', (event) => {
   if (name === 'copyDetails') copiedLabel(button)
   if (name === 'importModel') toggleModels(button.closest('.card').querySelector('[data-act=toggleModels]'), false)
   if (name === 'answer' || name === 'wait') director.nod()
+  if (name === 'join') { join(button.closest('.card').querySelector('form')); return }
   bridge?.act(name, value === undefined ? undefined : { value })
+})
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.target.closest?.('.join-form')) { event.preventDefault(); join(event.target.form) }
 })
 document.addEventListener('change', (event) => {
   const box = event.target.closest?.('input[data-opt]')

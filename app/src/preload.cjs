@@ -1,3 +1,4 @@
+// Modified for uomure: in team mode the page gets only the bridges that draw the window.
 // Gives the page that the app's Host serves the app's own bridge, and the app's start page its
 // own, smaller one; each window's arguments name the one page that gets it. On Windows and
 // macOS it also marks the Host's page for the frameless window the way DSH Desktop's preload
@@ -10,6 +11,11 @@ const { contextBridge, ipcRenderer } = require('electron')
 const argument = name => process.argv.find(value => value.startsWith(`--${name}=`))?.slice(name.length + 3)
 const startPage = argument('ds-bot-start')
 const host = argument('ds-bot-origin')
+// uomure's team mode: the page is a team's shared Host, not this computer's. It gets only what
+// draws the window (the hand-off, notifications, shortcuts, the language), never files, the
+// browser, computer use, updates, the proxy or the data folder.
+const TEAM_KEPT = ['ready', 'onHandoff', 'notify', 'notifyStatus', 'setBadge', 'onOpenSession', 'syncShortcuts', 'onShortcut', 'systemLanguage', 'onSystemLanguage']
+const forPage = bridge => (argument('ds-bot-team') === '1' ? Object.fromEntries(TEAM_KEPT.map(key => [key, bridge[key]])) : bridge)
 if (startPage !== undefined) {
   if (location.href.split(/[?#]/u)[0] === startPage) {
     contextBridge.exposeInMainWorld('dsBotStart', startBridge())
@@ -18,7 +24,7 @@ if (startPage !== undefined) {
   }
 } else if (host !== undefined && location.origin === host) {
   let ready = false
-  contextBridge.exposeInMainWorld('dsBotApp', {
+  contextBridge.exposeInMainWorld('dsBotApp', forPage({
     // The team view has mounted: the start window hands over to this one. With it, where the
     // Main Bot's avatar is drawn, for the start window's whale to land on (start-window §8).
     ready: (place) => {
@@ -125,7 +131,7 @@ if (startPage !== undefined) {
       ipcRenderer.on('ds-bot:system-language', handler)
       return () => { ipcRenderer.removeListener('ds-bot:system-language', handler) }
     },
-  })
+  }))
   // Only plain numbers cross; the main process checks that they make a box inside the page.
   const placeOf = (value) => {
     if (value === null || typeof value !== 'object') return undefined

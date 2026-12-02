@@ -1,4 +1,5 @@
-// Modified for uomure: the start window, its details and its saved log name uomure.
+// Modified for uomure: the start window, its details and its saved log name uomure; a `join` start shows
+// uomure's Join card and passes its address and token on.
 // The start window (docs/plans/2026-10-26-start-window.md §1, §8, §11; windows-onboarding §3): the
 // app's own small window that shows start/start.html while the engine boots. It holds the
 // start's state and sends the page the whole of it on every change; at the end it grows into the
@@ -27,7 +28,8 @@ export const PHASES = ['data', 'engine', 'team']
 export const IMPORT_PHASES = ['data', 'import', 'engine', 'team']
 const COPY_CARDS = ['copying', 'importFailed']
 export const phasesOf = state => (state.done.includes('import') || COPY_CARDS.includes(state.card?.kind) ? IMPORT_PHASES : PHASES)
-export const START_KINDS = ['first', 'later', 'moving']
+// `join`: uomure's team mode, where the app joins a team's Host instead of starting one.
+export const START_KINDS = ['first', 'later', 'moving', 'join']
 export const WATCHDOG_MS = 180_000
 export const TEAM_VIEW_MS = 20_000
 export const DESTROY_AFTER_MS = 300
@@ -65,6 +67,8 @@ const ACT_VIEWS = {
   // (「会放在…」, a place that cannot be used).
   pick: ['boot', 'card', 'watchdog'],
   answer: ['card'],
+  // uomure's Join card: the team's address and a personal token.
+  join: ['card'],
   // The import card's model and options, and the copying card's stop (windows-onboarding §4).
   importModel: ['card'],
   importOption: ['card'],
@@ -263,6 +267,9 @@ export const detailsText = ({ version, platform, arch, reason, lines }) => [`uom
 const note = message => { console.log(`DS Bot: start window: ${message}`) }
 // The page sends a button's detail as { value }; anything else counts as none.
 const valueOf = payload => (payload !== null && typeof payload === 'object' && typeof payload.value === 'string' ? payload.value.slice(0, 40) : undefined)
+// The Join card's fields: an address and a token, as typed.
+const joinOf = payload => (payload !== null && typeof payload === 'object' && typeof payload.url === 'string' && typeof payload.token === 'string'
+  ? { url: payload.url.slice(0, 300), token: payload.token.slice(0, 120) } : null)
 // An option of the import card: its name and whether it is ticked.
 const optionOf = payload => (payload !== null && typeof payload === 'object' && typeof payload.option === 'string' ? { option: payload.option.slice(0, 40), value: payload.value === true } : undefined)
 
@@ -851,6 +858,7 @@ export class StartWindow {
     else if (name === 'painted') this.#showStart('painted')
     else if (name === 'pick') this.#o.onPick?.(valueOf(payload))
     else if (name === 'answer') this.#o.onAnswer?.(valueOf(payload))
+    else if (name === 'join') this.#o.onJoin?.(joinOf(payload))
     else if (name === 'installUpdate' || name === 'manualDownload') this.#o.onUpdate?.(name)
     else if (name === 'importOption') this.#o.onImport?.(name, optionOf(payload))
     else if (name === 'importModel') this.#o.onImport?.(name, valueOf(payload))

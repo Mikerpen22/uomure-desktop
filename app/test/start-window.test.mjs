@@ -1,4 +1,4 @@
-// Modified for uomure: the start details and saved log name uomure.
+// Modified for uomure: the start details and saved log name uomure; uomure's Join card is a card-only act.
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -78,7 +78,10 @@ test('only a missing file of the app\'s own says that the install is incomplete'
 })
 
 test('the main process takes only its own acts, each in its own views', () => {
-  assert.deepEqual([...START_ACTS].sort(), ['answer', 'copyDetails', 'handoffDone', 'handoffShow', 'importModel', 'importOption', 'installUpdate', 'manualDownload', 'painted', 'pick', 'reloadView', 'retry', 'saveLog', 'wait'])
+  assert.deepEqual([...START_ACTS].sort(), ['answer', 'copyDetails', 'handoffDone', 'handoffShow', 'importModel', 'importOption', 'installUpdate', 'join', 'manualDownload', 'painted', 'pick', 'reloadView', 'retry', 'saveLog', 'wait'])
+  // uomure's Join card sends its address and token from the card only.
+  assert.equal(acceptsAct('join', 'card'), true)
+  for (const view of ['boot', 'failed', 'watchdog', 'handoff']) assert.equal(acceptsAct('join', view), false, `join in ${view}`)
   // The import card's model and options, on a card only. The copy has no stop of its own.
   for (const name of ['importModel', 'importOption']) {
     assert.equal(acceptsAct(name, 'card'), true, name)

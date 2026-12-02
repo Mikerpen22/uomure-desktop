@@ -1,4 +1,5 @@
-// Modified for uomure: the window title is uomure, and update checks run only against an explicit feed.
+// Modified for uomure: the window title is uomure, update checks run only against an explicit feed,
+// and in team mode (team-mode.mjs) the app joins a team's shared Host instead of starting its own.
 // Electron main process: a small start window while the app's own DSH Host boots, then one window
 // for the Bot team. The team window loads the Host's loopback address as DSH Web does: DSH's
 // sign-in sends the page's origin as the address the browser comes back to, and accepts only a
@@ -35,6 +36,7 @@ import { readStartFrame, writeStartFrame } from './start-frame.mjs'
 import { explainOf, StartWindow } from './start-window.mjs'
 import { langOf } from './start/text.mjs'
 import { createDeferredPrompt } from './update-prompt.mjs'
+import { JOIN_ARG, clearTeam, denyDevices, hasSession, joinWanted, originOf as teamOriginOf, partitionOf as teamPartitionOf, readTeam, signIn as teamSignIn, signOut as teamSignOut, writeTeam } from './team-mode.mjs'
 import { installSocketTosGuard } from 'ds-bot/socket-tos-guard'
 import { CAPTION_HEIGHT, cssColor, frameOptions, framelessOn, keepVibrancy, materialOf, nativeThemeSource } from './window-frame.mjs'
 import { deferMaximizeOnShow, isAllowedWindowTitle, readWindowBounds, resolveRestoredBounds, watchWindowBounds, WINDOW_BOUNDS_FILE } from './window-bounds.mjs'
@@ -210,6 +212,8 @@ async function applyProxyToAllSessions() {
 // The Host's loopback origin, which the window loads.
 let origin
 let port
+// The team this app joined, in team mode: { origin, partition }. Then no Host runs here.
+let team
 let hostStop
 let updates
 let updatesStarted = false
@@ -387,6 +391,7 @@ if (canonical !== undefined) {
     },
     onUpdate: (name) => { updateAct(name) },
     onImport: (name, value) => { importFlow?.act(name, value) },
+    onJoin: (value) => { answering?.(value) },
   })
   // A second launch shows the window that is showing: the start window until the hand-off
   // (also after a failed start), then the team window, built anew when it is gone.
@@ -478,6 +483,7 @@ function stopHost() {
 
 // A throwaway run (DS_BOT_HOME) asks nothing and shows what a later start shows.
 function startKind() {
+  if (joinWanted(process.argv, app.getPath('userData')) !== undefined) return 'join'
   if (process.env.DS_BOT_HOME) return 'later'
   try {
     return readSavedLocations(locationsFile(app.getPath('userData'))) ? 'later' : 'first'
@@ -524,7 +530,7 @@ async function prepare() {
       })()
     : Promise.resolve()
   // Before the team window: its preload is told the Host's origin.
-  const portWork = port === undefined
+  const portWork = port === undefined && startWindow.kind !== 'join'
     ? (async () => {
         const portAt = Date.now()
         port = await hostPort(join(app.getPath('userData'), 'host-port.json'))
@@ -547,7 +553,7 @@ async function prepare() {
   // The team window is made once the start window has painted, already on its final rect, and
   // made again when it is gone for good (a cancelled shutdown kept the app without one), so
   // that the next engine has a window to load into.
-  if (mainCreated === undefined || (await mainCreated, mainWindow === undefined)) mainCreated = startWindow.painted.then(createWindow)
+  if (startWindow.kind !== 'join' && (mainCreated === undefined || (await mainCreated, mainWindow === undefined))) mainCreated = startWindow.painted.then(createWindow)
 }
 
 async function loadModules() {
@@ -681,6 +687,7 @@ async function until(check, signal) {
 // The data folder (with the first run's question on a first start), the engine, then the team
 // view in the hidden team window.
 async function boot(mine) {
+  if (startWindow.kind === 'join') { await joinTeam(mine); return }
   if (places === undefined) {
     const first = startWindow.kind === 'first'
     if (first) {
@@ -718,6 +725,73 @@ async function boot(mine) {
     if (mine === attempt && !stopping && !isAbortedLoad(error)) startWindow.teamViewFailed(error)
     return false
   })
+}
+
+// Team mode: the Join card until a token opens the team, then the team window on the team's
+// address, in a partition of its own. A start with a saved address and its cookie goes straight
+// in. No Host, no data folder, no updates: the Host is the team's.
+async function joinTeam(mine) {
+  const userData = app.getPath('userData')
+  let why = joinWanted(process.argv, userData) || undefined
+  let url = readTeam(userData)?.origin ?? ''
+  for (;;) {
+    const known = url === '' ? undefined : teamOriginOf(url)
+    if (known !== undefined && why === undefined && await hasSession(session.fromPartition(teamPartitionOf(known)), known)) {
+      await openTeam(known, mine)
+      return
+    }
+    const answer = await askCard({ kind: 'join', url, ...(why ? { why } : {}) })
+    if (mine !== attempt || answer === undefined) return
+    if (answer === 'local') { clearTeam(userData); relaunchWith([]); return }
+    if (answer === null || typeof answer !== 'object') continue
+    url = answer.url
+    const wanted = teamOriginOf(answer.url)
+    if (wanted === undefined) { why = 'invalid'; continue }
+    startWindow.card({ kind: 'join', url, why: 'working' })
+    const result = await teamSignIn(session.fromPartition(teamPartitionOf(wanted)), wanted, answer.token, `uomure on ${process.platform}`)
+    if (result !== 'ok') { why = result; continue }
+    writeTeam(userData, wanted)
+    why = undefined
+  }
+}
+
+async function openTeam(teamOrigin, mine) {
+  team = { origin: teamOrigin, partition: teamPartitionOf(teamOrigin) }
+  origin = teamOrigin
+  denyDevices(session.fromPartition(team.partition))
+  // A 401 from the Gateway (a revoked token, session or person) goes back to the Join card.
+  session.fromPartition(team.partition).webRequest.onCompleted({ urls: [`${teamOrigin}/*`] }, (details) => {
+    if (details.statusCode === 401) void leaveTeam('signedOut')
+  })
+  startWindow.card(undefined)
+  startWindow.done('data')
+  startWindow.done('engine')
+  mainCreated = Promise.resolve(createWindow())
+  await mainCreated
+  if (mine !== attempt || mainWindow === undefined) return
+  startWindow.teamLoading()
+  hostReady = true
+  bootstrap = mainWindow.loadURL(`${teamOrigin}/`).then(() => true).catch((error) => {
+    if (mine === attempt && !stopping && !isAbortedLoad(error)) startWindow.teamViewFailed(error)
+    return false
+  })
+}
+
+let leaving = false
+// Back to the Join card: the app starts again on it, without the cookie.
+async function leaveTeam(why, { signOut = false } = {}) {
+  if (leaving || team === undefined) return
+  leaving = true
+  const ses = session.fromPartition(team.partition)
+  if (signOut) await teamSignOut(ses, team.origin)
+  else await ses.clearStorageData({ origin: team.origin }).catch(() => {})
+  relaunchWith([`${JOIN_ARG}=${why}`])
+}
+
+// The app starts again with these arguments instead of its own `--join`.
+function relaunchWith(args) {
+  app.relaunch({ args: [...process.argv.slice(1).filter(value => value !== JOIN_ARG && !value.startsWith(`${JOIN_ARG}=`)), ...args] })
+  app.quit()
 }
 
 function setPlaces(next) {
@@ -2052,8 +2126,9 @@ function createWindow() {
     // under them.
     ...frameOptions(process.platform, material, { color: sidebarFill(), symbolColor: dark ? '#f9fafb' : '#0f1115' }),
     webPreferences: {
-      preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, webviewTag: true,
-      additionalArguments: [`--ds-bot-origin=${origin}`, ...(frameless ? [`--ds-bot-caption=${String(CAPTION_HEIGHT)}`, ...(material ? [`--ds-bot-material=${material}`] : [])] : [])],
+      preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, webviewTag: team === undefined,
+      ...(team === undefined ? {} : { partition: team.partition }),
+      additionalArguments: [`--ds-bot-origin=${origin}`, ...(team === undefined ? [] : ['--ds-bot-team=1']), ...(frameless ? [`--ds-bot-caption=${String(CAPTION_HEIGHT)}`, ...(material ? [`--ds-bot-material=${material}`] : [])] : [])],
     },
   })
   if (material === 'vibrancy') keepVibrancy(win, sidebarFill)
@@ -2199,7 +2274,7 @@ function rebuildWindow() {
 // cookie; the later ones use the plain address, which that cookie carries. The launch URL is
 // used again only when no browser carried it at all, so that a token is never spent twice.
 async function connectHost(win) {
-  if (hostReady) { await win.loadURL(`${origin}/`); return }
+  if (hostReady || team !== undefined) { await win.loadURL(`${origin}/`); return }
   // The first load of the Host decides how this window comes in.
   if (bootstrap !== undefined) await bootstrap
   if (hostReady) { await win.loadURL(`${origin}/`); return }
@@ -2260,6 +2335,10 @@ function setMenu() {
         { role: 'services' },
         { type: 'separator' },
         { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' },
+        { type: 'separator' },
+        startWindow?.kind === 'join'
+          ? { label: 'Sign Out of Team', click: () => { void leaveTeam('signedOut', { signOut: true }) } }
+          : { label: 'Join a Team…', click: () => { relaunchWith([JOIN_ARG]) } },
         { type: 'separator' },
         { role: 'quit' },
       ],

@@ -1,3 +1,5 @@
+// Modified for uomure: with no Main Bot (a teammate on a shared Host), the window opens on its first
+// shown Bot or channel instead of a hidden Bot.
 // The team as the window keeps it: the Bot views' own sources and actions, fed by the
 // engine's `state` endpoint and live feed. The views also read a few Session facts that
 // DSH keeps for them in the plugin; here the window keeps those as well.
@@ -12,6 +14,7 @@ import { t } from '../../../ds-bot/src/client/i18n.js'
 import { messageJumpTarget } from '../../../ds-bot/src/client/message-jump.js'
 import { requestPreparation } from '../../../ds-bot/src/client/speech.js'
 import { writeMode } from '../../../ds-bot/src/client/surface.js'
+import { firstSubjectOf } from './first-subject.js'
 import {
   createBrowserController,
   createDraftFiles,
@@ -255,7 +258,7 @@ export function createTeam() {
         const latest = firstAgent ? (latestAgentSession(firstAgent.id) ?? firstAgent.sessions?.[0]) : undefined
         if (latest) show(latest)
       } else {
-        const target = indexed.mainBotId ?? indexed.bots?.[0]?.id
+        const target = indexed.mainBotId ?? firstSubjectOf(indexed)
         if (target) show(partFor(target))
       }
       pruneSessions(indexed)
@@ -432,7 +435,7 @@ export function createTeam() {
   const openWorkspaceTab = (tabId, updateFn, fallbackSubject = null) => {
     if (typeof tabId !== 'string' || tabId === '') return
     const snap = roster.getSnapshot()
-    const fallbackId = shown.getSnapshot() ?? fallbackSubject ?? snap.mainBotId ?? snap.bots?.[0]?.id ?? null
+    const fallbackId = shown.getSnapshot() ?? fallbackSubject ?? snap.mainBotId ?? firstSubjectOf(snap) ?? null
     ui.set((state) => {
       const prev = normalizeRightPanel(state.rightPanel)
       const isNewTab = !prev.tabs.includes(tabId)
@@ -557,7 +560,7 @@ export function createTeam() {
       }
       const targetTeam = lastTeamSession && (snap.byId?.[lastTeamSession] !== undefined || snap.roomsById?.[lastTeamSession] !== undefined)
         ? lastTeamSession
-        : (snap.mainBotId ?? snap.bots?.[0]?.id)
+        : (snap.mainBotId ?? firstSubjectOf(snap))
       if (targetTeam) actions.openSession(targetTeam)
     },
     openSession: (id, message) => {

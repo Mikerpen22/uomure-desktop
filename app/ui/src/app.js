@@ -1,5 +1,7 @@
-// Modified for uomure: @mentions of a Bot wear its cast creature's silhouette in the text's ink.
+// Modified for uomure: @mentions of a Bot wear its cast creature's silhouette in the text's ink; with no
+// Main Bot the window opens on its first shown Bot or channel.
 import { Component, createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { firstSubjectOf } from './first-subject.js'
 import { createPortal } from 'react-dom'
 import { maskOf } from '../../../ds-bot/src/client/characters.js'
 import { sendsOnEnter } from '../../../ds-bot/src/client/enter-key.js'
@@ -567,7 +569,7 @@ export function App() {
       if (rosterSnap.browser === false) return
       const targetId = mode === 'agent'
         ? CLASSIC_BROWSER_OWNER
-        : ((shownId ? rosterSnap.byId?.[shownId]?.id : null) ?? rosterSnap.mainBotId ?? rosterSnap.bots?.[0]?.id)
+        : ((shownId ? rosterSnap.byId?.[shownId]?.id : null) ?? rosterSnap.mainBotId ?? firstSubjectOf(rosterSnap))
       if (typeof actions.toggleBrowser === 'function') {
         if (targetId) actions.toggleBrowser(targetId)
         return
