@@ -1,3 +1,4 @@
+// Modified for uomure: its icons are drawn from uomure's ink set.
 // Multi-format document previewer for the workspace right panel:
 // Markdown, virtualized code/text with line numbers and word-wrap toggle, CSV/TSV
 // spreadsheet tables, Excel workbooks, zoomable images & SVG, zoomable PDF (and
@@ -6,7 +7,7 @@
 import { createElement as h, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { fileSizeText, MarkdownText, writeClipboard } from '../../../ds-bot/src/client/dsh-primitives.js'
 import { t } from '../../../ds-bot/src/client/i18n.js'
-import { CheckIcon, CopyIcon, DownloadIcon, FileIcon } from '../../../ds-bot/src/client/icons.js'
+import { CheckIcon, CopyIcon, DownloadIcon, FileIcon, inkIcon } from '../../../ds-bot/src/client/icons.js'
 import { renderTokenList, useHighlightedLines } from './code-highlight.js'
 import { prepareHtmlPreview } from './html-preview.js'
 
@@ -21,29 +22,13 @@ const WRAP_STORAGE_KEY = 'dsb.preview.wrap'
 const IMAGE_ZOOM_STEPS = [25, 50, 75, 100, 125, 150, 200, 300, 400]
 const PDF_ZOOM_STEPS = [50, 75, 100, 125, 150, 200, 300]
 
-const WrapIcon = () => h('svg', {
-  width: 15, height: 15, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor',
-  strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
-},
-h('path', { d: 'M3.5 5.5h13' }),
-h('path', { d: 'M3.5 10h10a2.5 2.5 0 0 1 0 5H10' }),
-h('path', { d: 'M12 13l-2 2 2 2' }),
-h('path', { d: 'M3.5 14.5h3.5' }))
+const WrapIcon = inkIcon('wrap', 15)
 
-const MinusIcon = () => h('svg', {
-  width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor',
-  strokeWidth: 1.7, strokeLinecap: 'round', 'aria-hidden': true,
-}, h('path', { d: 'M4.5 10h11' }))
+const MinusIcon = inkIcon('minus', 14)
 
-const PlusSmallIcon = () => h('svg', {
-  width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor',
-  strokeWidth: 1.7, strokeLinecap: 'round', 'aria-hidden': true,
-}, h('path', { d: 'M10 4.5v11M4.5 10h11' }))
+const PlusSmallIcon = inkIcon('plus', 14)
 
-const RefreshSmallIcon = () => h('svg', {
-  width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor',
-  strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
-}, h('path', { d: 'M15.5 10a5.5 5.5 0 1 1-1.6-3.9' }), h('path', { d: 'M15.5 3.5v3.5H12' }))
+const RefreshSmallIcon = inkIcon('refresh', 14)
 
 function readSavedWrap() {
   try { return globalThis.localStorage?.getItem(WRAP_STORAGE_KEY) === '1' } catch { return false }

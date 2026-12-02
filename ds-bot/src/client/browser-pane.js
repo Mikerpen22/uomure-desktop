@@ -1,3 +1,4 @@
+// Modified for uomure: its icons are drawn from uomure's ink set.
 // The Bot panel: one right-hand column holding a Bot's details, its browser or a
 // side chat. A tab strip on top flips between them — the Bot page collapses to a
 // tab, each browser tab and side chat is a tab of its own. Browser pages are
@@ -15,7 +16,7 @@ import { FLIGHT_ENDS, INTENT_MS, createFlight, flightEnd, flightStart, planFligh
 import { DetailsDrawer } from './details-drawer.js'
 import { SideChatView } from './side-chat.js'
 import { panelHasStrip, sideChatsOf, stripMenuKeys } from './side-model.js'
-import { FolderIcon, SideIcon, TerminalIcon } from './icons.js'
+import { FolderIcon, SideIcon, TerminalIcon, inkIcon } from './icons.js'
 import { ImportCard, ImportMenu, PreviewCard, RemoteDebugCard, SafariPermissionCard, orderImportSources, siteMatchesHost, useCookieImportFlow } from './cookie-import-ui.js'
 import { t } from './i18n.js'
 import { rectsOverlap } from './browser-overlap.js'
@@ -39,19 +40,15 @@ const READ_FLASH_MS = 2400
 const EMPTY_PAGE = { url: '', title: '', favicon: null, loading: false, canGoBack: false, canGoForward: false, error: null, excerpt: '' }
 const EMPTY_TABS = { ids: [], active: null }
 
-const icon = (paths, strokeWidth = 1.5) => function BrowserIcon() {
-  return h('svg', { width: 16, height: 16, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    paths.map((d, index) => h('path', { key: index, d })))
-}
-export const GlobeIcon = icon(['M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M3 10h14', 'M10 3c2 2.2 2.9 4.5 2.9 7S12 14.8 10 17c-2-2.2-2.9-4.5-2.9-7S8 5.2 10 3z'])
-const BackIcon = icon(['M12.5 4.5L7 10l5.5 5.5'])
-const ForwardIcon = icon(['M7.5 4.5L13 10l-5.5 5.5'])
-const ReloadIcon = icon(['M15.5 10a5.5 5.5 0 1 1-1.6-3.9', 'M15.5 3.5v3.5H12'])
-const StopIcon = icon(['M5.5 5.5l9 9M14.5 5.5l-9 9'])
-const CloseIcon = icon(['M5.5 5.5l9 9M14.5 5.5l-9 9'])
-export const PlusTabIcon = icon(['M10 4.5v11M4.5 10h11'], 1.75)
-const LockIcon = icon(['M6.5 9V7a3.5 3.5 0 0 1 7 0v2', 'M5.5 9h9v7h-9z'])
-const ImportIcon = icon(['M10 3.5v8', 'M6.75 8.5L10 11.75l3.25-3.25', 'M4.5 13.25v1.25A1.5 1.5 0 0 0 6 16h8a1.5 1.5 0 0 0 1.5-1.5v-1.25'])
+export const GlobeIcon = inkIcon('globe')
+const BackIcon = inkIcon('chevron-left')
+const ForwardIcon = inkIcon('chevron-right', 16)
+const ReloadIcon = inkIcon('refresh')
+const StopIcon = inkIcon('close')
+const CloseIcon = inkIcon('close')
+export const PlusTabIcon = inkIcon('plus')
+const LockIcon = inkIcon('lock')
+const ImportIcon = inkIcon('import')
 
 /** A page's favicon, or the globe while there is none or it fails to load. */
 export function Favicon({ src, className }) {

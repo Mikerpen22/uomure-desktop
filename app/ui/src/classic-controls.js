@@ -1,3 +1,4 @@
+// Modified for uomure: its icons are drawn from uomure's ink set.
 // Classic Agent session controls inside the composer footer:
 //   - Model & thinking level selector (reusing DS Bot's `ModelMenu` visual language)
 //   - Permission preset selector (with risk confirmation for Full access & Auto review)
@@ -5,7 +6,7 @@
 import { createElement as h, Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '../../../ds-bot/src/client/i18n.js'
-import { CheckIcon, CloseIcon, ShieldIcon } from '../../../ds-bot/src/client/icons.js'
+import { CheckIcon, CloseIcon, ShieldIcon, inkIcon } from '../../../ds-bot/src/client/icons.js'
 import { Caret, ModelMenu, useAnchoredMenu } from '../../../ds-bot/src/client/model-menu.js'
 import { useLinger } from '../../../ds-bot/src/client/motion.js'
 import { useEscape } from '../../../ds-bot/src/client/overlay-hooks.js'
@@ -39,34 +40,15 @@ function classicPresetDescription(opt) {
 }
 
 // Original minimal permission icons drawn on the 20x20 stroke grid used by ds-bot/icons.js.
-function ReadOnlyIcon() {
-  return h('svg', { width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    h('rect', { x: 4.5, y: 9, width: 11, height: 8, rx: 2 }),
-    h('path', { d: 'M7 9V6.8a3 3 0 0 1 6 0V9' }))
-}
+const ReadOnlyIcon = inkIcon('lock', 14)
 
-function WorkspaceIcon() {
-  return h('svg', { width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    h('path', { d: 'M10 2.75l6 2.5v4.5c0 3.7-2.55 6.45-6 7.5-3.45-1.05-6-3.8-6-7.5v-4.5z' }),
-    h('path', { d: 'M7.5 10.25l1.75 1.75 3.25-3.5' }))
-}
+const WorkspaceIcon = inkIcon('shield-check', 14)
 
-function AutoReviewIcon() {
-  return h('svg', { width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    h('path', { d: 'M10 3l1.6 4.4L16 9l-4.4 1.6L10 15l-1.6-4.4L4 9l4.4-1.6z' }))
-}
+const AutoReviewIcon = inkIcon('sparkle', 14)
 
-function FullAccessIcon() {
-  return h('svg', { width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    h('path', { d: 'M10 3.2L17 15.8H3z' }),
-    h('path', { d: 'M10 8v3.6M10 13.8h.01' }))
-}
+const FullAccessIcon = inkIcon('alert', 14)
 
-export function PlanModeIcon() {
-  return h('svg', { width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    h('rect', { x: 4, y: 3.5, width: 12, height: 13, rx: 2 }),
-    h('path', { d: 'M7 7.5h6M7 10.5h6M7 13.5h3.5' }))
-}
+export const PlanModeIcon = inkIcon('document', 14)
 
 function presetIcon(value) {
   if (value === 'read-only') return h(ReadOnlyIcon)

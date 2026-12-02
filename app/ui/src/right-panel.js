@@ -1,3 +1,4 @@
+// Modified for uomure: its icons are drawn from uomure's ink set.
 // Workspace right-panel body and tab builders hosted inside unified `BotPanel`:
 // File Tree, Multi-Format Document Preview, Turn Changes Diff Review, Interactive
 // Terminal, and `sidebar.right.pane.tab` plugin slot support.
@@ -6,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { call } from '../../../ds-bot/src/client/api.js'
 import { fileSizeText, writeClipboard } from '../../../ds-bot/src/client/dsh-primitives.js'
 import { hostText, t } from '../../../ds-bot/src/client/i18n.js'
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CopyIcon, DiffIcon, FileIcon, FolderIcon, SearchIcon, TerminalIcon } from '../../../ds-bot/src/client/icons.js'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CopyIcon, DiffIcon, FileIcon, FolderIcon, SearchIcon, TerminalIcon, inkIcon } from '../../../ds-bot/src/client/icons.js'
 import { stepMenuFocus, useLinger, useViewport, viewBottom } from '../../../ds-bot/src/client/motion.js'
 import { ESCAPE_PRIORITY, useEscape } from '../../../ds-bot/src/client/overlay-hooks.js'
 import { ChangesReview } from './changes-review.js'
@@ -18,15 +19,9 @@ const WorkspaceTerminal = createRetryableLazy(
   mod => mod.WorkspaceTerminal,
 )
 
-const RefreshIcon = () => h('svg', {
-  width: 15, height: 15, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor',
-  strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
-}, h('path', { d: 'M15.5 10a5.5 5.5 0 1 1-1.6-3.9' }), h('path', { d: 'M15.5 3.5v3.5H12' }))
+const RefreshIcon = inkIcon('refresh', 15)
 
-const OpenExternalIcon = () => h('svg', {
-  width: 15, height: 15, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor',
-  strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
-}, h('path', { d: 'M11 4h5v5' }), h('path', { d: 'M16 4l-7 7' }), h('path', { d: 'M15 11.5V15a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 4 15V6.5A1.5 1.5 0 0 1 5.5 5H9' }))
+const OpenExternalIcon = inkIcon('open-external', 15)
 
 const MAX_TREE_DEPTH = 32
 

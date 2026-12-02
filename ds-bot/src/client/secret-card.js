@@ -4,7 +4,7 @@
 // lists the saved keys and who may use them. Values only ever travel from these
 // inputs to the host; nothing here reads one back.
 import { createElement as h, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { CheckIcon, CloseIcon, PlusIcon, TrashIcon } from './icons.js'
+import { CheckIcon, CloseIcon, PlusIcon, TrashIcon, inkIcon } from './icons.js'
 import { BotAvatar, BotMark } from './mark.js'
 import { contentText, currentPart } from './text.js'
 import { dateLocale, t } from './i18n.js'
@@ -25,12 +25,9 @@ const validOpRef = value => {
   return !trimmed.slice(5).split('/').some(seg => seg === '.' || seg === '..')
 }
 
-export const KeyIcon = () => h('svg', { width: 15, height: 15, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-  h('circle', { cx: 6.75, cy: 10, r: 3.25 }), h('path', { d: 'M10 10h7M14.25 10v2.5M16.75 10v1.8' }))
-const LockIcon = () => h('svg', { width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-  h('path', { d: 'M6.5 9V7a3.5 3.5 0 0 1 7 0v2' }), h('rect', { x: 4.5, y: 9, width: 11, height: 8, rx: 2 }))
-const WarnIcon = () => h('svg', { width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-  h('path', { d: 'M10 3.5l7 12.5H3z' }), h('path', { d: 'M10 8.5v3.5M10 14.2h.01' }))
+export const KeyIcon = inkIcon('key', 15)
+const LockIcon = inkIcon('lock', 14)
+const WarnIcon = inkIcon('alert', 14)
 
 // Password managers ignore a text field masked by CSS, so it never offers to save the
 // key; browsers without that CSS fall back to a new-password field.

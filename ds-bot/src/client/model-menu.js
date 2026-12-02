@@ -3,7 +3,7 @@
 import { createElement as h, Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { currentPart } from './text.js'
-import { CheckIcon, SlidersIcon } from './icons.js'
+import { CheckIcon, SlidersIcon, inkIcon } from './icons.js'
 import { BotMark } from './mark.js'
 import { KeyIcon, MaskedInput } from './secret-card.js'
 import { SPRING_POP, SPRING_SHAPE, SPRING_TAP, spring, stepMenuFocus, useLinger, useViewport, viewBottom } from './motion.js'
@@ -100,9 +100,7 @@ export function effortStops(reasoning) {
     : [{ effort: undefined, label: t('Default') }, ...efforts.map(effort => ({ effort: effort.id, label: effort.name }))]
 }
 
-const ResetIcon = () => h('svg', { width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-  h('path', { d: 'M2.8 6.5A5.5 5.5 0 1 1 4 11.8' }),
-  h('path', { d: 'M2.5 3.2v3.4h3.4' }))
+const ResetIcon = inkIcon('reset', 12)
 
 export function EffortBar({ reasoning, current, onPick }) {
   const stops = effortStops(reasoning)
@@ -352,7 +350,8 @@ export function ModelRows({ roster, current, onPick, query = '', filtering = fal
   })
 }
 
-export const Caret = () => h('svg', { className: 'bt-model-caret', width: 12, height: 12, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d: 'M5.5 8l4.5 4.5L14.5 8' }))
+const CaretIcon = inkIcon('chevron-down', 12)
+export const Caret = () => CaretIcon({ className: 'bt-model-caret' })
 
 // A menu that opens under its trigger, or above when the window has no room below. A
 // click outside, Escape, or scrolling the page or a trigger ancestor closes it.

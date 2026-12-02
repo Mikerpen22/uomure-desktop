@@ -1,6 +1,7 @@
+// Modified for uomure: its icons are drawn from uomure's ink set.
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CheckIcon } from './icons.js'
+import { CheckIcon, inkIcon } from './icons.js'
 import { Caret, useAnchoredMenu } from './model-menu.js'
 import { t } from './i18n.js'
 
@@ -22,18 +23,12 @@ export const presetDanger = value => DANGER.has(value)
 export const presetName = (value, catalog) => (LABELS[value] ? t(LABELS[value]) : catalog?.options?.find(option => option.value === value)?.name ?? value)
 export const presetDescription = option => (DESCRIPTIONS[option.value] ? t(DESCRIPTIONS[option.value]) : option.description)
 
-// Original 15px stroke icons matching icons.js: lock for read-only, shield family for the rest.
+// Ink icons: lock for read-only, shield family for the rest.
+const PRESET_ICONS = { readOnly: inkIcon('lock', 15), review: inkIcon('shield-check', 15), danger: inkIcon('shield-alert', 15), plain: inkIcon('shield', 15) }
 function PresetIcon({ value }) {
-  const props = { width: 15, height: 15, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }
-  if (value === 'read-only') {
-    return h('svg', props,
-      h('rect', { x: 4.5, y: 9, width: 11, height: 8, rx: 1.5 }),
-      h('path', { d: 'M6.75 9V6.75a3.25 3.25 0 0 1 6.5 0V9' }))
-  }
-  const shield = h('path', { d: 'M10 2.75l6 2.5v4.5c0 3.7-2.55 6.45-6 7.5-3.45-1.05-6-3.8-6-7.5v-4.5z' })
-  if (value === 'review') return h('svg', props, shield, h('path', { d: 'M7.4 10.1l1.8 1.8 3.5-3.6' }))
-  if (presetDanger(value)) return h('svg', props, shield, h('path', { d: 'M10 6.75v3.5' }), h('path', { d: 'M10 13.25h.01' }))
-  return h('svg', props, shield)
+  if (value === 'read-only') return h(PRESET_ICONS.readOnly)
+  if (value === 'review') return h(PRESET_ICONS.review)
+  return h(presetDanger(value) ? PRESET_ICONS.danger : PRESET_ICONS.plain)
 }
 
 // Keep non-danger presets in catalog order and group danger presets after a divider.

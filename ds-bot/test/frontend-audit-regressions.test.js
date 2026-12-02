@@ -1,4 +1,4 @@
-// Modified for uomure: the retired 2×2 group avatar size variable is no longer expected.
+// Modified for uomure: the retired 2×2 group avatar size variable is no longer expected, and the key icon's bow is an inked ring.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -903,8 +903,8 @@ test('Settings nav icons are unique and KeyIcon uses valid circle geometry', asy
   const { KeyIcon, SecretsPage } = mod.exports
 
   const keyTree = KeyIcon()
-  const circles = findAll(keyTree, n => n.type === 'circle')
-  assert.equal(circles.length, 1, 'KeyIcon should render a real circle for the key bow')
+  const [bow] = findAll(keyTree, n => n.type === 'path')
+  assert.ok(bow.props.d.split('C').length > 40, 'KeyIcon draws a real ring for the key bow')
   assert.doesNotMatch(JSON.stringify(keyTree), /\.01z/, 'KeyIcon must not use degenerate .01z arc')
 
   const Section = ({ title, children }) => fake.React.createElement('section', { className: 'bt-set-section' },

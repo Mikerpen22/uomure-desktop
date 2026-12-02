@@ -1,8 +1,9 @@
+// Modified for uomure: its icons are drawn from uomure's ink set.
 import { createElement as h, Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { maskSecrets } from '../shared/secret-mask.js'
 import { isImeComposing } from './enter-key.js'
 import { t } from './i18n.js'
-import { ArrowUpIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, PaperclipIcon, PencilIcon, QueueIcon, TrashIcon } from './icons.js'
+import { ArrowUpIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, PaperclipIcon, PencilIcon, QueueIcon, TrashIcon, inkIcon } from './icons.js'
 import { useEscape } from './overlay-hooks.js'
 
 // The queue dock above the composer, drawn by DS Bot in place of the shell's own
@@ -46,11 +47,7 @@ const fileSizeText = (bytes) => typeof bytes !== 'number' || !Number.isFinite(by
     : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB`
       : `${(bytes / 1048576).toFixed(1)} MB`
 
-function WithdrawIcon() {
-  return h('svg', { width: 15, height: 15, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    h('path', { d: 'M7.5 6.5L4 10l3.5 3.5' }),
-    h('path', { d: 'M4.5 10h7a4 4 0 0 1 0 8H9' }))
-}
+const WithdrawIcon = inkIcon('withdraw', 15)
 
 function QueueFile({ attachment, label }) {
   const size = fileSizeText(attachment.bytes)

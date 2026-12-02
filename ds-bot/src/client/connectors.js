@@ -12,7 +12,7 @@ import { useDockHold } from './card-hold.js'
 import { heldCardKey } from './sources.js'
 import { CellEmpty } from './cell-empty.js'
 import { hostText, t } from './i18n.js'
-import { CheckIcon, ChevronDownIcon } from './icons.js'
+import { CheckIcon, ChevronDownIcon, inkIcon } from './icons.js'
 import { useEscape } from './overlay-hooks.js'
 import { ViewCard } from './widget-cell.js'
 import { lruSet } from './memo.js'
@@ -507,9 +507,7 @@ export function BotConnectors({ bot, roster, actions, run }) {
 // it renders, links, or hides.
 const literal = text => String(text ?? '').replace(/[\\`*_{}[\]()#+\-.!|<>~&@:]/g, '\\$&')
 
-const MailIcon = () => h('svg', { width: 14, height: 14, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-  h('rect', { x: 2.5, y: 4.5, width: 15, height: 11, rx: 2 }),
-  h('path', { d: 'M3 5.5l7 5 7-5' }))
+const MailIcon = inkIcon('mail', 14)
 
 // A view card that holds the dock while the user works in it.
 function RequestView({ sessionId, kind, request, actions, inline, title, icon, footStart, view, onAnswer, busy = false }) {

@@ -9,7 +9,7 @@ import { useOptionKeys } from 'deep-view/react'
 import { BotAvatar, RoomAvatar } from './mark.js'
 import { Segmented } from './motion.js'
 import { useEscape } from './overlay-hooks.js'
-import { CheckIcon, ChevronRightIcon, CloseIcon } from './icons.js'
+import { CheckIcon, ChevronRightIcon, CloseIcon, inkIcon } from './icons.js'
 import { Elapsed } from './cells.js'
 import { ApprovalCard, ComputerAppApprovalCard } from './member-status.js'
 import { PendingQuestion } from './questions.js'
@@ -67,12 +67,7 @@ const LINES = {
 /** The row's line for an item that waits, or null. */
 export const waitLineOf = item => (item === undefined ? null : t(LINES[item.kind] ?? (item.group === 'fix' ? 'Needs a fix' : 'Waiting for you')))
 
-// Original stroke-only tray on the 20 × 20 canvas (ui-standard §7).
-export function InboxIcon({ size = 16 }) {
-  return h('svg', { width: size, height: size, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    h('path', { d: 'M3.5 11.5L5.2 4.8A1.5 1.5 0 0 1 6.65 3.7h6.7a1.5 1.5 0 0 1 1.45 1.1l1.7 6.7' }),
-    h('path', { d: 'M3.5 11.5h3.6l1.1 2h3.6l1.1-2h3.6v3.3a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5v-3.3z' }))
-}
+export const InboxIcon = inkIcon('inbox')
 
 /**
  * The sidebar's entry: a quiet icon button beside New… in both the open sidebar and

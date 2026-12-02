@@ -4,18 +4,14 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { STORAGE } from './storage.js'
 import { Segmented, stepMenuFocus } from './motion.js'
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, CopyIcon, InfoIcon, SearchIcon } from './icons.js'
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, CopyIcon, InfoIcon, SearchIcon, inkIcon } from './icons.js'
 import { BrowserMark } from './browser-marks.js'
 import { t } from './i18n.js'
 import { useEscape } from './overlay-hooks.js'
 import { writeClipboard } from './dsh-primitives.js'
 
-const icon = paths => function CookieImportIcon() {
-  return h('svg', { width: 16, height: 16, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    paths.map((d, index) => h('path', { key: index, d })))
-}
-const FileIcon = icon(['M6 3.5h5.2a1 1 0 0 1 .7.3l2.3 2.3a1 1 0 0 1 .3.7V15a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 15V5A1.5 1.5 0 0 1 6 3.5z', 'M11 3.5V6a1 1 0 0 0 1 1h2.5'])
-const PasteIcon = icon(['M7.5 3.75h5a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1z', 'M6.5 5.25H6A1.5 1.5 0 0 0 4.5 6.75v8A1.5 1.5 0 0 0 6 16.25h8a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 14 5.25h-.5'])
+const FileIcon = inkIcon('file')
+const PasteIcon = inkIcon('paste')
 
 /** Whether a cookie site belongs to the same host or direct domain hierarchy as the current tab. */
 export function siteMatchesHost(site, host) {

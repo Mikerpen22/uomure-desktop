@@ -1,9 +1,11 @@
+// Modified for uomure: the panel menu's plus is drawn in the ink set.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { build } from 'esbuild'
 import { drawerMenuKeys, panelHasStrip, stripMenuKeys } from '../src/client/side-model.js'
+import { INK_ICON_WIDTH } from '../src/client/ink-icon-art.js'
 
 // The `···` popover, bundled once and rendered with a minimal React stand-in;
 // the useState for `open` starts true so the items are on the tree.
@@ -115,7 +117,7 @@ test('the `+` button opens the menu with an item per entry and accepts an option
   assert.equal(button.props['aria-haspopup'], 'menu')
   assert.equal(button.children[0].type, PlusTabIcon, 'PanelMenu defaults to crisp PlusTabIcon')
   const svg = PlusTabIcon()
-  assert.equal(svg.props.strokeWidth, 1.75)
+  assert.equal(svg.props.strokeWidth, INK_ICON_WIDTH, 'drawn in the ink set')
   const CustomIcon = () => null
   const customTree = PanelMenu({ items, className: 'bt-ptab-new', 'aria-label': 'Custom', icon: CustomIcon })
   const [customBtn] = find(customTree, node => node.type === 'button' && node.props?.className === 'bt-ptab-new')

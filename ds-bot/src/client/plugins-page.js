@@ -13,7 +13,7 @@ import { isExternalBrowserPlugin } from './browser-plugin-mode.js'
 import { isBlockedEngineBundle } from '../shared/engine-bundles.js'
 import {
   CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon,
-  PlusIcon, SearchIcon, SpinnerIcon, TrashIcon,
+  PlusIcon, RefreshIcon, SearchIcon, SpinnerIcon, TrashIcon,
 } from './icons.js'
 import { Segmented } from './motion.js'
 import { hostText, language, t } from './i18n.js'
@@ -229,9 +229,7 @@ function BrowserStage({ plugin, slotStatus, onOpen }) {
 
 function RefreshGlyph({ spinning }) {
   if (spinning) return h(SpinnerIcon)
-  return h('svg', { width: 15, height: 15, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    h('path', { d: 'M16 10a6 6 0 1 1-1.76-4.24L16 7.5' }),
-    h('path', { d: 'M16 3.5v4h-4' }))
+  return h(RefreshIcon)
 }
 
 function Subview({ title, onBack, end = null, children }) {
