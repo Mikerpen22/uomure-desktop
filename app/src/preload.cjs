@@ -1,4 +1,5 @@
-// Modified for uomure: in team mode the page gets only the bridges that draw the window.
+// Modified for uomure: in team mode the page gets only the bridges that draw the window; ready() also
+// reports the creatures of the team.
 // Gives the page that the app's Host serves the app's own bridge, and the app's start page its
 // own, smaller one; each window's arguments name the one page that gets it. On Windows and
 // macOS it also marks the Host's page for the frameless window the way DSH Desktop's preload
@@ -26,11 +27,12 @@ if (startPage !== undefined) {
   let ready = false
   contextBridge.exposeInMainWorld('dsBotApp', forPage({
     // The team view has mounted: the start window hands over to this one. With it, where the
-    // Main Bot's avatar is drawn, for the start window's whale to land on (start-window §8).
+    // Main Bot's avatar is drawn, for the start window's Chief to land on (start-window §8), and
+    // the creatures its team wears, which the start window reels in first.
     ready: (place) => {
       if (ready) return
       ready = true
-      ipcRenderer.send('ds-bot:ready', placeOf(place))
+      ipcRenderer.send('ds-bot:ready', reportOf(place))
     },
     // The start window hands its whale over at the top of its jump (start-window.mjs): `run`
     // draws it where it is on this page, and once that is painted the main process cross-fades
@@ -133,15 +135,14 @@ if (startPage !== undefined) {
     },
   }))
   // Only plain numbers cross; the main process checks that they make a box inside the page.
-  const placeOf = (value) => {
+  // A box of finite numbers, or none; a roster of at most 16 short creature ids.
+  const reportOf = (value) => {
     if (value === null || typeof value !== 'object') return undefined
-    const place = {}
-    for (const key of ['x', 'y', 'width', 'height', 'viewportWidth', 'viewportHeight']) {
-      const number = Number(value[key])
-      if (!Number.isFinite(number)) return undefined
-      place[key] = number
-    }
-    return place
+    const keys = ['x', 'y', 'width', 'height', 'viewportWidth', 'viewportHeight']
+    const box = keys.map(key => Number(value[key]))
+    const report = box.every(Number.isFinite) ? Object.fromEntries(keys.map((key, index) => [key, box[index]])) : {}
+    if (Array.isArray(value.roster)) report.roster = value.roster.slice(0, 16).filter(id => typeof id === 'string' && /^[a-z]{1,16}$/u.test(id))
+    return Object.keys(report).length > 0 ? report : undefined
   }
   // Cursor events carry the Bot's last point: finite numbers, an enum, booleans,
   // bounded strings, a hex color and an optional bounded avatar data URL.

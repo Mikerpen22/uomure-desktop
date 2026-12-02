@@ -1,4 +1,4 @@
-// Modified for uomure: expects the uomure name.
+// Modified for uomure: expects the uomure name, the teammates' creatures in the ready report and a landing without a bounce.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dirname } from 'node:path'
@@ -140,6 +140,22 @@ test('a Main Bot in another look or a photo reports no place', async () => {
   }
 })
 
+// The start window's school tows the real team into its row: the report names each teammate's
+// creature, in roster order, with or without a place for Chief.
+test('the report names the teammates\' creatures, leaving out the Main Bots and photos', async () => {
+  const mate = (id, avatar) => ({ id, name: id, createdAt: 2, avatar })
+  const bots = [main, mate('ana', { shape: 'scroll' }), mate('cam', { shape: 'star', image: 'data:image/png;base64,AA' }), mate('second', { shape: 'gear' }), mate('bo', { shape: 'dolphin' })]
+  const team = { ...TEAM, mainBotIds: ['main', 'second'], bots, byId: Object.fromEntries(bots.map(bot => [bot.id, bot])) }
+  const { calls, app } = readyCalls()
+  mount(page(app).TeamSidebar)(sidebarProps(team))
+  await setImmediate()
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [[{ roster: ['scroll', 'uo'] }]])
+  const placed = readyCalls()
+  mount(avatarPage(placed.app).TeamSidebar)(sidebarProps({ ...team, byId: { ...team.byId, main: whaleTeam.byId.main } }))
+  await setImmediate()
+  assert.deepEqual(JSON.parse(JSON.stringify(placed.calls)), [[{ x: 98, y: 70, width: 60, height: 60, viewportWidth: 1280, viewportHeight: 800, roster: ['scroll', 'uo'] }]])
+})
+
 test('in Agent mode the return button reports what the team sidebar would', async () => {
   const { calls, app } = readyCalls()
   const { BotReturn, TeamSidebar } = page(app)
@@ -230,10 +246,10 @@ test('a whale handed over glides from where it was handed onto the Main Bot\'s a
   assert.equal(glide.frames[0].transform, `translateY(237px) scale(${String(112 / 60)})`)
   assert.equal(glide.frames[1].transform, 'none')
   await setImmediate()
-  // Landed: the copy goes, the avatar is back and gives its small bounce.
+  // Landed: the copy goes and the avatar is back, still: no bounce.
   assert.equal(outer.removed, true)
   assert.equal(mark.style.opacity, '')
-  assert.equal(mark.animations.length, 1)
+  assert.equal(mark.animations.length, 0)
 })
 
 test('landingPlan keeps a stable key across unrelated roster updates and tracks room part switches', () => {

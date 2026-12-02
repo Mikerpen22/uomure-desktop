@@ -1,4 +1,4 @@
-// Modified for uomure: the sidebar brand and its text name uomure.
+// Modified for uomure: the sidebar brand and its text name uomure; the ready report names the teammates' creatures, and the hand-off lands without a bounce.
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { memo } from './memo.js'
@@ -10,6 +10,7 @@ import { activityTime } from '../shared/conversation-order.js'
 import { orderedTeamEntries } from './sidebar-order.js'
 import { PlusIcon, SearchIcon, SidebarIcon, GaugeIcon, ClockIcon, GearIcon, PinMarkIcon, ConnectorIcon, PlugIcon, SwitchIcon, CloudDownloadIcon, SignInIcon, SignOutIcon, SlidersIcon, ChevronRightIcon, DotsIcon, FolderIcon } from './icons.js'
 import { lookOf, MAIN_LOOK } from './characters.js'
+import { creatureOf } from './cast.js'
 import { botState, lastTurnFailed, latestTurnOf, BotMark, BotAvatar, RoomAvatar } from './mark.js'
 export { botPendingOf } from './mark.js'
 import { AgentBadge } from './agent-badge.js'
@@ -1409,7 +1410,8 @@ export function AccountLauncher({ seat = true, settingsOpen, actions }) {
 // the first state, and shows its failure page when that never comes. The report
 // says where the Main Bot's avatar is when it wears the start window's whale: the
 // start window hands that whale over at the top of its jump, and it glides onto
-// the avatar here.
+// the avatar here. Modified for uomure: it also names each teammate's creature, so
+// the start window's school can tow the real team into its row.
 let readyReported = false
 function useReportReady(drawn, roster) {
   useEffect(() => {
@@ -1421,13 +1423,22 @@ function useReportReady(drawn, roster) {
       // The place is a nicety: whatever goes wrong measuring it, the report still goes.
       let place
       try { place = mainAvatarPlace(roster) } catch { place = undefined }
-      if (place === undefined) return app.ready()
-      const mainId = roster.mainBotId
-      app.onHandoff?.((from) => { try { glideOnto(mainMarkOf(mainId), from) } catch (error) { quietly('handoff')(error) } })
-      return app.ready(place)
+      const team = teamCreatures(roster)
+      const report = { ...place, ...(team.length ? { roster: team } : {}) }
+      if (place !== undefined) {
+        const mainId = roster.mainBotId
+        app.onHandoff?.((from) => { try { glideOnto(mainMarkOf(mainId), from) } catch (error) { quietly('handoff')(error) } })
+      }
+      return Object.keys(report).length ? app.ready(report) : app.ready()
     }).catch(quietly('app ready'))
   }, [drawn])
 }
+
+// The teammates as the column draws them: each Bot but the Main Bots, in roster order. A photo
+// has no creature to draw.
+const teamCreatures = roster => (roster?.bots ?? [])
+  .filter(bot => !isMainOf(roster, bot.id) && bot.id !== roster.mainBotId && !lookOf(bot).image)
+  .map(bot => creatureOf(lookOf(bot).shape))
 
 function mainMarkOf(id) {
   if (typeof document === 'undefined') return null
@@ -1468,7 +1479,8 @@ function restingBox(mark) {
 // this page at the top of its jump. A copy of the avatar waits there for `hold` ms, while the two
 // windows cross-fade, then glides onto the avatar in one compositor animation, so the jump does
 // not stutter the way a window that resizes under it would. x and y ease differently, so the path
-// bows upward; the avatar itself is hidden until the copy is on it, then gives a small bounce.
+// bows upward; the avatar itself is hidden until the copy is on it. Modified for uomure: it lands
+// without a bounce.
 // Hidden by opacity, not visibility: the copy draws through the avatar's own masks (same ids),
 // which a hidden avatar would stop drawing.
 const GLIDE_MS = 460
@@ -1498,7 +1510,6 @@ function glideOnto(mark, from) {
     landed = true
     outer.remove()
     mark.style.opacity = ''
-    mark.animate([{ transform: 'scale(1.08, .92)' }, { transform: 'none' }], { duration: SPRING_POP.duration, easing: SPRING_POP.easing })
   }
   glide.finished.then(land, land)
   // A hidden page stops ticking animations: the avatar comes back regardless.

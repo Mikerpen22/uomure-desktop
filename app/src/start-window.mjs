@@ -1,5 +1,6 @@
 // Modified for uomure: the start window, its details and its saved log name uomure; a `join` start shows
-// uomure's Join card and passes its address and token on.
+// uomure's Join card and passes its address and token on; the team view's roster goes to the page,
+// which reels the team in before the hand-off.
 // The start window (docs/plans/2026-10-26-start-window.md §1, §8, §11; windows-onboarding §3): the
 // app's own small window that shows start/start.html while the engine boots. It holds the
 // start's state and sends the page the whole of it on every change; at the end it grows into the
@@ -10,6 +11,7 @@ import { writeFile } from 'node:fs/promises'
 import { within } from './copy-tree.mjs'
 import { redactor } from './logs.mjs'
 import { frameOptions, framelessOn, keepVibrancy } from './window-frame.mjs'
+import { CAST } from './start/cast.js'
 
 const redactDetail = redactor()
 
@@ -34,12 +36,13 @@ export const WATCHDOG_MS = 180_000
 export const TEAM_VIEW_MS = 20_000
 export const DESTROY_AFTER_MS = 300
 // The hand-off (§8): the start window does not resize (stepped setBounds repaints only now and
-// then, and the whale in it stutters). The team window, already under it, fades in while the
-// start window fades out; window opacity is the compositor's. The team page gets the whale at the
-// top of its jump and holds it there through the fade, then glides it onto the avatar.
+// then, and the school in it stutters). The team window, already under it, fades in while the
+// start window fades out; window opacity is the compositor's. The team page gets Chief where the
+// start page drew it and holds it there through the fade, then glides it onto the avatar.
+// (The payload keeps upstream's name, `whale`.)
 export const CROSSFADE = { duration: 220, step: 16 }
 export const HOLD_MS = CROSSFADE.duration + 40
-// How long the team page may take to draw the whale it is handed before the fade starts anyway.
+// How long the team page may take to draw the Chief it is handed before the fade starts anyway.
 export const TEAM_WAIT_MS = 150
 export const TEAM_HANDOFF = 'ds-bot:handoff'
 export const FAILURE_LINES = 200
@@ -169,8 +172,23 @@ export function handoffBox(whale, { start, team, viewportWidth }) {
 }
 
 // When the page never sends handoffShow, the main process shows the team window itself. The page
-// sends it about 0.72 s after ready on a celebrating hand-off and 0.22 s otherwise (start-window §8).
-export const fallbackMs = ({ start, celebrate }) => (start === 'first' || celebrate ? 2500 : 800)
+// sends it once its school has reeled the team in: at most 3 s after ready (start/pond.js
+// REEL_MAX_MS) and a 0.4 s beat.
+export const FALLBACK_MS = 4000
+// The most teammates the start page reels in: one row across the window.
+export const ROSTER_MAX = 10
+
+/**
+ * The team the team view reports with ready(): the creature each of its Bots wears, the Main
+ * Bot's left out, in the order its sidebar shows them. Only creatures the start page can draw,
+ * and no more than one row of them.
+ * @param {unknown} report
+ * @returns {string[]}
+ */
+export function rosterOf(report) {
+  const list = report !== null && typeof report === 'object' && Array.isArray(report.roster) ? report.roster : []
+  return list.filter(id => typeof id === 'string' && Object.hasOwn(CAST, id)).slice(0, ROSTER_MAX)
+}
 
 // The reasons of the failure page (windows-onboarding §3), most specific first: a Host that
 // stopped says so and carries its own error output, which names the cause. A folder of the data's
@@ -258,6 +276,7 @@ export function startSnapshot(state, now) {
     }
   }
   if (state.landing !== undefined) snapshot.landing = { ...state.landing }
+  if (state.roster !== undefined) snapshot.roster = [...state.roster]
   if (state.update !== undefined) snapshot.update = { ...state.update }
   return snapshot
 }
@@ -382,7 +401,7 @@ export class StartWindow {
     this.#url = startUrl(this.#o.page, start)
     const contents = win.webContents
     // The window shows once its page says it has drawn its first frame (the 'painted' act), so it
-    // never opens on an empty panel: the page's whale and ring come about 1 s after the window.
+    // never opens on an empty panel: the page's school swims in once the window shows.
     win.once('ready-to-show', () => { note(`the start page painted ${sinceLaunch()} ms after launch`) })
     this.#later('show', PAINT_WAIT_MS, () => { this.#showStart('the page did not say it painted', { now: true }) })
     this.#painted = new Promise((resolve) => {
@@ -451,7 +470,7 @@ export class StartWindow {
   }
 
   // Shown see-through, then opaque after OPEN_MS; `now` (a dialog, a page that never painted)
-  // does not wait. The page starts the whale's entrance once the snapshot says `shown`.
+  // does not wait. The page's school swims in once the snapshot says `shown`.
   #showStart(why, { now = false } = {}) {
     this.#clear('show')
     const win = this.#window
@@ -663,10 +682,10 @@ export class StartWindow {
     this.#readyAt = now
     // A team view that loads after its 20 s goes in without a celebration (§7).
     const celebrate = this.#state.celebrate && this.#state.view !== 'viewFailed'
-    this.#update({ view: 'handoff', done: [...phasesOf(this.#state)], celebrate, failure: undefined, landing: this.#landing(report) })
+    this.#update({ view: 'handoff', done: [...phasesOf(this.#state)], celebrate, failure: undefined, landing: this.#landing(report), roster: rosterOf(report) })
     const main = this.#o.mainWindow()
     if (main !== undefined && !main.isDestroyed() && !this.#window.isMinimized()) this.#underlay(main)
-    this.#later('fallback', fallbackMs(this.#state), () => {
+    this.#later('fallback', FALLBACK_MS, () => {
       note('the page did not send handoffShow')
       this.#handoffShow({ grow: false })
     })

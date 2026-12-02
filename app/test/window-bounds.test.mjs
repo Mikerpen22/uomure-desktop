@@ -1,3 +1,4 @@
+// Modified for uomure: the fake start windows can show: the hand-off now waits for the school to reel the team in, longer than the page's paint wait.
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -202,6 +203,7 @@ test('minimized start hand-off activates watchWindowBounds on restore and persis
   startWin.isFocused = () => false
   startWin.setContentBounds = () => {}
   startWin.setOpacity = () => {}
+  startWin.show = () => { startWin.setVisible(true) }
   startWin.setSkipTaskbar = () => {}
   startWin.moveTop = () => {}
   startWin.getMediaSourceId = () => 'window:1:0'
@@ -304,6 +306,7 @@ test('focused maximized hand-off maximizes before reveal without intermediate cl
     startWin.isFocused = () => focused
     startWin.setContentBounds = () => {}
     startWin.setOpacity = () => {}
+    startWin.show = () => { startWin.setVisible(true) }
     startWin.setSkipTaskbar = () => {}
     startWin.moveTop = () => {}
     startWin.getMediaSourceId = () => 'window:1:0'
@@ -418,6 +421,7 @@ test('behind maximized cross-fade handles focus during fade, isFocused fallback 
       sw.isFocused = () => false
       sw.setContentBounds = () => {}
       sw.setOpacity = () => {}
+      sw.show = () => { sw.setVisible(true) }
       sw.setSkipTaskbar = () => {}
       sw.moveTop = () => {}
       sw.getMediaSourceId = () => 'window:1:0'

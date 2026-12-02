@@ -57340,19 +57340,23 @@ function useReportReady(drawn, roster) {
       } catch {
         place = void 0;
       }
-      if (place === void 0) return app.ready();
-      const mainId = roster.mainBotId;
-      app.onHandoff?.((from) => {
-        try {
-          glideOnto(mainMarkOf(mainId), from);
-        } catch (error) {
-          quietly("handoff")(error);
-        }
-      });
-      return app.ready(place);
+      const team = teamCreatures(roster);
+      const report = { ...place, ...team.length ? { roster: team } : {} };
+      if (place !== void 0) {
+        const mainId = roster.mainBotId;
+        app.onHandoff?.((from) => {
+          try {
+            glideOnto(mainMarkOf(mainId), from);
+          } catch (error) {
+            quietly("handoff")(error);
+          }
+        });
+      }
+      return Object.keys(report).length ? app.ready(report) : app.ready();
     }).catch(quietly("app ready"));
   }, [drawn]);
 }
+var teamCreatures = (roster) => (roster?.bots ?? []).filter((bot) => !isMainOf(roster, bot.id) && bot.id !== roster.mainBotId && !lookOf(bot).image).map((bot) => creatureOf(lookOf(bot).shape));
 function mainMarkOf(id) {
   if (typeof document === "undefined") return null;
   const key = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : id;
@@ -57405,7 +57409,6 @@ function glideOnto(mark2, from) {
     landed = true;
     outer.remove();
     mark2.style.opacity = "";
-    mark2.animate([{ transform: "scale(1.08, .92)" }, { transform: "none" }], { duration: SPRING_POP.duration, easing: SPRING_POP.easing });
   };
   glide2.finished.then(land, land);
   setTimeout(land, timing.delay + GLIDE_MS + 500);

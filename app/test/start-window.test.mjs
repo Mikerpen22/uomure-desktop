@@ -1,4 +1,5 @@
-// Modified for uomure: the start details and saved log name uomure; uomure's Join card is a card-only act.
+// Modified for uomure: the start details and saved log name uomure; uomure's Join card is a card-only act; the
+// hand-off carries the team's creatures and waits for the school to reel them in.
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -7,10 +8,11 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { readStartFrame, writeStartFrame } from '../src/start-frame.mjs'
 import {
-  acceptsAct, centred, clampInto, clockMs, detailsText, explainOf, failureReason, fallbackMs, CROSSFADE, handoffBox, HOLD_MS, TEAM_HANDOFF, TEAM_WAIT_MS,
+  acceptsAct, centred, clampInto, clockMs, detailsText, explainOf, failureReason, FALLBACK_MS, CROSSFADE, handoffBox, HOLD_MS, TEAM_HANDOFF, TEAM_WAIT_MS,
   isStartPage, landingOf, MAIN_SIZE, mainRect, OPEN_MS, PAINT_WAIT_MS, START_ACT, START_ACTS, START_STATE, startSize, startSnapshot, startUrl, StartWindow,
-  TEAM_VIEW_MS, WATCHDOG_MS,
+  ROSTER_MAX, rosterOf, TEAM_VIEW_MS, WATCHDOG_MS,
 } from '../src/start-window.mjs'
+import { REEL_MAX_MS } from '../src/start/pond.js'
 
 const AREA = { x: 0, y: 0, width: 1920, height: 1040 }
 
@@ -37,11 +39,16 @@ test('the team window is centred on the start window and stays inside the work a
   assert.deepEqual(clampInto({ x: -50, y: 900, width: 2000, height: 300 }, AREA), { x: 0, y: 740, width: 1920, height: 300 })
 })
 
-test('the team window shows by itself after 2.5 s on a first start or a celebration, else 0.8 s', () => {
-  assert.equal(fallbackMs({ start: 'first', celebrate: true }), 2500)
-  assert.equal(fallbackMs({ start: 'first', celebrate: false }), 2500)
-  assert.equal(fallbackMs({ start: 'later', celebrate: true }), 2500)
-  assert.equal(fallbackMs({ start: 'later', celebrate: false }), 800)
+// Every start reels its team in before the hand-off (start/pond.js), and the page then holds a
+// moment more: the window waits for that before it shows the team by itself.
+test('the team window shows by itself only after the school had time to reel the team in', () => {
+  assert.ok(FALLBACK_MS >= REEL_MAX_MS + 1000, `${String(FALLBACK_MS)} ms`)
+})
+
+test('the team the start page reels in is the creatures the team view reported, known ones only, one row at most', () => {
+  assert.deepEqual(rosterOf({ roster: ['scroll', 'uo', 'nope', 7, 'constructor', 'gear'] }), ['scroll', 'uo', 'gear'])
+  for (const report of [undefined, null, 'scroll', {}, { roster: 'scroll' }]) assert.deepEqual(rosterOf(report), [], JSON.stringify(report))
+  assert.equal(rosterOf({ roster: Array.from({ length: 30 }, () => 'uo') }).length, ROSTER_MAX)
 })
 
 test('a failure gets one of the six reasons of the failure page', () => {
@@ -590,7 +597,7 @@ test('teamViewFailed waits while a card is open and shows once the card clears',
   assert.equal(c.state().view, 'viewFailed')
 })
 
-for (const [kind, wait] of [['first', 2500], ['later', 800]]) {
+for (const [kind, wait] of [['first', FALLBACK_MS], ['later', FALLBACK_MS]]) {
   test(`without handoffShow the team window shows by itself after ${String(wait)} ms on a ${kind} start`, async (t) => {
     const s = startWindow(t)
     s.start.open(kind)
@@ -764,6 +771,20 @@ test('ready() with the avatar\'s place puts the landing in the hand-off snapshot
   }
 })
 
+test('ready() with the team\'s creatures puts them in the hand-off snapshot, with or without a place', (t) => {
+  for (const [report, roster] of [[{ ...AVATAR, roster: ['scroll', 'gear'] }, ['scroll', 'gear']], [{ roster: ['uo'] }, ['uo']], [undefined, []]]) {
+    const s = startWindow(t)
+    s.start.open('first')
+    s.start.placeMain()
+    s.start.done('data')
+    s.start.done('engine')
+    s.start.ready(report)
+    assert.equal(s.state().view, 'handoff')
+    assert.deepEqual(s.state().roster, roster)
+    t.mock.timers.reset()
+  }
+})
+
 test('the landing takes the start window\'s title bar into account, and waits with a held hand-off', (t) => {
   const s = startWindow(t)
   s.start.open('first')
@@ -821,7 +842,7 @@ test('a failure after the hand-off opens a fresh start window over the hidden te
   s.start.done('data')
   s.start.done('engine')
   s.start.ready()
-  s.tick(2500)
+  s.tick(FALLBACK_MS)
   const handed = s.win()
   assert.equal(s.main.visible, true)
   s.start.fail(new Error('The DSH Host stopped (exit null, signal SIGKILL)'), 'later')
@@ -989,7 +1010,7 @@ test('the hand-off waits while the picker is open', async (t) => {
   const asked = s.start.asking(new Promise((resolve) => { answer = resolve }))
   s.start.ready()
   assert.equal(s.state().view, 'boot')
-  s.tick(2500)
+  s.tick(FALLBACK_MS)
   assert.equal(s.main.visible, false)
   answer()
   await asked
