@@ -74,6 +74,13 @@ export const creatureForText = text => (typeof text === 'string' ? ROLE_RULES.fi
 export const roleCreature = ({ role, name } = {}) => creatureForText(role) ?? creatureForText(name)
 // The creature a new Bot starts with: its title's, else one its name picks.
 export const startCreature = ({ role, name } = {}) => roleCreature({ role, name }) ?? pickFallback(String(name ?? ''))
+// A department is its creature wherever it is named: the one its name calls for, else a fixed
+// one its name picks, never Chief's fish.
+export const departmentCreature = name => creatureForText(name) ?? pickFallback(String(name ?? ''))
+
+// The smallest a creature is drawn. Below it the eyes and wobble no longer read, so a place
+// that small names the department or the Bot in words alone.
+export const CAST_FLOOR = 16
 
 // Which of the creature's wobbles a Bot wears. A look with no Bot behind it (the brand, the
 // picker) wears the first, which for the fish is the app icon's.

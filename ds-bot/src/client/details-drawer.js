@@ -1,6 +1,6 @@
 // Modified for uomure: user-visible text names uomure instead of DS Bot; a group's details show the uomure panel, and
 // say that uomure decides who answers in a uomure room; a teammate's details leave out what only the Host owner can
-// change (settings, the name, the notice, a goal, memory, stopping work, the Host's terminal and files).
+// change (settings, the name, the notice, a goal, memory, stopping work, the Host's terminal and files); the admin is a word.
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
 import { isMainOf } from './sources.js'
 import { currentPart, runStatsOf, usageOf } from './text.js'
@@ -180,7 +180,7 @@ function MemberRow({ member, entry, room, roster, actions }) {
         h('span', { className: 'bt-member-text' },
           h('span', { className: 'bt-member-line' },
             h('span', { className: 'bt-member-name' }, member.name),
-            room.admin === member.id ? h('span', { className: 'bt-tag' }, t('Admin')) : null),
+            room.admin === member.id ? h('span', { className: 'bt-role' }, t('Admin')) : null),
           h(MemberState, { entry, bot: member, room, roster }))),
       h(StopMemberWork, { entry, bot: member, room, actions })),
     h(MemberApprovals, { entry, bot: member, actions, readOnly: Boolean(roster?.readOnly) }))

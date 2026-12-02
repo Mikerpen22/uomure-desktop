@@ -1,5 +1,6 @@
 // Modified for uomure: the wash of uomure's cast on dark themes, the eyes of dozing marks, and
-// group sender names in the secondary text ink, and the person who sent a message in team mode.
+// group sender names in the secondary text ink, and the person who sent a message in team mode;
+// roles are words, not tags, and a department sits beside its creature.
 import { scaleCss } from './css-scale.js'
 import { INKS } from './inks.js'
 import { DEFAULT_MASK } from './characters.js'
@@ -101,6 +102,10 @@ body[data-bt-motion=lively] :is(.bt-row,.bt-tile)>.bt-mark:hover .bt-badge-alert
 .bt-row-name{display:flex;align-items:center;gap:6px;min-width:0;font-size:14px;line-height:20px;font-weight:400}
 .bt-row-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt-tag{flex:none;max-width:96px;font-size:12px;line-height:16px;font-weight:400;padding:1px 6px;border-radius:var(--bt-radius-pill);background:var(--bt-tag-bg);color:var(--bt-tag-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt-role{flex:none;max-width:160px;font-size:12px;line-height:16px;color:var(--bt-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt-dept{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.bt-dept-line{display:flex;flex-wrap:wrap;align-items:center;column-gap:4px}
+.bt-uscope{display:inline-flex;align-items:center;gap:3px;vertical-align:-3px}
 .bt-row-preview{font-size:13px;line-height:18px;color:var(--bt-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt-row-preview-wait{color:var(--bt-warn);font-weight:500}
 .bt-unread{width:8px;height:8px;border-radius:50%;background:var(--bt-accent);flex:none;margin-right:2px;animation:bt-fade .13s cubic-bezier(.22,1,.36,1)}
@@ -1364,7 +1369,7 @@ body[data-ds-dark-theme] .bt-select{color-scheme:dark}
 .bt-swatch-default{background:linear-gradient(135deg,var(--bt-card) 0 46%,var(--bt-line-2) 46% 54%,var(--bt-card) 54%);box-shadow:inset 0 0 0 1px var(--bt-line-2)}
 .bt-tabs{flex-wrap:wrap}
 .bt-soft:disabled{opacity:.4;cursor:default}
-.bt-group-role{margin-left:6px;font-size:11px;line-height:14px;padding:1px 5px;border-radius:var(--bt-radius-pill);background:var(--bt-tag-bg);color:var(--bt-tag-ink);vertical-align:1px}
+.bt-group-role{margin-left:6px;font-size:11px;line-height:14px;color:var(--bt-ink-3)}
 .bt-mini{flex:none;border:0;background:none;border-radius:var(--bt-radius-pill);padding:2px 6px;font:inherit;font-size:12px;line-height:18px;color:var(--bt-ink-2);cursor:pointer;white-space:nowrap}
 .bt-mini:hover{background:var(--bt-active);color:var(--bt-ink)}
 .bt-seg{position:relative;display:inline-flex;gap:2px;padding:2px;min-width:0;max-width:100%;border-radius:var(--bt-radius-pill);background:var(--bt-seg-track);box-shadow:inset 0 0 0 .5px var(--bt-line);box-sizing:border-box}

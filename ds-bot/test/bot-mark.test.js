@@ -1,4 +1,5 @@
-// Modified for uomure: every character is drawn as a 2D creature of uomure's cast.
+// Modified for uomure: every character is drawn as a 2D creature of uomure's cast, never below
+// the cast's 16 px floor, and a department is its creature.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
@@ -9,7 +10,7 @@ import { STATES, stateName } from '../src/client/avatar/states.js'
 import { flatShapeOf, maskOf, shapeOf } from '../src/client/characters.js'
 
 const bundle = await build({
-  stdin: { contents: "export { botPendingOf, botState, dmMarkState, lastTurnFailed, latestTurnOf, BotAvatar, BotMark, RoomAvatar } from './src/client/mark.js'", resolveDir: dirname(dirname(fileURLToPath(import.meta.url))) },
+  stdin: { contents: "export { botPendingOf, botState, dmMarkState, lastTurnFailed, latestTurnOf, BotAvatar, BotMark, DepartmentMark, RoomAvatar } from './src/client/mark.js'", resolveDir: dirname(dirname(fileURLToPath(import.meta.url))) },
   bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent',
   external: ['react', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives'],
 })
@@ -42,7 +43,7 @@ const advance = (ms) => {
   }
 }
 runInNewContext(bundle.outputFiles[0].text, { module, exports: module.exports, require: name => (name === 'react' ? react : {}), ...timers })
-const { botPendingOf, botState, dmMarkState, lastTurnFailed, latestTurnOf, BotAvatar, BotMark, RoomAvatar } = module.exports
+const { botPendingOf, botState, dmMarkState, lastTurnFailed, latestTurnOf, BotAvatar, BotMark, DepartmentMark, RoomAvatar } = module.exports
 
 test('a group photo replaces its collage at all sizes and a broken photo falls back', () => {
   const image = 'data:image/png;base64,iVBORw0KGgo='
@@ -64,7 +65,7 @@ test('a group photo replaces its collage at all sizes and a broken photo falls b
 test('a group avatar fits its size square with at most two overlapping characters and no count', () => {
   const ids = ['a', 'b', 'c', 'd', 'e']
   const roster = { byId: Object.fromEntries(ids.map(id => [id, { id }])) }
-  for (const [size, width] of [[22, 13], [36, 22], [64, 38]]) {
+  for (const [size, width] of [[27, 16], [36, 22], [64, 38]]) {
     const node = RoomAvatar({ room: { id: 'r', members: ids }, roster, size })
     assert.deepEqual({ ...node.props.style }, { width: size, height: size })
     const faces = node.children.filter(Boolean)
@@ -78,6 +79,25 @@ test('a group avatar fits its size square with at most two overlapping character
   }
   // A group with one Bot left shows it beside the user.
   assert.deepEqual(RoomAvatar({ room: { id: 'r', members: ['a'] }, roster }).children.filter(Boolean).map(face => face.props.key), ['a', 'you'])
+  // Two faces in a smaller square would fall below the cast's floor: the lead creature fills it alone.
+  for (const size of [18, 22, 25]) {
+    const node = RoomAvatar({ room: { id: 'r', members: ids }, roster, size })
+    assert.equal(node.type, BotMark)
+    assert.deepEqual([node.props.bot.id, node.props.size], ['a', size])
+  }
+})
+
+test('a department is drawn as its creature beside its name, and below 16 px the name stands alone', () => {
+  const art = drawn => drawn.children[0].props.dangerouslySetInnerHTML.__html
+  const finance = DepartmentMark({ name: 'Finance' })
+  assert.deepEqual({ ...finance.props.style }, { width: 16, height: 16 })
+  // The same department is always the same creature, drawn at the small weight.
+  assert.equal(DepartmentMark({ name: 'Finance' }).props['data-shape'], finance.props['data-shape'])
+  assert.equal(art(DepartmentMark({ name: 'Finance', size: 24 })), art(finance))
+  assert.notEqual(art(DepartmentMark({ name: 'Finance', size: 52 })), art(finance))
+  const shapes = new Set(['Finance', 'Sales', 'Legal', 'Engineering', 'Support', 'People'].map(name => DepartmentMark({ name }).props['data-shape']))
+  assert.ok(shapes.size > 1)
+  assert.equal(DepartmentMark({ name: 'Finance', size: 15 }), null)
 })
 
 test('a group avatar row lines up to three characters and a count of the rest', () => {

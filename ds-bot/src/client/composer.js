@@ -1,8 +1,10 @@
+// Modified for uomure: a Bot in the @ menu is drawn no smaller than the cast's 16 px floor.
 import { createElement as h, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChatsIcon, ClockIcon, GoalIcon, MicIcon, PaperclipIcon, PeopleIcon, PlusIcon, WaveIcon } from './icons.js'
 import { canSetGoal } from './goal.js'
 import { BotMark } from './mark.js'
+import { CAST_FLOOR } from './cast.js'
 import { stepMenuFocus, useLinger, useViewport, viewBottom } from './motion.js'
 import { t } from './i18n.js'
 import { insertComposerNewline, sendsOnEnter } from './enter-key.js'
@@ -289,7 +291,7 @@ export function menuIcons(roster) {
         if (byId[known] === undefined) marks.delete(known)
       }
     }
-    const Icon = ({ size = 14 }) => h(BotMark, { bot: roster.getSnapshot().byId[id] ?? row.bot, size })
+    const Icon = ({ size = CAST_FLOOR }) => h(BotMark, { bot: roster.getSnapshot().byId[id] ?? row.bot, size: Math.max(size, CAST_FLOOR) })
     lruSet(marks, id, Icon, MAX_MENU_MARKS)
     return Icon
   }

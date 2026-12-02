@@ -1,11 +1,12 @@
 // Modified for uomure: every Bot's character is drawn as a creature of uomure's 2D ink + wash
 // cast (cast.js), whose eyes follow the mark's state; only photos keep the live layer. A group
 // avatar is two overlapping creatures in its square, or a short row of up to three and a count,
-// not a 2×2 grid.
+// not a 2×2 grid; below the cast's 16 px floor it is its lead creature alone. A department is
+// drawn as its creature (DepartmentMark).
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { fnv1a, lookOf, shapeId, shapeOf } from './characters.js'
 import { LiveMark } from './avatar/live.js'
-import { castMarkup, creatureOf, variantOf, watchDoze } from './cast.js'
+import { CAST_FLOOR, castMarkup, creatureOf, departmentCreature, variantOf, watchDoze } from './cast.js'
 import { MARK_STATES as STATES, avatarBadge, botState, isBrowserHandoff, isComputerHandoff, toolState } from './mark-states.js'
 import { memo } from './memo.js'
 import { currentPart, turnOutlineOf } from './text.js'
@@ -238,6 +239,14 @@ export const BotAvatar = memo(function BotAvatar({ bot, size, state = 'idle', ma
   && a.gaze === b.gaze
   && a.pokeable === b.pokeable, 'BotAvatar')
 
+// A department's creature, drawn beside its name. Below the cast's floor the name stands alone.
+export function DepartmentMark({ name, size = CAST_FLOOR }) {
+  if (size < CAST_FLOOR) return null
+  const creature = departmentCreature(name)
+  return h('span', { className: 'bt-mark', 'data-shape': creature, style: { width: size, height: size }, 'aria-hidden': true },
+    h('svg', { viewBox: '0 0 100 100', dangerouslySetInnerHTML: { __html: castMarkup(creature, { size }) } }))
+}
+
 // A group avatar fits its size × size square by default, so it lines up with single Bots' marks:
 // two characters, each 0.6 of its side, overlap so the pair spans the square; at two thirds the
 // ring left the second only a crescent. `row` lines up to three in a short
@@ -282,6 +291,9 @@ export const RoomAvatar = memo(function RoomAvatar({ room, roster, size = 36, ro
   // A group with one Bot left shows the user beside it.
   const people = members.length === 1 ? [members[0], null] : members
   if (people.length === 0) return h(BotMark, { size })
+  // Two faces at 0.6 of a square smaller than this would fall below the cast's floor: the lead
+  // creature fills the square alone.
+  if (!row && Math.round(size * 0.6) < CAST_FLOOR) return h(BotMark, { bot: people[0], size })
   const shown = people.slice(0, row ? ROW_SEATS : FIT_SEATS)
   const face = row ? clusterFace(size) : Math.round(size * 0.6)
   const step = row ? Math.round(face * 0.75) : size - face

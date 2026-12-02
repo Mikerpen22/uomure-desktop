@@ -4,12 +4,14 @@
 // arrives. A message sent to some departments carries a quiet lock naming them, in the
 // person's chat and in a round's rows. In team mode the message also names its person, a
 // teammate picks only among their own departments, and a line from a department they are
-// not in reaches them as a grey "Finance only" row. The copy is English until uomure's
-// interface is localized (M5).
+// not in reaches them as a grey "Finance only" row. Each department is drawn as its creature
+// where the selector and the lock name it. The copy is English until uomure's interface is
+// localized (M5).
 import { createElement as h, Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { call } from './api.js'
-import { CheckIcon, PeopleIcon } from './icons.js'
+import { CheckIcon, PeopleIcon, inkIcon } from './icons.js'
+import { DepartmentMark } from './mark.js'
 import { viewBottom } from './motion.js'
 
 const ROLE_MAX = 24
@@ -26,7 +28,11 @@ export function LockIcon() {
     h('rect', { x: 4, y: 9, width: 12, height: 8.5, rx: 2 }), h('path', { d: 'M7 9V6.5a3 3 0 0 1 6 0V9' }))
 }
 
-export const UomureLock = ({ scope }) => h('span', { className: 'bt-uvia', title: `Only ${listed(scope)} can read this` }, h(LockIcon), listed(scope))
+const ScopeLock = inkIcon('lock', 11)
+// The departments, each as its creature and its name.
+const named = scope => scope.flatMap((role, index) => [index === 0 ? null : ' and ', h('span', { key: role, className: 'bt-dept' }, h(DepartmentMark, { name: role }), role)])
+
+export const UomureLock = ({ scope }) => h('span', { className: 'bt-uvia bt-uscope', title: `Only ${listed(scope)} can read this` }, h(ScopeLock), named(scope))
 
 // What a teammate gets of a line sent to departments they are not in: no words, no author.
 export const UomureHidden = ({ scope }) => h('div', { className: 'bt-event', role: 'note' }, h(LockIcon), `${listed(scope)} only`)
@@ -69,8 +75,9 @@ export function UomureAudience({ sessionId, useRoster }) {
     const rect = button.current.getBoundingClientRect()
     setPlace({ left: rect.left, bottom: viewBottom() - rect.top + 8 })
   }
-  const item = (label, on, onClick) => h('button', { key: label, type: 'button', role: 'menuitemcheckbox', 'aria-checked': on, onMouseDown: keepComposerFocus, onClick },
+  const item = (label, mark, on, onClick) => h('button', { key: label, type: 'button', role: 'menuitemcheckbox', 'aria-checked': on, onMouseDown: keepComposerFocus, onClick },
     h('span', { style: { width: 16, display: 'inline-flex', visibility: on ? 'visible' : 'hidden' } }, h(CheckIcon)),
+    mark,
     h('span', { className: 'bt-menu-label' }, label))
   // No aria-expanded on the trigger: .bt-plus turns its icon on it, for the "+".
   return h(Fragment, null,
@@ -79,11 +86,11 @@ export function UomureAudience({ sessionId, useRoster }) {
       'aria-label': audience.length === 0 ? 'Send to everyone' : `Send to ${listed(audience)} only`,
       title: audience.length === 0 ? 'Send to everyone' : `Send to ${listed(audience)} only`,
       className: 'bt-plus', onMouseDown: keepComposerFocus, onClick: open,
-      style: audience.length === 0 ? undefined : { width: 'auto', padding: '0 10px', borderRadius: 16, fontSize: 12, gap: 2 },
-    }, audience.length === 0 ? h(PeopleIcon) : h(Fragment, null, h(LockIcon), listed(audience))),
+      style: audience.length === 0 ? undefined : { width: 'auto', padding: '0 10px 0 6px', borderRadius: 16, fontSize: 12, gap: 4 },
+    }, audience.length === 0 ? h(PeopleIcon) : named(audience)),
     place === null ? null : createPortal(h('div', { 'data-uomure-audience': '', className: 'bt-menu bt-menu-up bt-plus-menu', role: 'menu', style: place },
-      item('Everyone', audience.length === 0, () => { void choose([]); setPlace(null) }),
-      departments.map(role => item(role, audience.includes(role), () => void toggle(role)))), document.body))
+      item('Everyone', h(PeopleIcon, { size: 16 }), audience.length === 0, () => { void choose([]); setPlace(null) }),
+      departments.map(role => item(role, h(DepartmentMark, { name: role }), audience.includes(role), () => void toggle(role)))), document.body))
 }
 
 // What the details drawer says under "Who answers" in a uomure room.

@@ -1,4 +1,5 @@
-// Modified for uomure: a task owner's name is in the text's ink; its creature carries who it is.
+// Modified for uomure: a task owner's name is in the text's ink; its creature carries who it is, at
+// no less than the cast's 16 px floor.
 import { createElement as h, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MarkdownText } from './dsh-primitives.js'
 import { BotMark } from './mark.js'
@@ -667,7 +668,7 @@ export function DetailsTaskList({ tasks, sessionId, showBot = false, actions, ru
           h('span', { className: 'bt-task-dot bt-tlist-dot', 'data-status': task.status, 'aria-hidden': true }),
           h('div', { className: 'bt-tlist-main' },
             h('div', { className: 'bt-tlist-title-row' },
-              showBot && task.bot ? h(BotMark, { bot: task.bot, size: 15, state: active ? 'working' : 'idle' }) : null,
+              showBot && task.bot ? h(BotMark, { bot: task.bot, size: 16, state: active ? 'working' : 'idle' }) : null,
               h('span', { className: 'bt-tlist-title' }, task.title)),
             h('div', { className: 'bt-tlist-sub' },
               h('span', { className: 'bt-btask-status', 'data-status': task.status }, taskStatusLabel(task.status)),

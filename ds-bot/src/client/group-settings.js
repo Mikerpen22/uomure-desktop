@@ -1,3 +1,4 @@
+// Modified for uomure: the admin is named in a word, not a tag.
 import { createElement as h, useCallback, useEffect, useState } from 'react'
 import { isMainOf } from './sources.js'
 import { PlusIcon, ChevronRightIcon, PencilIcon } from './icons.js'
@@ -128,7 +129,7 @@ export function GroupSettingsForm({ room, roster, actions, run, onDeleted }) {
           h('button', { type: 'button', className: 'bt-gs-who', title: t("Open {name}'s chat", { name: member.name }), onClick: () => openBot(member.id) },
             h(BotAvatar, { bot: member, size: 26, main: isMainOf(roster, member.id), admin: leads, live: false }),
             h('span', { className: 'bt-row-title' }, member.name),
-            leads ? h('span', { className: 'bt-tag' }, t('Admin')) : null),
+            leads ? h('span', { className: 'bt-role' }, t('Admin')) : null),
           leads
             ? h('button', { type: 'button', className: 'bt-mini', disabled: readOnly, title: t('Leave the group without an admin'), onClick: () => update({ admin: null }) }, t('Unset'))
             : h('button', { type: 'button', className: 'bt-mini', disabled: readOnly, onClick: () => update({ admin: member.id }) }, t('Make admin')),

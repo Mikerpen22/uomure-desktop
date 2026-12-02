@@ -1,9 +1,11 @@
 // Added for uomure: Settings → People, in the Host owner's window. Team mode on or off and
 // the address teammates use; each person with their departments and limit, the channels
 // they belong to, and their tokens. A new token is shown once, to copy; revoking it signs
-// its sessions out at once. The copy is English until uomure's interface is localized (M5).
+// its sessions out at once. Each department is drawn as its creature, and a person's role is a
+// word beside them. The copy is English until uomure's interface is localized (M5).
 import { createElement as h, useCallback, useEffect, useState } from 'react'
 import { call } from './api.js'
+import { DepartmentMark } from './mark.js'
 import { dateLocale } from './i18n.js'
 
 const EMPTY_FORM = { name: '', title: '', departments: '', limit: '', admin: false }
@@ -140,9 +142,12 @@ export function PeoplePage({ Section, Row }) {
           h('div', { className: 'bt-api-token-title' },
             h('span', null, person.name),
             person.title ? h('span', { className: 'bt-set-hint' }, person.title) : null,
-            person.admin ? h('span', { className: 'bt-tag' }, person.hostOwner ? 'Host owner' : 'Admin') : null,
             person.disabled ? h('span', { className: 'bt-tag' }, 'Off') : null),
-          h('span', { className: 'bt-set-hint' }, [person.departments.join(', ') || 'No department', `Limit ${person.limit}`].join(' · '))),
+          h('span', { className: 'bt-set-hint bt-dept-line' }, [
+            ...(person.departments.length === 0 ? ['No department'] : person.departments.map(name => h('span', { key: name, className: 'bt-dept' }, h(DepartmentMark, { name }), name))),
+            person.admin ? (person.hostOwner ? 'Host owner' : 'Admin') : null,
+            `Limit ${person.limit}`,
+          ].filter(Boolean).flatMap((part, index) => (index === 0 ? [part] : [' · ', part])))),
         h('div', { className: 'bt-set-control bt-api-token-actions' },
           h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => { setEditing(person.id); setAdding(false); setForm(formOf(person)) } }, 'Edit'),
           person.hostOwner || person.disabled ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => mint(person.id) }, 'New token'),

@@ -1,4 +1,4 @@
-// Modified for uomure: the sidebar brand and its text name uomure; a teammate has no "New…" or Plugins, since only the Host owner adds Bots, channels and plugins; the ready report names the teammates' creatures, and the hand-off lands without a bounce.
+// Modified for uomure: the sidebar brand and its text name uomure; a teammate has no "New…" or Plugins, since only the Host owner adds Bots, channels and plugins; the ready report names the teammates' creatures, and the hand-off lands without a bounce; a tile's role is a word.
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { memo } from './memo.js'
@@ -155,7 +155,7 @@ const BotRow = memo(function BotRow({ bot, roster, actions, useSessions, useBotC
     h(BotAvatar, { bot, size: 60, state, main: true }),
     alert && !active && state !== 'alert' ? h('span', { className: 'bt-dot bt-dot-wait', 'aria-hidden': true }) : null,
     h('span', { className: 'bt-tile-name' }, bot.name),
-    bot.role ? h('span', { className: 'bt-chip' }, bot.role) : null))
+    bot.role ? h('span', { className: 'bt-role' }, bot.role) : null))
   }
   return h('button', {
     type: 'button', className: 'bt-row', 'aria-label': label, 'aria-current': active ? 'page' : undefined,
