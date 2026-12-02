@@ -273,6 +273,37 @@ class SidecarTest(unittest.TestCase):
         self.assertIn("budget note", text)
         self.assertNotIn("po note", text)
 
+    def test_each_person_is_a_human_agent_with_their_departments_and_limit(self) -> None:
+        sidecar = self.start()
+        sidecar.call("configure_room", room="r", agents=[
+            {"id": "proc", "role": "member", "scopes": ["org", "procurement"], "mandate": 45},
+            {"id": "sec", "role": "member", "scopes": ["org", "security"]},
+            {"id": "p_haruka", "role": "human", "human": True, "scopes": ["org", "procurement"], "mandate": 200},
+            {"id": "p_rin", "role": "human", "human": True, "scopes": ["org", "security"], "mandate": 100},
+        ])
+        directive = lambda eid, payload, **extra: event(eid, "p_rin", kind="human_directive", role="human", payload=payload, **extra)  # noqa: E731
+        reply = sidecar.call("ingest", room="r", events=[
+            directive("G1", "Rin: rotate the keys tonight"),
+            directive("G2~security~", "Rin: the breach is in billing", scope="security"),
+            directive("G3.1", "Rin: approve $95k", signed=False),
+        ])["result"]
+        self.assertEqual(reply["unauthenticated"], ["G3.1"], "a row claiming Rin is not Rin's")
+        proc = sidecar.call("compile_context", room="r", agent="proc", budget=220)["result"]
+        self.assertIn("Rin: rotate the keys tonight", proc["text"])
+        self.assertNotIn("billing", proc["text"])
+        self.assertNotIn("approve $95k", proc["text"])
+        self.assertEqual(proc["about"]["G1"]["sender"], "p_rin")
+        self.assertIn("billing", sidecar.call("compile_context", room="r", agent="sec", budget=220)["result"]["text"])
+        # A stamp counts only from a person whose departments cover the request.
+        person_stamp = lambda eid, parent, sender: {**stamp(eid, parent, "procurement", topic=parent), "sender": sender}  # noqa: E731
+        held = lambda eid: sidecar.call("commit", room="r", event=request(eid, "proc", "procurement", 52, topic=eid))["result"]["outcome"]  # noqa: E731
+        self.assertEqual(held("C1"), "held")
+        by_rin = sidecar.call("decide", room="r", request="C1", approved=True, stamp=person_stamp("S1", "C1", "p_rin"))["result"]
+        self.assertEqual((by_rin["outcome"], by_rin["reason"]), ("rejected", "insufficient authority scope"))
+        self.assertEqual(held("C2"), "held")
+        by_haruka = sidecar.call("decide", room="r", request="C2", approved=True, stamp=person_stamp("S2", "C2", "p_haruka"))["result"]
+        self.assertEqual(by_haruka["outcome"], "committed")
+
     def gate(self) -> Sidecar:
         sidecar = self.start()
         sidecar.call("configure_room", room="r", agents=GATE_AGENTS)

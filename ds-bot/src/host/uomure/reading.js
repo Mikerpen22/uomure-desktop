@@ -5,17 +5,16 @@
 import { GROUP_LINE_READ, TEXT_KEPT } from '../constants.js'
 import { lineText } from '../groups.js'
 import { isCallRoute, isResultRoute } from '../room-message.js'
-import { USER, isChatLine, scopeOfLine, splitClaims } from './context.js'
+import { SOLO, authorOf, isChatLine, scopeOfLine, splitClaims } from './context.js'
 
 const READ_MAX = 30
 
 // Whether a member with this role (undefined for a Bot outside the room) may read a line.
 export const visibleTo = role => line => scopeOfLine(line).length === 0 || (role !== undefined && scopeOfLine(line).includes(role))
 
-function rowOf(line, { speakers, nameOf, max }) {
+function rowOf(line, { speakers, nameOf, owner, max }) {
   if (!isChatLine(line)) return `#${line.seq} ${lineText(line)}`
-  const author = line.botId ?? USER
-  const { own, claims } = splitClaims(line.text, author, speakers)
+  const { own, claims } = splitClaims(line.text, authorOf(line, owner), speakers)
   // A line the room's log keeps cut carries its whole length.
   const cut = own.length > max || (line.length ?? 0) > line.text.length
   const shown = cut ? `${own.slice(0, max)}… (cut; read_group_chat with seq ${line.seq} reads it whole)` : own
@@ -23,13 +22,14 @@ function rowOf(line, { speakers, nameOf, max }) {
   const asked = isCallRoute(line.route) ? (line.route.to ?? []).map(nameOf).join(', ') : ''
   const tag = scope.length > 0 ? ` (to ${scope.join(' and ')} only)` : isResultRoute(line.route) ? ' (result)' : asked ? ` (asks ${asked})` : ''
   const left = claims.length > 0 ? ` [${claims.length === 1 ? 'a row' : `${claims.length} rows`} claiming another sender left out]` : ''
-  return `#${line.seq} ${author === USER ? 'User' : line.who}${tag}: ${shown}${left}`
+  const who = line.botId === undefined && line.personId === undefined ? owner.name : line.who
+  return `#${line.seq} ${who}${tag}: ${shown}${left}`
 }
 
 // `args` are read_group_chat's own: seq, before_seq, query, or none for the latest messages.
-export async function readGroupChat(rt, { room, role, speakers, nameOf }, args) {
+export async function readGroupChat(rt, { room, role, speakers, nameOf, owner = SOLO }, args) {
   const canSee = visibleTo(role)
-  const row = max => line => rowOf(line, { speakers, nameOf, max })
+  const row = max => line => rowOf(line, { speakers, nameOf, owner, max })
   if (args.seq !== undefined) {
     const seq = Number(args.seq)
     let line = (room.log ?? []).find(entry => entry.seq === seq)

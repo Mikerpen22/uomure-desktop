@@ -5,6 +5,9 @@
 // line in what the protocol renders, so a line break can never start a new speaker's line.
 // A member's line is an event of the kind its route makes it (see kindOf), and a person's
 // line sent to some departments is one event per department, scoped to it.
+// In team mode each person is a sender of their own: their lines carry their `personId`,
+// and their names are reserved like DS Bot's names for the user, so a member's row
+// "Rin: …" is a forged line too.
 // Also the token measure, and the rewrite that keeps a member's earlier room turns, which
 // held the room as it was then, from reaching the model again.
 import { USER_NAMES } from '../../shared/mentions.js'
@@ -30,11 +33,21 @@ export const roomRole = (room, botId) => (botId === room.admin ? 'admin' : 'memb
 // uomure_v2.types.count_tokens: UTF-8 bytes over four, rounded up; what the benchmark counted.
 export const countTokens = text => (text ? Math.max(1, Math.floor((Buffer.byteLength(text, 'utf8') + 3) / 4)) : 0)
 
-// Who a row can claim to be: the person, under the names DS Bot gives them, and each member.
-export const speakersOf = members => new Map([
-  ...USER_NAMES.map(name => [name, { id: USER, name: USER_LABEL }]),
+// The person DS Bot's "User" lines are: the single `user`, or in team mode the Host owner.
+export const SOLO = { id: USER, name: USER_LABEL }
+// A person's line in team mode whose sender is not known: never anyone's, so never signed.
+export const UNKNOWN_PERSON = 'p_unknown'
+
+// Who a row can claim to be: the owner, under the names DS Bot gives the user, each person
+// of the team, and each member.
+export const speakersOf = (members, { owner = SOLO, people = [] } = {}) => new Map([
+  ...USER_NAMES.map(name => [name, { id: owner.id, name: owner.name, human: true }]),
+  ...people.map(person => [person.name.trim().toLowerCase(), { id: person.id, name: person.name, human: true }]),
   ...members.map(bot => [bot.name.trim().toLowerCase(), { id: bot.id, name: bot.name }]),
 ])
+
+// Who wrote a line: a member's id, a person's, or for a line without one, the owner.
+export const authorOf = (line, owner = SOLO) => line.botId ?? line.personId ?? owner.id
 
 // A line's text as the author's own words and the stretches that claim another sender: each
 // runs from a row that starts with that sender's name and a colon to the next named row.
@@ -85,31 +98,34 @@ const unscopeIds = text => text.replace(/(G\d+)~[^~\s]*~/g, '$1')
 
 const summaryOf = (who, own) => `${who}: ${own}`.slice(0, SUMMARY_MAX)
 
-// A user line opens a round; members' lines belong to the round they answer. `names` turns
-// a member id into its name, for a call's summary.
-export function eventsOf(room, lines, round = 0, speakers = speakersOf([])) {
+// A person's line opens a round; members' lines belong to the round they answer. `names`
+// turns a member id into its name, for a call's summary. `owner` is who a person's line
+// without a `personId` came from (a line from before team mode, or with it off).
+export function eventsOf(room, lines, round = 0, speakers = speakersOf([]), owner = SOLO) {
   const names = new Map([...speakers.values()].map(who => [who.id, who.name]))
+  const humans = new Set([owner.id, UNKNOWN_PERSON, ...[...speakers.values()].filter(who => who.human).map(who => who.id)])
   let current = round
   const events = []
   for (const line of lines) {
     if (!isChatLine(line)) continue
-    const sender = line.botId ?? USER
-    if (sender === USER) current += 1
-    const kind = sender === USER ? 'human_directive' : kindOf(line.route)
-    const shape = id => (id === USER
-      ? { sender: USER, role: 'human', kind: 'human_directive' }
+    const human = line.botId === undefined
+    const sender = authorOf(line, owner)
+    if (human) current += 1
+    const kind = human ? 'human_directive' : kindOf(line.route)
+    const shape = id => (humans.has(id)
+      ? { sender: id, role: 'human', kind: 'human_directive' }
       : { sender: id, role: roomRole(room, id), kind })
     const at = { round: Math.max(current, 1), topic: TOPIC }
     const { own, claims } = splitClaims(unscopeIds(line.text), sender, speakers)
     if (own !== '') {
-      const who = sender === USER ? USER_LABEL : line.who
+      const who = !human ? line.who : line.personId === undefined ? owner.name : line.who
       const payload = `${who}: ${own}`
       const head = own.split(BREAK)[0]
       const asked = (line.route?.to ?? []).map(id => names.get(id)).filter(Boolean)
       const summary = kind === 'claim' && asked.length > 0 ? summaryOf(`${who} asks ${asked.join(', ')}`, head)
         : kind === 'artifact' || kind === 'claim' ? summaryOf(who, head) : undefined
-      const base = { id: `G${line.seq}`, ...at, ...shape(sender), payload, ...(summary === undefined ? {} : { summary }) }
-      const scope = sender === USER ? scopeOfLine(line) : []
+      const base = { id: `G${line.seq}`, ...at, ...shape(sender), payload, ...(summary === undefined ? {} : { summary }), ...(sender === UNKNOWN_PERSON ? { signed: false } : {}) }
+      const scope = human ? scopeOfLine(line) : []
       if (scope.length === 0) events.push(base)
       else for (const role of scope) events.push({ ...base, id: scopedId(base.id, role), scope: role })
     }

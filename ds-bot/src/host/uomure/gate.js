@@ -66,12 +66,13 @@ export const requestEvent = (record, senderRole) => ({
 
 export const stampIdOf = id => `S${id.slice(1)}`
 
-// A person's stamp: their own commit on the held request's topic, with no amount, because in
-// this milestone the one person in a room can approve any amount.
-export const stampEvent = record => ({
+// A person's stamp: their own commit on the held request's topic, with no amount, because
+// the one person who answers approvals (the user, or in team mode the Host owner, until
+// approvals are routed to people) can approve any amount.
+export const stampEvent = (record, by = PERSON) => ({
   id: stampIdOf(record.id),
   round: record.round,
-  sender: PERSON,
+  sender: by,
   role: 'human',
   kind: 'commit_request',
   topic: record.topic,

@@ -1,3 +1,4 @@
+// Modified for uomure: the follow handler is also rt.sessionFollow, for the uomure Gateway.
 // A Session's log for a window that draws the conversation itself (the desktop app's own
 // interface): DSH's `follow` and `page`, passed on through ds-bot's own channel so the
 // window never calls DSH's services. Alongside DS Bot's mention refs, the frames carry an opening
@@ -154,7 +155,7 @@ export function install(rt) {
     path: SESSION_ROUTE,
     methods: ['GET'],
     requestBody: 'buffered',
-    fetch: async (request) => {
+    fetch: rt.sessionFollow = async (request) => {
       const query = new URL(request.url).searchParams
       let follow
       try {

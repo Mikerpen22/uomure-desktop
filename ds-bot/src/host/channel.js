@@ -1,4 +1,4 @@
-// Modified for uomure: no GitHub star count, so no repo-stars request; upload errors name uomure; uomure-* endpoints go to host/uomure.
+// Modified for uomure: no GitHub star count, so no repo-stars request; upload errors name uomure; uomure-* endpoints go to host/uomure; the request handler is rt.botHandle, for the uomure Gateway, and uomure-* endpoints learn who asks.
 // Client channel: the team view the browser renders, and the POST /api/bot endpoints.
 import { randomUUID } from 'node:crypto'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -1670,7 +1670,7 @@ export function install(rt) {
             await rt.load()
             return ok(await rt.computerEndpoint(endpoint.slice('computer-'.length), body, signal))
           }
-          if (endpoint.startsWith('uomure-')) return ok(await rt.uomureEndpoint(endpoint.slice('uomure-'.length), body))
+          if (endpoint.startsWith('uomure-')) return ok(await rt.uomureEndpoint(endpoint.slice('uomure-'.length), body, { remote, person: meta?.person }))
           if (endpoint.startsWith('plugins-')) {
             return ok(await rt.pluginEndpoint(endpoint.slice('plugins-'.length), body, signal))
           }
@@ -1695,6 +1695,7 @@ export function install(rt) {
 
   rt.channelCall = handle
   rt.phoneServe((endpoint, payload, signal) => handle(endpoint, payload, signal, { remote: true, ownerComposer: true }))
+  rt.botHandle = handle
 
   const ownerPrompts = new Map()
   const forgetOwnerPrompt = (sid, requestId) => {

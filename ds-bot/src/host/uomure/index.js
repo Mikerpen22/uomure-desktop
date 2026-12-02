@@ -7,7 +7,9 @@
 // wakes, and without the protocol a uomure room waits instead of falling back to DS Bot's.
 // M3b: members see each other's results and calls but not their chatter, a person can
 // send a message to some departments only, read_group_chat follows both rules, and the
-// panel's lens shows what each member read on its latest turn.
+// panel's lens shows what each member read on its latest turn. M4a: in team mode people
+// sign in through the uomure Gateway (team.js); each person's lines carry their personId
+// and name, each person is a human agent of their own, and their names are reserved.
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -16,7 +18,7 @@ import { ROLE_MAX } from '../constants.js'
 import { unpackedPath } from '../goal-skills.js'
 import { roomInvite } from '../room-message.js'
 import { serviceOf } from '../services.js'
-import { CONTEXT_BUDGET, USER, eventsOf, isChatLine, roomHistory, roomRole, speakersOf } from './context.js'
+import { CONTEXT_BUDGET, SOLO, UNKNOWN_PERSON, USER, eventsOf, isChatLine, roomHistory, roomRole, speakersOf } from './context.js'
 import {
   COMMIT_DESCRIPTION, COMMIT_EVIDENCE, COMMIT_PARAMETERS, COMMIT_TOOL, DEFAULT_UNIT,
   approvalLines, cleanUnit, gateLines, parseCommitArgs, reasonKind, reply, requestEvent, stampEvent,
@@ -25,6 +27,7 @@ import { lensOf } from './lens.js'
 import { findPython } from './python.js'
 import { readGroupChat } from './reading.js'
 import { createSidecar } from './sidecar.js'
+import { createTeam } from './team.js'
 import { closeWithdrawnWaits } from './waits.js'
 
 export const PROTOCOL = 'uomure'
@@ -47,6 +50,8 @@ const ROOM_EMPTY = 'uomure has nothing from the group for you yet.'
 const SYNC_BATCH = 1000
 // Messages whose departments are remembered from when they were sent until they are logged.
 const SENT_KEPT = 256
+// Messages whose sender is remembered until they are logged: enough for every room's queue.
+const SENDERS_KEPT = 4096
 
 const isOn = room => room?.protocol === PROTOCOL
 
@@ -61,17 +66,28 @@ export const limitOf = (room, botId) => settingsOf(room).bots?.[botId]?.limit ??
 // `org` is everyone's scope, never a department.
 const departmentsOf = (room, members) => [...new Set(members.map(bot => roleOf(room, bot)).filter(role => role !== '' && role !== 'org'))]
 
-function agentsOf(room, members) {
+// `people` is the team in team mode, else empty: then the one person, `user`, is the human.
+export function agentsOf(room, members, people = []) {
   const roles = new Set([...members.map(bot => roleOf(room, bot)), ...recordsOf(room).map(record => record.role)])
   roles.delete('')
+  // Until approvals are routed to people, the one who answers them (the user, or the Host
+  // owner) can stamp a commit for any role the room's members hold or held.
+  const humans = people.length === 0
+    ? [{ id: USER, role: 'human', human: true, scopes: ['org', ...roles] }]
+    : people.map(person => ({
+      id: person.id,
+      role: 'human',
+      human: true,
+      scopes: ['org', ...new Set([...person.departments, ...(person.hostOwner ? roles : [])])],
+      mandate: person.limit,
+    }))
   return [
     ...members.map((bot) => {
       const role = roleOf(room, bot)
       const limit = limitOf(room, bot.id)
       return { id: bot.id, role: roomRole(room, bot.id), scopes: role === '' ? ['org'] : ['org', role], ...(limit > 0 ? { mandate: limit } : {}) }
     }),
-    // The one person in a room can stamp a commit for any role its members hold or held.
-    { id: USER, role: 'human', human: true, scopes: ['org', ...roles] },
+    ...humans,
   ]
 }
 
@@ -117,9 +133,20 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   // The departments each person's message was sent to, by message id, from the moment it
   // reached the room's Session: the selector may change before the message is logged.
   const sent = new Map()
+  // The person each message came from in team mode, by message id, from the same moment.
+  const senders = new Map()
 
   const membersOf = room => room.members.map(id => rt.botOf(id)).filter(Boolean)
-  const roomEvents = (room, lines, round) => eventsOf(room, lines, round, speakersOf(membersOf(room)))
+  // Set below, once `save` is: the people, the Gateway and the admin endpoints.
+  let team
+  const teamPeople = () => (team?.on() ? team.people.people() : [])
+  // Who a person's line without a personId is, and who stamps approvals.
+  const ownerOf = () => {
+    const owner = team?.on() ? team.people.hostOwner() : undefined
+    return owner === undefined ? SOLO : { id: owner.id, name: owner.name }
+  }
+  const speakersFor = room => speakersOf(membersOf(room), { owner: ownerOf(), people: teamPeople() })
+  const roomEvents = (room, lines, round) => eventsOf(room, lines, round, speakersFor(room), ownerOf())
   const ingest = async (room, events) => {
     const result = await sidecar.call('ingest', { room: room.id, events })
     if (result.unauthenticated?.length > 0) dropped.set(room.id, new Set([...dropped.get(room.id) ?? [], ...result.unauthenticated]))
@@ -148,7 +175,9 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     return save(room, { commits: known ? records.map(item => (item.id === record.id ? record : item)) : [...records, record] })
   }
 
-  const configure = room => sidecar.call('configure_room', { room: room.id, agents: agentsOf(room, membersOf(room)) })
+  team = createTeam(rt, { isOn, settingsOf, save })
+
+  const configure = room => sidecar.call('configure_room', { room: room.id, agents: agentsOf(room, membersOf(room), teamPeople()) })
 
   // A room the sidecar has not seen, or lost, gets its whole log again, then every commit
   // the gate decided. A request a person was asked about before uomure restarted lost its
@@ -167,7 +196,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
         room: room.id,
         event: requestEvent(record, roomRole(room, record.bot)),
         outcome: REPLAYED[record.outcome],
-        ...(record.outcome === 'committed' ? { stamp: stampEvent(record) } : {}),
+        ...(record.outcome === 'committed' ? { stamp: stampEvent(record, ownerOf().id) } : {}),
       })
     }
     configured.add(room.id)
@@ -273,27 +302,50 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   // The departments a person's line in a uomure room goes to, as DS Bot logs it: those the
   // selector showed when the message reached the room's Session, else those it shows now.
   // A department no member holds any more stays: the message then reaches nobody, never everyone.
+  // The selector is the Host owner's: a teammate's message goes to everyone until people
+  // pick their own departments (M4b).
   function scopeOf(room, line) {
     if (!isOn(room) || line.botId !== undefined || line.kind !== undefined) return {}
+    const sender = senders.get(line.messageId)
+    if (sender !== undefined && sender.id !== ownerOf().id) return {}
     const scope = sent.get(line.messageId) ?? settingsOf(room).audience ?? []
     return scope.length > 0 ? { scope } : {}
   }
-  // A logged line takes its departments onto its record; the person's chat shows them on
-  // the message, which it finds by the message's event number in the room's Session.
+  // In team mode a person's line names its person: the one who sent it through the Gateway,
+  // else the Host owner. Its `who` is their name, which every window and member reads.
+  // A message whose sender was not seen arriving (it waited across a restart) is from an
+  // unknown person, never the Host owner: the protocol gets it unsigned and drops it.
+  function personOf(room, line) {
+    if (!team.on() || line.botId !== undefined || line.kind !== undefined) return {}
+    const person = senders.get(line.messageId)
+    senders.delete(line.messageId)
+    return person === undefined ? { personId: UNKNOWN_PERSON, who: 'Someone' } : { personId: person.id, who: person.name }
+  }
+  // A logged line takes its departments and its person onto its record; the chat shows
+  // them on the message (the lock, the sender's name), which it finds by the message's
+  // event number in the room's Session.
+  const remember = (room, field, key, value) => {
+    const kept = Object.entries(settingsOf(room)[field] ?? {}).slice(-(SENT_KEPT - 1))
+    room.uomure = { ...settingsOf(room), [field]: Object.fromEntries([...kept, [key, value]]) }
+  }
   function scopeLine(room, line) {
-    const scoped = scopeOf(room, line)
+    const scoped = { ...scopeOf(room, line), ...personOf(room, line) }
     const key = Number.isInteger(line.eventSeq) ? `${line.eventSession ?? room.id}:${line.eventSeq}` : line.messageId
-    if (scoped.scope !== undefined && key !== undefined) {
-      const kept = Object.entries(settingsOf(room).sentTo ?? {}).slice(-(SENT_KEPT - 1))
-      room.uomure = { ...settingsOf(room), sentTo: Object.fromEntries([...kept, [key, scoped.scope]]) }
-    }
+    if (key === undefined) return scoped
+    if (scoped.scope !== undefined) remember(room, 'sentTo', key, scoped.scope)
+    if (scoped.personId !== undefined && scoped.personId !== UNKNOWN_PERSON && isOn(room)) remember(room, 'sentBy', key, scoped.who)
     return scoped
   }
   const noteSent = ({ agent, message } = {}) => {
     const room = rt.roomOf(agent?.id ?? agent?.session?.id)
-    if (!isOn(room) || message?.source?.kind !== 'user') return
+    if (message?.source?.kind !== 'user' || room === undefined) return
+    const ids = new Set([message.id, message.messageId].filter(key => typeof key === 'string'))
+    const person = team.senderOf(message.source.rpcId)
+    if (person !== undefined) for (const id of ids) senders.set(id, person)
+    while (senders.size > SENDERS_KEPT) senders.delete(senders.keys().next().value)
+    if (!isOn(room)) return
     const audience = settingsOf(room).audience ?? []
-    for (const id of new Set([message.id, message.messageId].filter(key => typeof key === 'string'))) sent.set(id, audience)
+    for (const id of ids) sent.set(id, audience)
     while (sent.size > SENT_KEPT) sent.delete(sent.keys().next().value)
   }
 
@@ -328,11 +380,18 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   // The listener that notes which departments a message was sent to is added then too.
   const rewritten = new WeakSet()
   let watching = false
+  let noting = false
+  // Also from the moment team mode is on, for every room's messages.
+  const watchSent = () => {
+    if (noting) return
+    noting = true
+    rt.ctx?.on?.('agent/inbox/inserted', noteSent)
+  }
   const watchRequests = () => {
     if (watching) return
     watching = true
     rt.ctx?.on?.('llm/stream', rewriteRequest, { prepend: true })
-    rt.ctx?.on?.('agent/inbox/inserted', noteSent)
+    watchSent()
   }
   function rewriteRequest(options, next) {
     if (rt.isCacheAffinityRewritten?.(options) || rewritten.has(options.messages) || !Array.isArray(options.messages)) return next()
@@ -372,7 +431,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
       await sidecar.call('decide', { room: room.id, request: record.id, approved: false })
       return { ...record, outcome: 'kept', reason: answer, decided: answer }
     }
-    const result = await sidecar.call('decide', { room: room.id, request: record.id, approved: true, stamp: stampEvent(record) })
+    const result = await sidecar.call('decide', { room: room.id, request: record.id, approved: true, stamp: stampEvent(record, ownerOf().id) })
     if (result.outcome === 'committed') return { ...record, outcome: 'committed', decided: 'approved' }
     const kind = reasonKind(result.reason)
     return { ...record, outcome: 'kept', reason: kind, decided: 'approved', ...(kind === 'other' ? { note: String(result.reason).slice(0, 200) } : {}) }
@@ -435,7 +494,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   const lensFor = (room, bot) => {
     const compiled = lenses.get(`${room.id}:${bot.id}`)
     if (compiled === undefined) return null
-    const nameOf = id => (id === USER ? 'you' : rt.botOf(id)?.name ?? 'A former member')
+    const nameOf = id => (id === USER || id === ownerOf().id ? 'you' : rt.botOf(id)?.name ?? team.people.person(id)?.name ?? 'A former member')
     const recordOf = id => recordsOf(room).find(record => record.id === id)
     return lensOf({ compiled, nameOf, recordOf, tokens: tokens.get(`${room.id}:${bot.id}`) })
   }
@@ -485,8 +544,24 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     scheduleRefresh(room)
   })
 
-  async function endpoint(name, body) {
+  // Team mode changes who every human line is from: each uomure room is sent again whole.
+  const resyncAll = () => {
+    for (const room of Object.values(rt.state?.rooms ?? {}).filter(isOn)) {
+      configured.delete(room.id)
+      if (sidecar?.available) enqueue(room, () => sidecar.call('drop_room', { room: room.id }))
+      scheduleRefresh(room)
+    }
+  }
+
+  async function endpoint(name, body, meta) {
     await rt.load()
+    const wasOn = team.on()
+    const managed = await team.endpoint(name, body ?? {}, meta)
+    if (managed !== undefined) {
+      if (team.on()) watchSent()
+      if (team.on() !== wasOn) resyncAll()
+      return managed
+    }
     // Whether DS Bot's Anthropic provider can be added on a key the Host already has.
     if (name === 'anthropic') {
       const keyed = (process.env.ANTHROPIC_API_KEY ?? '').trim() !== ''
@@ -528,6 +603,8 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   const offersCommit = id => isOn(rt.roomOf(rt.groupOwners?.get(id)?.roomId))
 
   rt.uomureEndpoint = endpoint
+  // The team: for checks.
+  rt.uomureTeam = team
   rt.uomure = {
     isOn,
     beforeRound,
@@ -548,7 +625,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     readGroupChat: (room, readerId, args) => {
       const members = membersOf(room)
       const reader = members.find(bot => bot.id === readerId)
-      return readGroupChat(rt, { room, role: reader === undefined ? undefined : roleOf(room, reader), speakers: speakersOf(members), nameOf }, args)
+      return readGroupChat(rt, { room, role: reader === undefined ? undefined : roleOf(room, reader), speakers: speakersFor(room), nameOf, owner: ownerOf() }, args)
     },
     scopeKey: id => (offersCommit(id) ? ':uomure' : ''),
     view: viewOf,
@@ -558,4 +635,9 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     sidecar: () => sidecar,
   }
   rt.ctx?.effect?.(() => () => sidecar?.stop(), 'uomure: sidecar')
+  // The Gateway listens while team mode is on, once the team is loaded.
+  rt.ctx?.effect?.(() => {
+    void rt.load?.().then(() => { if (team.on()) watchSent(); return team.reconcile() }, error => rt.warn('uomure: %s', error?.message ?? error))
+    return () => team.stop()
+  }, 'uomure: gateway')
 }

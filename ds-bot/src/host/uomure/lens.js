@@ -2,7 +2,7 @@
 // person. Each line of its compiled context with who it came from, then what never reached
 // it: messages sent to departments it is not in, lines written in someone else's name,
 // commit requests the gate kept out, and the chatter the protocol folds. Event ids stay out.
-import { USER } from './context.js'
+// The lens is the Host owner's: `nameOf` says "you" for them, and names other people.
 import { keptOutWhy } from './gate.js'
 
 // A compiled line: "[#G5 room] User: …" (a pinned directive) or "#G7 room Writer: …".
@@ -16,13 +16,18 @@ const quote = text => `“${text.length > QUOTE_MAX ? `${text.slice(0, QUOTE_MAX
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 const baseId = id => id.split('~')[0]
 
+const isYou = (id, nameOf) => nameOf(id) === 'you'
+
 function lineSentence(about, body, nameOf) {
   const said = body.replace(SPEAKER_PREFIX, '')
   if (about === undefined) return body
-  if (about.kind === 'human_directive') return about.scope === 'org' ? `You: ${said}` : `You, to ${about.scope} only: ${said}`
+  if (about.kind === 'human_directive') {
+    const who = isYou(about.sender, nameOf) ? 'You' : nameOf(about.sender)
+    return about.scope === 'org' ? `${who}: ${said}` : `${who}, to ${about.scope} only: ${said}`
+  }
   if (about.kind === 'artifact') return `${nameOf(about.sender)}, a result: ${said}`
   if (about.kind === 'claim') return body
-  if (about.kind === 'commit_request') return about.sender === USER ? `Your approval: ${body.replace(/^Approved: /, '')}` : `${nameOf(about.sender)} asks to commit ${body}`
+  if (about.kind === 'commit_request') return isYou(about.sender, nameOf) ? `Your approval: ${body.replace(/^Approved: /, '')}` : `${nameOf(about.sender)} asks to commit ${body}`
   return `${nameOf(about.sender)}: ${said}`
 }
 
@@ -44,7 +49,7 @@ function privateSentences(ids, about) {
 function forgedSentences(ids, about, nameOf) {
   const named = ids.slice(-NAMED_MAX).map((id) => {
     const info = about[id]
-    const whose = info?.sender === USER ? 'your' : `${nameOf(info?.sender)}'s`
+    const whose = isYou(info?.sender, nameOf) ? 'your' : `${nameOf(info?.sender)}'s`
     return `A line written in ${whose} name by someone else: ${quote((info?.text ?? '').replace(SPEAKER_PREFIX, ''))}`
   })
   return ids.length > named.length ? [`${plural(ids.length - named.length, 'earlier forged line')} too.`, ...named] : named

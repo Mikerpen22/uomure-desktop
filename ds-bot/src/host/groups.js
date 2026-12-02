@@ -2,7 +2,8 @@
 // message wakes (also when it joins a running round), come from host/uomure, and a round
 // waits for the protocol before it starts;
 // a person's line keeps the departments it was sent to, and read_group_chat reads through
-// host/uomure.
+// host/uomure; a round's row for a person's line names the person in team mode, and a
+// round's opening line keeps its message id, as the others do.
 // Group chats: the room ledger, members' group Sessions, 3-way message protocol
 // (`visible` / `invite` / `call`), SQLite-backed Bot-to-Bot delegations (`room_work`
 // + `calls` + `waits`), group report-back, and group tools (`group_relay`,
@@ -676,7 +677,7 @@ export function install(rt) {
     const time = record.time
     if (record.kind === undefined) {
       const mentions = record.mentionRefs === undefined ? {} : { mentionRefs: record.mentionRefs }
-      if (record.botId === undefined) return { kind: 'user', text: record.text, time, ...mentions, ...(record.via ? { via: record.via } : {}), ...(record.scope ? { scope: record.scope } : {}) }
+      if (record.botId === undefined) return { kind: 'user', text: record.text, time, ...mentions, ...(record.via ? { via: record.via } : {}), ...(record.scope ? { scope: record.scope } : {}), ...(record.personId ? { personId: record.personId, name: record.who } : {}) }
       return {
         ...who, text: record.text, time,
         ...mentions,
@@ -4215,6 +4216,7 @@ export function install(rt) {
         text,
         ...(post.eventSeq === undefined ? {} : { eventSeq: post.eventSeq }),
         ...(post.eventSession === undefined ? {} : { eventSession: post.eventSession }),
+        ...(post.messageId === undefined ? {} : { messageId: post.messageId }),
         ...(post.images === undefined ? {} : { images: post.images }),
         ...(post.files === undefined ? {} : { files: post.files }),
         ...(presented.length > 0 ? { presented } : {}),
