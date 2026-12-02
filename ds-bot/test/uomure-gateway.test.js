@@ -10,10 +10,11 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { createAudit, verifyAudit } from '../src/host/uomure/audit.js'
 import { createGateway } from '../src/host/uomure/gateway/index.js'
+import { personState } from '../src/host/uomure/gateway/view.js'
 import { LIMITS } from '../src/host/uomure/gateway/limits.js'
 import { createPeople } from '../src/host/uomure/people.js'
 
-function setup(t, { follow } = {}) {
+function setup(t) {
   const dir = mkdtempSync(join(tmpdir(), 'uomure-gateway-'))
   writeFileSync(join(dir, 'index.html'), '<!doctype html><title>uomure</title>')
   const people = createPeople({ dir })
@@ -33,13 +34,15 @@ function setup(t, { follow } = {}) {
       if (endpoint === 'state') return { ok: true, value: { revision: 3, rooms: [{ id: 'r_deal', name: 'Deal', members: ['b_chief'] }, { id: 'r_board', name: 'Board', members: ['b_cfo'] }], bots: [{ id: 'b_chief', name: 'Chief', instructions: 'secret prompt' }, { id: 'b_cfo', name: 'CFO' }], prefs: { theme: 'dark' }, secrets: [{ name: 'OPENAI_API_KEY' }] } }
       return { ok: true, value: { endpoint } }
     },
-    follow: follow ?? (async () => new Response('event: frame\ndata: {}\n\n', { headers: { 'content-type': 'text/event-stream' } })),
+    shape: async (endpoint, _payload, value, { person, area }) => (endpoint === 'state' ? personState(value, { rooms: area.rooms, person }) : value),
+    // The member in the deal answers a thread the person can read; another one there does not.
+    streams: data => data.sessionId === 's_chief_in_deal',
     subscribe: (listener) => { listeners.add(listener); listener('hello', { revision: 3, notice: { text: 'the owner\'s phone' } }); return () => listeners.delete(listener) },
     reach: () => ({
       rooms: new Set(channels),
       roomOf: id => (channels.has(deal.id) && (id === deal.id || id === 's_deal') ? deal : undefined),
       seesBot: id => deal.members.includes(id),
-      roomOfSession: id => (id === 's_deal' || id === 's_chief_in_deal' ? deal : undefined),
+      roomOfSession: id => (['s_deal', 's_chief_in_deal', 's_other_in_deal'].includes(id) ? deal : undefined),
     }),
     noteRequest: (requestId, personId) => notes.set(requestId, personId),
   })
@@ -164,7 +167,7 @@ test('the feed carries only the person\'s channels, and revoking the token close
   const { port, cookie, listeners, people, gateway, tokenId, bot } = await joined(t)
   const feed = await http(port, { path: '/api/bot/feed', headers: { cookie } })
   assert.equal(feed.status, 200)
-  for (const [event, data] of [['room', { roomId: 'r_board' }], ['room', { roomId: 'r_deal' }], ['message', { botId: 'b_chief' }], ['stream', { sessionId: 's_cfo' }], ['stream', { sessionId: 's_chief_in_deal', text: 'drafting' }], ['notice', { text: 'phone' }]]) {
+  for (const [event, data] of [['room', { roomId: 'r_board' }], ['room', { roomId: 'r_deal' }], ['message', { botId: 'b_chief' }], ['stream', { sessionId: 's_cfo' }], ['stream', { sessionId: 's_other_in_deal', text: 'Finance figures' }], ['stream', { sessionId: 's_chief_in_deal', text: 'drafting' }], ['notice', { text: 'phone' }]]) {
     for (const listener of listeners) listener(event, data)
   }
   await new Promise(resolve => setTimeout(resolve, 50))
@@ -181,28 +184,9 @@ test('the feed carries only the person\'s channels, and revoking the token close
   assert.equal((await bot('state', {})).status, 401)
 })
 
-test('an open follow closes when the person loses the channel', async (t) => {
-  const env = setup(t, { follow: async () => new Response(new ReadableStream({ start() {} }), { headers: { 'content-type': 'text/event-stream' } }) })
-  const { port, url } = await env.gateway.start({ port: 0 })
-  const rin = env.people.addPerson({ name: 'Rin', limit: 1 })
-  const { token } = await env.people.mintToken(rin.id)
-  const res = await http(port, { method: 'POST', path: '/uomure/session', body: { token }, headers: { origin: url, 'content-type': 'application/json' } })
-  const cookie = res.headers['set-cookie'][0].split(';')[0]
-  const follow = await http(port, { path: '/api/bot/session?id=s_deal', headers: { cookie } })
-  assert.equal(follow.status, 200)
-  env.gateway.recheck()
-  env.channels.clear()
-  env.gateway.recheck()
-  await follow.ended
-})
-
-test('a channel\'s Session follow is served for the person\'s channels only', async (t) => {
+test('a channel\'s raw Session is not served to a person', async (t) => {
   const { port, cookie } = await joined(t)
-  assert.equal((await http(port, { path: '/api/bot/session?id=s_other', headers: { cookie } })).status, 403)
-  const follow = await http(port, { path: '/api/bot/session?id=s_deal', headers: { cookie } })
-  assert.equal(follow.status, 200)
-  await follow.ended
-  assert.match(follow.read(), /event: frame/)
+  assert.equal((await http(port, { path: '/api/bot/session?id=s_deal', headers: { cookie } })).status, 403)
 })
 
 test('rate limits: failed sign-ins per token and overall, requests per session, sends per person', async (t) => {

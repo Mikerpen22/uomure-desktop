@@ -17,7 +17,7 @@ export const DEFAULT_PORT = 17841
 const refused = message => Object.assign(new Error(message), { code: 'bot/refused' })
 const invalid = message => Object.assign(new Error(message), { code: 'bot/invalid' })
 
-export function createTeam(rt, { isOn, settingsOf, save, uiDir = () => process.env.DS_BOT_UI_DIR || undefined, makeGateway = createGateway } = {}) {
+export function createTeam(rt, { isOn, settingsOf, save, sight, uiDir = () => process.env.DS_BOT_UI_DIR || undefined, makeGateway = createGateway } = {}) {
   const dir = join(rt.home, 'uomure')
   const people = createPeople({ dir })
   const audit = createAudit({ dir })
@@ -42,6 +42,7 @@ export function createTeam(rt, { isOn, settingsOf, save, uiDir = () => process.e
     const bots = new Set([...rooms].flatMap(id => rt.roomOf(id)?.members ?? []))
     return {
       rooms,
+      departments: person.departments,
       roomOf: own,
       seesBot: id => bots.has(id),
       // A live reply in one of the person's channels: the channel's Session or a member's in it.
@@ -53,7 +54,8 @@ export function createTeam(rt, { isOn, settingsOf, save, uiDir = () => process.e
     people,
     audit,
     handle: (...args) => rt.botHandle(...args),
-    follow: request => rt.sessionFollow(request),
+    shape: (...args) => sight.shape(...args),
+    streams: (...args) => sight.streams(...args),
     subscribe: listener => rt.subscribeFeed(listener),
     reach,
     noteRequest: (requestId, personId) => {

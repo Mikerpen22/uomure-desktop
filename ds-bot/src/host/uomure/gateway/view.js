@@ -15,15 +15,36 @@ const EMPTY = {
 
 const pick = (value, fields) => Object.fromEntries(fields.filter(key => value[key] !== undefined).map(key => [key, value[key]]))
 
-// A uomure channel's settings without other people's choices: the department selector
-// and the record of who each private message went to stay with the owner (M4b).
-const roomOf = (room) => {
-  const { audience: _a, sentTo: _s, ...uomure } = room.uomure ?? {}
-  return { ...pick(room, ROOM_FIELDS), ...(room.uomure === undefined ? {} : { uomure }) }
+// Whether someone in these departments may read a line sent to `scope` (none: everyone).
+export const canRead = (departments, scope) => scope.length === 0 || scope.some(role => departments.includes(role))
+const readable = (person, scope) => canRead(person.departments, scope)
+const roleScope = role => (role === '' || role === 'org' || role === undefined ? [] : [role])
+const only = (entries, keep) => Object.fromEntries(Object.entries(entries ?? {}).filter(keep))
+
+// A uomure channel's settings as the person sees them: their own department selector; the
+// lock and the sender only on messages they can read; commits only of their departments;
+// nothing of other people's selectors or of the threads' departments. The channel's preview
+// is its latest line, or "Finance only" when that is a line they cannot read.
+function roomOf(room, person, last) {
+  const { audience: _a, audiences, sentTo, sentBy, threads: _t, thread: _c, commits, ...uomure } = room.uomure ?? {}
+  const seen = only(sentTo, ([, scope]) => readable(person, scope))
+  const shown = room.uomure === undefined ? {} : {
+    uomure: {
+      ...uomure,
+      audience: audiences?.[person.id] ?? [],
+      sentTo: seen,
+      sentBy: only(sentBy, ([key]) => sentTo?.[key] === undefined || seen[key] !== undefined),
+      ...(commits === undefined ? {} : { commits: commits.filter(record => readable(person, roleScope(record.role))) }),
+    },
+  }
+  const scope = Array.isArray(last?.scope) ? last.scope : []
+  const preview = room.preview === undefined || readable(person, scope) ? {} : { preview: `${scope.join(' and ')} only` }
+  return { ...pick(room, ROOM_FIELDS), ...preview, ...shown }
 }
 
-// `value` is what DS Bot's `state` endpoint answered; `rooms` the ids of the person's channels.
-export function personState(value, { rooms, person }) {
+// `value` is what DS Bot's `state` endpoint answered; `rooms` the ids of the person's
+// channels; `lastLine(id)` a channel's latest line.
+export function personState(value, { rooms, person, lastLine = () => undefined }) {
   if (value === null || typeof value !== 'object') return value
   const own = (value.rooms ?? []).filter(room => rooms.has(room.id))
   const bots = new Set(own.flatMap(room => room.members ?? []))
@@ -34,7 +55,7 @@ export function personState(value, { rooms, person }) {
       // The window draws these Bots in the channels; their own chats are not the person's, so
       // the sidebar does not list them.
       bots: (value.bots ?? []).filter(bot => bots.has(bot.id)).map(bot => ({ ...pick(bot, BOT_FIELDS), hidden: true })),
-      rooms: own.map(roomOf),
+      rooms: own.map(room => roomOf(room, person, lastLine(room.id))),
       mainBotId: null,
       prefs: {},
     }),
@@ -43,11 +64,12 @@ export function personState(value, { rooms, person }) {
 }
 
 // Which live-feed events reach a person. `revision` and `live` only say "ask again"; the
-// rest name a Session or channel, which must be one of theirs. A Bot's own chat entries
+// rest name a Session or channel, which must be one of theirs, and a member's live text
+// must answer a thread the person can read (`streams`). A Bot's own chat entries
 // (`message`) and notices for the owner's phone never do.
-export function feedEvent(event, data, { roomOfSession, rooms }) {
+export function feedEvent(event, data, { roomOfSession, rooms }, streams = () => false) {
   if (event === 'hello' || event === 'revision' || event === 'live') return true
   if (event === 'room') return rooms.has(data?.roomId)
-  if (event === 'stream') return roomOfSession(data?.sessionId) !== undefined
+  if (event === 'stream') return roomOfSession(data?.sessionId) !== undefined && streams(data)
   return false
 }
