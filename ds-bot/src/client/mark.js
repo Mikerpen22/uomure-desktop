@@ -239,7 +239,8 @@ export const BotAvatar = memo(function BotAvatar({ bot, size, state = 'idle', ma
   && a.pokeable === b.pokeable, 'BotAvatar')
 
 // A group avatar fits its size × size square by default, so it lines up with single Bots' marks:
-// two characters overlap so the pair spans the square. `row` lines up to three in a short
+// two characters, each 0.6 of its side, overlap so the pair spans the square; at two thirds the
+// ring left the second only a crescent. `row` lines up to three in a short
 // overlapping row and counts the rest, where nothing lines up beside it. Neither shrinks a
 // character to a quarter, as a 2×2 grid did.
 const FIT_SEATS = 2
@@ -282,7 +283,7 @@ export const RoomAvatar = memo(function RoomAvatar({ room, roster, size = 36, ro
   const people = members.length === 1 ? [members[0], null] : members
   if (people.length === 0) return h(BotMark, { size })
   const shown = people.slice(0, row ? ROW_SEATS : FIT_SEATS)
-  const face = row ? clusterFace(size) : Math.round(size * 2 / 3)
+  const face = row ? clusterFace(size) : Math.round(size * 0.6)
   const step = row ? Math.round(face * 0.75) : size - face
   // Each face after the first cuts a ring around the one before it out of itself, so the leading
   // face, usually the admin, stays whole and the overlap reads on any background.

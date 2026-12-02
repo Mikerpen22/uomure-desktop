@@ -29825,7 +29825,7 @@ var RoomAvatar = memo(function RoomAvatar2({ room: room2, roster, size = 36, row
   const people = members.length === 1 ? [members[0], null] : members;
   if (people.length === 0) return (0, import_react.createElement)(BotMark, { size });
   const shown = people.slice(0, row ? ROW_SEATS : FIT_SEATS);
-  const face = row ? clusterFace(size) : Math.round(size * 2 / 3);
+  const face = row ? clusterFace(size) : Math.round(size * 0.6);
   const step = row ? Math.round(face * 0.75) : size - face;
   const ring = face * 0.46 + face / 16;
   const hole = `radial-gradient(circle at ${face / 2 - step}px ${face / 2}px,transparent ${ring}px,#000 ${ring + 0.5}px)`;

@@ -64,12 +64,13 @@ test('a group photo replaces its collage at all sizes and a broken photo falls b
 test('a group avatar fits its size square with at most two overlapping characters and no count', () => {
   const ids = ['a', 'b', 'c', 'd', 'e']
   const roster = { byId: Object.fromEntries(ids.map(id => [id, { id }])) }
-  for (const size of [22, 36, 64]) {
+  for (const [size, width] of [[22, 13], [36, 22], [64, 38]]) {
     const node = RoomAvatar({ room: { id: 'r', members: ids }, roster, size })
     assert.deepEqual({ ...node.props.style }, { width: size, height: size })
     const faces = node.children.filter(Boolean)
     assert.deepEqual(faces.map(face => face.props.key), ['a', 'b'])
     const [first, second] = faces.map(face => face.props.style)
+    assert.deepEqual([first.width, second.width], [width, width])
     assert.equal(first.width + second.marginLeft + second.width, size)
     // The leading face stays whole: the second cuts its ring around the first face's centre.
     assert.equal(first.maskImage, undefined)
