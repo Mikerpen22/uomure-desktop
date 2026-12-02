@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { allowedEndpoints } from '../src/host/uomure/gateway/allowlist.js'
 import { personState } from '../src/host/uomure/gateway/view.js'
+import { lensOf } from '../src/host/uomure/lens.js'
 import { findPython } from '../src/host/uomure/python.js'
 import { createSight } from '../src/host/uomure/sight.js'
 import { answerRest, capturePrompts, delivered, firmOf } from './uomure-host.js'
@@ -56,10 +57,27 @@ test("a member's line after a department-only line reaches only that department,
   const rt = { roomOf: id => (id === room.id ? room : undefined), groupLinesAfter: async () => lines }
   const sight = createSight({ rt, pendingScope: () => undefined, memberScope: () => [] })
   const area = { rooms: new Set([room.id]), roomOf: rt.roomOf }
-  const rows = { rows: lines.map(line => ({ ...(line.botId === undefined ? { kind: 'user' } : { name: line.who }), text: line.text, roomSeq: line.seq })) }
-  const seen = async person => (await sight.shape('group-rows', { roomId: room.id }, rows, { person, area })).rows.map(row => (row.kind === 'hidden' ? row.scope : row.text))
-  assert.deepEqual(await seen({ departments: ['Engineering'] }), ['Kickoff notes', ['Finance'], ['Finance'], ['Finance'], 'Ship the build'])
-  assert.deepEqual(await seen({ departments: ['Finance'] }), lines.map(line => line.text))
+  // The goal's row carries what the admin member wrote of it.
+  const goal = { kind: 'goal', event: 'started', title: 'Wire the 88M hold', time: 6 }
+  const rows = { rows: [...lines.map(line => ({ ...(line.botId === undefined ? { kind: 'user' } : { name: line.who }), text: line.text, roomSeq: line.seq })), goal] }
+  const seen = async person => (await sight.shape('group-rows', { roomId: room.id }, rows, { person, area })).rows.map(row => (row.kind === 'hidden' ? row.scope : row.text ?? row.title))
+  assert.deepEqual(await seen({ departments: ['Engineering'] }), ['Kickoff notes', ['Finance'], ['Finance'], ['Finance'], 'Ship the build', ['Finance']])
+  assert.deepEqual(await seen({ departments: ['Finance'] }), [...lines.map(line => line.text), goal.title])
+})
+
+test("while members may have read Finance, Ken's lens shows only people's own messages", () => {
+  const compiled = {
+    text: '#S4 t:G1 Haruka: Approved: wire the 88M hold\n#G9 t:G9 Ken: Ship the build\n#G8 t:G9 Chief: Noted.',
+    about: {
+      S4: { sender: 'p_haruka', kind: 'commit_request', scope: 'org' },
+      G9: { sender: 'p_ken', kind: 'human_directive', scope: 'org' },
+      G8: { sender: 'chief', kind: 'artifact', scope: 'org' },
+    },
+    kept_out: { private: [], forged: [], commits: [], folded: 0 },
+    omitted: 0,
+  }
+  const lens = lensOf({ compiled, nameOf: id => (id === 'p_ken' ? 'you' : id), recordOf: () => undefined, reads: () => true, sealed: ['Finance'], isPerson: id => id.startsWith('p_') })
+  assert.deepEqual(lens.read, [{ hidden: 'Finance only' }, 'You: Ship the build', { hidden: 'Finance only' }])
 })
 
 test("while members may have read Finance, Ken's channel has no goal or commits and a member's latest line is its preview's lock", () => {
@@ -134,6 +152,23 @@ test('Ken sees a Finance thread only as "Finance only", Rin reads it whole, and 
   assert.ok((await call('group-rows', { roomId: room.id, from: 1, to: 1000 })).rows.some(row => row.text === ANSWER))
   assert.ok((await call('room-chat', { roomId: room.id })).items.some(item => item.text === SECRET))
   assert.deepEqual(rt.roomOf(room.id).uomure.audience, ['Finance'], "Ken's view never changed the owner's choice")
+})
+
+test("a channel whose saved departments miss a department-only line still keeps members' words from Ken", needsPython, async (t) => {
+  const firm = await firmOf(t)
+  const { rt, call, room, ken, relay } = firm
+  await call('uomure-audience', { roomId: room.id, departments: ['Finance'] })
+  await delivered(firm, room.id, { requestId: 'owner-window-1', content: [{ type: 'text', text: SECRET }] }, 7)
+  const running = relay(room.id)
+  await firm.answer(await firm.nextTurn(1), ANSWER)
+  await running
+  // As saved before the list existed, or before a crash.
+  const { privateDepartments: _p, ...saved } = rt.roomOf(room.id).uomure
+  rt.roomOf(room.id).uomure = saved
+  rt.roomOf(room.id).goal = { title: ANSWER, status: 'active' }
+  const channel = (await ken.ask('state', {})).json().value.rooms.find(item => item.id === room.id)
+  assert.equal(channel.goal, undefined)
+  assert.deepEqual(rt.roomOf(room.id).uomure.privateDepartments, ['Finance'])
 })
 
 test('a person picks only departments they are in: a forged Finance scope is refused at the Gateway and on the Host', needsPython, async (t) => {

@@ -32,7 +32,7 @@ function indexLines(lines) {
     if (typeof line.exchangeId === 'string') byExchange.set(line.exchangeId, line)
     earlier = [...new Set([...earlier, ...scopeOfLine(line)])]
   }
-  return { bySeq, byMessage, byExchange, sealedAt }
+  return { bySeq, byMessage, byExchange, sealedAt, sealedAll: earlier }
 }
 
 const hiddenOf = (item, scope) => ({
@@ -54,7 +54,7 @@ const structural = ({ text: _text, changes: _changes, ...event }) => event
  * @param {(room: object, botId: string) => string[] | undefined} options.memberScope the
  *   departments of the thread a member is answering now
  */
-export function createSight({ rt, pendingScope, memberScope }) {
+export function createSight({ rt, pendingScope, memberScope, ready = async () => {} }) {
   async function linesOf(room) {
     await rt.backfillGroupLog?.(room.id, 0).catch(() => {})
     return indexLines(await rt.groupLinesAfter?.(room.id, 0) ?? [])
@@ -79,7 +79,12 @@ export function createSight({ rt, pendingScope, memberScope }) {
     if (item === null || typeof item !== 'object') return undefined
     // A round's event, a reminder or a lookup: who and when, never what.
     const chat = item.kind === undefined || item.kind === 'user' || item.kind === 'bot' || item.kind === 'post'
-    if (!chat) return item.kind === 'hidden' ? undefined : structural(item)
+    if (!chat) {
+      if (item.kind === 'hidden') return undefined
+      // A goal row names the goal and its next step, which the admin member writes.
+      const sealed = lines.sealedAll.filter(role => !person.departments.includes(role))
+      return item.kind === 'goal' && sealed.length > 0 ? hiddenOf(item, sealed) : structural(item)
+    }
     const need = needOf(room, item, lines)
     if (need === undefined) return undefined
     if (!canRead(person.departments, need.scope)) return hiddenOf(item, need.scope)
@@ -89,9 +94,14 @@ export function createSight({ rt, pendingScope, memberScope }) {
   const shownAll = (room, list, person, lines) => (Array.isArray(list) ? list.map(item => shown(room, item, person, lines)).filter(Boolean) : [])
 
   const roomFor = (payload, area) => area.roomOf(payload?.roomId) ?? area.roomOf(payload?.sessionId)
+  const withPrivate = (room) => {
+    const privateDepartments = rt.roomOf(room.id)?.uomure?.privateDepartments
+    return privateDepartments === undefined ? room : { ...room, uomure: { ...room.uomure, privateDepartments } }
+  }
 
   const SHAPES = {
-    state: (value, { person, area }) => personState(value, {
+    // DS Bot answered before the departments were worked out (`ready`): they are the room's own.
+    state: (value, { person, area }) => personState(Array.isArray(value?.rooms) ? { ...value, rooms: value.rooms.map(withPrivate) } : value, {
       rooms: area.rooms,
       person,
       lastLine: id => (rt.roomOf(id)?.log ?? []).filter(isChat).at(-1),
@@ -129,11 +139,13 @@ export function createSight({ rt, pendingScope, memberScope }) {
   async function shape(endpoint, payload, value, { person, area }) {
     const shaper = Object.hasOwn(SHAPES, endpoint) ? SHAPES[endpoint] : undefined
     if (shaper === undefined) throw Object.assign(new Error(`No view of ${endpoint} for team members`), { code: 'uomure/unshaped' })
-    return shaper(value, { person, area, payload, room: roomFor(payload, area) })
+    const room = roomFor(payload, area)
+    await Promise.all((endpoint === 'state' ? [...area.rooms].map(id => rt.roomOf(id)) : [room]).filter(Boolean).map(ready))
+    return shaper(value, { person, area, payload, room })
   }
 
   // A member's live text reaches a person only when they can read the thread it answers and
-  // every department members may have read.
+  // every department members may have read (known once the window has read the team).
   function streams(data, person) {
     const owner = rt.groupOwners?.get(data?.sessionId)
     const room = rt.roomOf(owner?.roomId)

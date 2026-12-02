@@ -56,8 +56,9 @@ const ROOM_EMPTY = 'uomure has nothing from the group for you yet.'
 const SYNC_BATCH = 1000
 // A room's latest messages whose departments and sender its chat shows.
 const SENT_KEPT = 256
-// Messages whose departments and sender are remembered until they are logged: enough for
-// every room's queue, so no flood of other messages pushes one out before it is logged.
+// Messages whose departments and sender are remembered until they are logged and who they
+// wake is decided: enough for every room's queue, so no flood of other messages pushes one
+// out first.
 const SENDERS_KEPT = 4096
 
 const isOn = room => room?.protocol === PROTOCOL
@@ -185,10 +186,21 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
 
   // What a person sees through the Gateway: a message not yet logged goes where it was placed
   // when it arrived; a member's live text, where its thread goes.
+  // A room's departments that ever had a department-only line, worked out once per run from
+  // its whole history before a person first reads it: the saved list can miss lines logged
+  // before it existed, or before a crash.
+  const privateKnown = new Set()
+  const knowPrivate = async (room) => {
+    if (privateKnown.has(room.id)) return
+    const lines = await rt.groupLinesAfter?.(room.id, 0) ?? room.log ?? []
+    privateKnown.add(room.id)
+    if (notePrivate(room, lines.flatMap(scopeOfLine))) await rt.save()
+  }
   const sight = createSight({
     rt,
     pendingScope: (room, messageId) => (sent.has(messageId) ? placeOf(room, { messageId }).scope : undefined),
     memberScope: (room, botId) => threads.placeMember(room, botId).scope,
+    ready: room => (isOn(room) ? knowPrivate(room) : undefined),
   })
   team = createTeam(rt, { isOn, settingsOf, save, sight })
 
@@ -356,9 +368,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     if (!isOn(room) || line.kind !== undefined) return {}
     if (line.botId !== undefined) return threads.placeMember(room, line.botId)
     const sender = senders.get(line.messageId)
-    const placed = threads.placePerson(room, line, seq, sent.get(line.messageId) ?? audienceOf(room, sender), readsAs(sender))
-    sent.delete(line.messageId)
-    return placed
+    return threads.placePerson(room, line, seq, sent.get(line.messageId) ?? audienceOf(room, sender), readsAs(sender))
   }
   // The departments that ever had a department-only line in the room (see sealedFrom);
   // true when one is new.
@@ -656,6 +666,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
       throw Object.assign(new Error(`Unknown endpoint uomure-${name}`), { code: 'bot/not-found' })
     }
     if (isOn(room) && ensureSidecar()?.available) scheduleRefresh(room)
+    if (person !== undefined && isOn(room)) await knowPrivate(room)
     return viewOf(room, person)
   }
 

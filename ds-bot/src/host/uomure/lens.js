@@ -74,7 +74,8 @@ export function lensOf({ compiled, nameOf, recordOf, tokens, reads, sealed = [],
     if (reads !== undefined && info === undefined) return []
     if (match === null) return [row]
     if (info !== undefined && !sees(info.scope)) return [{ hidden: `${info.scope} only` }]
-    if (info !== undefined && sealed.length > 0 && !isPerson(info.sender)) return [{ hidden: `${sealed.join(' and ')} only` }]
+    // A person's own message, not a stamp that quotes a member's commit.
+    if (info !== undefined && sealed.length > 0 && !(isPerson(info.sender) && info.kind === 'human_directive')) return [{ hidden: `${sealed.join(' and ')} only` }]
     return [lineSentence(info, match[2] ?? match[4], nameOf)]
   })
   const commits = kept.commits.slice(-NAMED_MAX).map((id) => {
