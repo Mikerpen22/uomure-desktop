@@ -1,3 +1,5 @@
+/* Modified for uomure: the chat column and the composer sit one inset from both edges, and a
+   composer that grows keeps its corner (the shared scale is in ds-bot/src/client/styles.js). */
 @import '@xterm/xterm/css/xterm.css';
 /* The frame around the Bot views. The views bring their own stylesheets (main.js); these
    rules give the frame the sizes the views have in DSH. Colors come from the --bt-* variables. */
@@ -57,7 +59,8 @@ html[data-windows-titlebar]:not([data-fullscreen]) body[data-bt-os=macos] .bt-le
 .dsb-head .bt-head{flex:1 1 auto;width:100%}
 .dsb-chat{position:relative;display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
 /* A thin gutter kept for the scrollbar, so the column does not move when one appears. */
-.dsb-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;margin-right:2px;padding:64px 11px 16px 16px;--bt-composer-inset:0px}
+/* The column and the composer sit --bt-inset from both edges; the scroller's 5 px gutter is part of its right inset. */
+.dsb-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:64px calc(var(--bt-inset) - 5px) var(--bt-inset) var(--bt-inset);--bt-composer-inset:0px}
 .dsb-scroll::-webkit-scrollbar{width:5px}
 .dsb-scroll::-webkit-scrollbar-thumb{border:0;border-radius:5px;background:var(--bt-line-2)}
 .dsb-column{max-width:min(960px,100%);min-width:0;margin:0 auto}
@@ -89,10 +92,9 @@ html[data-windows-titlebar]:not([data-fullscreen]) body[data-bt-os=macos] .bt-le
 .dsb-dropzone{position:absolute;inset:12px;z-index:25;display:grid;place-items:center;border-radius:18px;border:1.5px dashed var(--bt-accent);background:color-mix(in srgb,var(--bt-main) 82%,transparent);pointer-events:none}
 .dsb-dropzone-card{padding:10px 18px;border-radius:999px;background:var(--bt-card);border:.5px solid var(--bt-line-2);box-shadow:var(--bt-glass-shadow);color:var(--bt-ink);font-size:14px;line-height:20px;font-weight:500}
 
-.dsb-composer-root{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 11px 13px 16px}
+.dsb-composer-root{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 var(--bt-inset) var(--bt-inset)}
 .dsb-composer-wrap{position:relative;width:100%;max-width:min(992px,100%)}
 .dsb-composer{position:relative}
-.dsb-composer[data-multiline]{border-radius:18px!important}
 .dsb-attach-rail{order:0;flex:0 0 100%;display:flex;flex-wrap:wrap;gap:6px;padding:2px 4px 8px;box-sizing:border-box}
 .dsb-attach-thumb{position:relative;flex:none;width:56px;height:56px;border-radius:10px;overflow:hidden;border:1px solid var(--bt-line);background:var(--bt-hover)}
 .dsb-attach-thumb[data-status=error],.dsb-attach-chip[data-status=error]{border-color:var(--bt-danger)}
@@ -1017,8 +1019,8 @@ body[data-bt-effects=off] :is(.dsb-conn-banner,.dsb-tool-head,.dsb-tool-action,.
 
 .dsb-mobile-menu,.dsb-drawer-scrim{display:none}
 .dsb-frame{height:100vh;height:100dvh}
-.dsb-composer-root{padding:0 calc(11px + env(safe-area-inset-right,0px)) calc(13px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px))}
-.dsb-scroll{padding:calc(64px + env(safe-area-inset-top,0px)) calc(11px + env(safe-area-inset-right,0px)) 16px calc(16px + env(safe-area-inset-left,0px))}
+.dsb-composer-root{padding:0 calc(var(--bt-inset) + env(safe-area-inset-right,0px)) calc(var(--bt-inset) + env(safe-area-inset-bottom,0px)) calc(var(--bt-inset) + env(safe-area-inset-left,0px))}
+.dsb-scroll{padding:calc(64px + env(safe-area-inset-top,0px)) calc(var(--bt-inset) - 5px + env(safe-area-inset-right,0px)) var(--bt-inset) calc(var(--bt-inset) + env(safe-area-inset-left,0px))}
 .dsb-head{padding-top:calc(6px + env(safe-area-inset-top,0px))}
 .dsb-main[data-classic] .dsb-head{padding-top:env(safe-area-inset-top,0px)}
 .dsb-main[data-classic] .dsb-scroll{padding:20px calc(16px + env(safe-area-inset-right,0px)) 24px calc(16px + env(safe-area-inset-left,0px))}
