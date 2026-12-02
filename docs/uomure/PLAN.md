@@ -33,7 +33,7 @@ Each milestone ends in something that runs on the bundled mock model with no key
 2. **M1, observe-only sidecar.** Room lines flow into the sidecar and a digest panel shows the protocol's view.
 3. **M2, commits.** `request_commit`, adjudication and the guard: a held commit becomes an approval card, then a stamp.
 4. **M3, context and visibility.** Compiled context, structural rendering, lens data, and a rerun of the enterprise scenarios to check parity with the benchmark.
-5. **M4, people.** Scopes and mandates, routed approvals, Today per person, @mentions of people.
+5. **M4, people.** One shared Host per team; each person signs in from their own app with a personal token through a uomure Gateway (Tailscale by default). Departments and limits per person, threads as protocol topics, approvals routed to the person who owns them, Today per person, @mentions of people. Design and milestones M4a–M4e: [M4-design.md](M4-design.md).
 6. **M5, interface.** Today, channels, threads, canvas, lens and Lab, built in `app/ui`.
 
 ## Working with upstream
