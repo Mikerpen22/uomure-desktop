@@ -355,6 +355,60 @@ A creature says who a Bot is, and in uomure color only means something (the acce
 
 The sidebar in dark mode needed no change: on macOS it is transparent over the window's vibrancy, which follows the app's theme. A page screenshot taken over the debugging port does not include the vibrancy, so the sidebar can look light grey there, and so can a dark theme forced by emulating `prefers-color-scheme` while macOS is light. The window itself is dark with the details drawer open or closed; this code is DS Bot's, unchanged.
 
+## M4a, people on one shared Host
+
+One uomure Host serves a team. The Host owner turns team mode on in Settings → Team → People, adds people (departments, a finite limit, admin), puts them in uomure channels and gives each a personal token, shown once. A teammate's app opens on a Join card, posts the token once to the uomure Gateway and keeps only the session cookie, in a partition of its own; it starts no Host. The Gateway serves the app's interface and lets each person reach only an allowlist of endpoints, for their own channels. Each person's lines carry their `personId` and name, each person is a human agent of the protocol with their departments and limit, and a member's row in a person's name is a forged line. Threads, per-person visibility, routed approvals and Today are M4b to M4d.
+
+### Hooks into DS Bot
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/host/channel.js` | DS Bot's request handler is also `rt.botHandle`, for the Gateway; `uomure-*` endpoints learn whether the request is remote and from which person (one line each). |
+| `ds-bot/src/host/session-follow.js` | The follow handler is also `rt.sessionFollow`, for the Gateway (one line). |
+| `ds-bot/src/host/groups.js` | A round's row for a person's line names the person (`rowOf`); a round's opening line keeps its message id, as the other paths do, so the departments and the person it was sent with are found (one line each). |
+| `ds-bot/src/client/settings.js` | Team has a People page (one entry, one case). |
+| `ds-bot/src/client/cells.js` | A person's message in a channel names who sent it, beside the lock. |
+| `ds-bot/src/client/styles.js` | The sender's name in the message's time row (`.bt-usender`). |
+| `ds-bot/dev/mock-llm.mjs` | `(test forgery as NAME)` forges a `NAME:` row; a line from a speaker who is not a member Bot is a person's, like the user's. |
+| `ds-bot/client.js` | Rebuilt from `ds-bot/src/client` (`npm run build`); generated. |
+| `app/src/main.mjs` | A `join` start (`--join`, or a saved `team.json`) shows the Join card instead of choosing places and starting the engine; the team window opens on the team's address in its own partition, denies device permissions and gets `--ds-bot-team=1`; a 401 from the Gateway, or Sign Out of Team, starts the app again on the Join card; Join a Team… in the app menu. |
+| `app/src/start-window.mjs` | `join` is a start kind, and the card's `join` act passes its address and token on. |
+| `app/src/start/start.html`, `start.js`, `start.css`, `text.mjs` | The Join card: the team address, the personal token, why the last try failed, Join and Run on this computer, in every locale. |
+| `app/src/preload.cjs` | In team mode the page gets only the bridges that draw the window (`TEAM_KEPT`). |
+| `app/ui/src/team.js`, `app.js` | With no Main Bot the window opens on its first shown Bot or channel. |
+| `app/ui/src/session-chat.js` | A person's message names who sent it. |
+
+### Added for uomure
+
+| File | Purpose |
+| :--- | :--- |
+| `ds-bot/src/host/uomure/people.js` | People, tokens (`uom_<id>_<secret>`, scrypt, shown once, revocable) and sessions (sha256, sliding 30 days, five per token) in `people.json`, written whole and atomically with mode 0600. |
+| `ds-bot/src/host/uomure/audit.js` | `audit.jsonl`: append-only, each entry carrying the sha256 of the one before; `verifyAudit` finds the first broken link. |
+| `ds-bot/src/host/uomure/team.js` | Team mode: the store, the audit log and the Gateway; channel membership (`room.uomure.people`); who sent each message; the admin endpoints `uomure-team`, `-team-set`, `-person-add`, `-person-edit`, `-person-channels`, `-token-mint`, `-token-revoke`, `-session-revoke`, which refuse remote requests. |
+| `ds-bot/src/host/uomure/gateway/index.js` | The Gateway: a second loopback server with sign-in, sign-out, `/api/bot`, the feed, a channel's Session follow and the app's interface; Host and Origin checks; streams that close when their session, person or channel goes. |
+| `ds-bot/src/host/uomure/gateway/allowlist.js` | The endpoints a person may call, each checked against their channels. |
+| `ds-bot/src/host/uomure/gateway/view.js` | `state` as a person sees it, and which feed events reach them. |
+| `ds-bot/src/host/uomure/gateway/limits.js` | Failed sign-ins per token and per Tailscale login, requests per session, sends per person. |
+| `ds-bot/src/host/uomure/gateway/http.js` | The cookie (`__Host-uom_s` on https, `uom_s` on loopback), JSON bodies and replies, static files confined to the interface's folder. |
+| `ds-bot/src/host/uomure/index.js` | Lines carry their person (an unknown sender is never the owner, and its events are unsigned); one human agent per person; people's names are reserved speakers; the owner stamps approvals; team mode resyncs every uomure room. |
+| `ds-bot/src/host/uomure/context.js`, `reading.js`, `lens.js`, `gate.js` | A person's line is a directive under their id and name; the lens names people other than the owner; a stamp names who stamps. |
+| `ds-bot/src/client/uomure-people.js` | Settings → People: team mode, the team's address, people, their channels, copy-once tokens, revoke, turn off. |
+| `ds-bot/src/client/uomure-audience.js` | `sentByOf`, who sent a person's message. |
+| `app/src/team-mode.mjs` | `team.json` (the address only), the partition, sign-in and sign-out at the Gateway, team addresses, device permissions. |
+| `app/ui/src/first-subject.js` | What the window opens on with no Main Bot. |
+
+### Tests
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/test/uomure-people.test.js`, `uomure-gateway.test.js`, `uomure-team.test.js` | New: the store and the audit chain; the Gateway over HTTP (sign-in and its cookie, wrong and revoked tokens, rate limits, Host and Origin, 403 off the allowlist, the person's `state`, the feed and a follow closing); team mode on the real Host and sidecar (`personId`, agents per person, the forged `Rin:` row followed without uomure and dropped with it, an unknown sender, admin endpoints, the audit chain). |
+| `ds-bot/test/uomure/test_sidecar.py` | Each person is a human agent: a forged row in their name is dropped, a department line reaches only its department, a stamp counts only from a person whose departments cover the request. |
+| `ds-bot/test/install.test.js` | `host/uomure` also has the Gateway's effect. |
+| `ds-bot/test/settings-redesign.test.js` | Team lists People. |
+| `app/test/main-team-mode.test.mjs` | New: a joined app shows the Join card and starts no Host; the token goes to the Gateway once and is not kept; the team window's partition, arguments and permissions; team addresses. |
+| `app/test/ds-bot-copy.test.mjs` | New: the app's installed copy of ds-bot is this checkout's. A stale copy is why M3b's lock went missing in the desktop window: it filed locks under an old key. |
+| `app/test/start-page.test.mjs`, `start-window.test.mjs` | `join` is one of the start window's acts, on a card only. |
+
 ## Files added by uomure
 
 | File | Purpose |
