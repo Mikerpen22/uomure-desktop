@@ -71,6 +71,23 @@ test('a resting fish turns to face Chief, then holds still', () => {
   assert.ok(most < 0.01, `a fish turned ${most.toFixed(3)} rad in a second at rest`)
 })
 
+// A fish that reverses swims round: a head set straight from its velocity once flipped a slowing
+// fish end for end in one frame, and a fish that stopped first then spun on the spot.
+test('a fish never turns more than a few degrees in a frame, through every state', () => {
+  const school = createSchool({ chief: CHIEF, width: WIDTH })
+  let most = 0
+  let last = Array.from(school.head)
+  const each = (s) => {
+    s.head.forEach((h, i) => { most = Math.max(most, Math.abs(((h - last[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) })
+    last = Array.from(s.head)
+  }
+  for (const [mode, ms] of [['orbit', ARRIVE_MS], ['rest', 3000], ['out', 2500], ['rest', 6000], ['orbit', 3000], ['rest', 4000]]) run(school, mode, ms, each)
+  assert.ok(most < 0.12, `a fish turned ${(most * 180 / Math.PI).toFixed(1)}° in one frame`)
+  // And the wings face Chief once they have settled.
+  const off = Array.from(school.head, (h, i) => Math.abs(((h - Math.atan2(CHIEF.y - school.y[i], CHIEF.x - school.x[i]) + Math.PI * 3) % (Math.PI * 2)) - Math.PI))
+  assert.ok(Math.max(...off) < 0.1, `a resting fish faces ${(Math.max(...off) * 180 / Math.PI).toFixed(0)}° off Chief`)
+})
+
 test('while the team\'s address is asked the school swims out of the window, above the card', () => {
   const school = createSchool({ chief: CHIEF, width: WIDTH })
   run(school, 'orbit', ARRIVE_MS)

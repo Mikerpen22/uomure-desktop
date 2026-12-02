@@ -51,7 +51,8 @@ export function avatar(creature, size) {
 
 function fishGlyph() {
   const svg = node('svg', { viewBox: `0 0 ${FISH.box} ${FISH.box}`, width: 13, height: 13, 'aria-hidden': 'true' })
-  svg.append(node('path', { d: FISH.d, fill: CAST.uo.wash, 'stroke-width': FISH.width, class: 'wash ink' }), node('circle', { cx: FISH.eye[0], cy: FISH.eye[1], r: FISH.eye[2], class: 'pupil' }))
+  // Not `.ink`: its `fill: none` would beat the wash's fill attribute; `.fish .wash` draws the stroke.
+  svg.append(node('path', { d: FISH.d, fill: CAST.uo.wash, 'stroke-width': FISH.width, class: 'wash' }), node('circle', { cx: FISH.eye[0], cy: FISH.eye[1], r: FISH.eye[2], class: 'pupil' }))
   return svg
 }
 

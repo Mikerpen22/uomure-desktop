@@ -12,8 +12,15 @@ const ORBIT_R = 62
 // stays fixed: a top speed that grew with the distance would need ever more pull to hold a faster
 // fish on its circle, and over a slow start the school would spiral out across the page.
 const CATCH_UP_FROM = 2 * ORBIT_R
-// How far a resting fish turns towards Chief in one step, in radians.
-const REST_TURN = 0.02
+// The most a fish turns in a second: it swims round, it never flips in a frame.
+const TURN = 7
+// A fish settling into its wing turns to face Chief as it glides in, below this speed, at this
+// rate; once it faces Chief to within REST_AIM it stops turning, so its drift can't swing its head.
+const REST_GLIDE = 50
+const REST_TURN = 3.5
+const REST_AIM = 0.06
+// At rest each fish drifts this far round its place, once every few seconds: alive, never still.
+const DRIFT = 1.6
 const SEPARATION = 11
 const NEIGHBOURS = 40
 // The tow: a critically damped spring, so a teammate comes to rest in its slot without overshoot.
@@ -41,10 +48,12 @@ export function createSchool({ chief, width, count = FISH_COUNT, seed = 7 }) {
     vy[i] = -10 + r() * 20
     pace[i] = 0.82 + r() * 0.36
   }
-  // Two wings either side of Chief, four fish deep.
+  // Two wings either side of Chief, four fish deep, loosely placed so they read as a school.
   const rest = Array.from({ length: count }, (_, i) => {
     const side = i % 2 ? 1 : -1, k = Math.floor(i / 2), row = k % 4, col = Math.floor(k / 4)
-    return { x: chief.x + side * (62 + col * 15 + row * 5), y: chief.y - 26 + row * 17 + col * 1.5 }
+    const x0 = chief.x + side * (62 + col * 15 + row * 5) + (r() - 0.5) * 4
+    const y0 = chief.y - 26 + row * 17 + col * 1.5 + (r() - 0.5) * 5
+    return { x: x0, y: y0, phase: r() * Math.PI * 2, sway: (2 * Math.PI) / (4 + r() * 3) }
   })
   const away = Array.from({ length: count }, (_, i) => ({ x: width + 100 + (i % 5) * 14, y: chief.y - 30 + (i % 7) * 9 }))
   const school = {
@@ -68,6 +77,7 @@ export function createSchool({ chief, width, count = FISH_COUNT, seed = 7 }) {
       const teams = school.seats.length
       if (mode === 'reel' && group[0] === -1) for (let i = 0; i < count; i += 1) group[i] = i % teams
       if (mode !== 'reel') group.fill(-1)
+      const w = school.t / 1000
       for (let i = 0; i < count; i += 1) {
         let sx = 0, sy = 0, avx = 0, avy = 0, cx = 0, cy = 0, n = 0
         for (let j = 0; j < count; j += 1) {
@@ -84,7 +94,9 @@ export function createSchool({ chief, width, count = FISH_COUNT, seed = 7 }) {
           ay += (oy / d) * pull + (ox / d) * 26
           max = (72 + Math.max(0, d - CATCH_UP_FROM) * 1.3) * pace[i]
         } else if (mode === 'rest') {
-          const dx = rest[i].x - x[i], dy = rest[i].y - y[i], d = Math.hypot(dx, dy) || 1
+          const p = rest[i]
+          const px = p.x + Math.sin(w * p.sway + p.phase) * DRIFT, py = p.y + Math.cos(w * p.sway * 0.77 + p.phase) * DRIFT * 0.75
+          const dx = px - x[i], dy = py - y[i], d = Math.hypot(dx, dy) || 1
           max = 200 * pace[i]
           const want = max * Math.min(1, d / 90)
           ax = sx * 10 + ((dx / d) * want - vx[i]) * 4
@@ -115,13 +127,14 @@ export function createSchool({ chief, width, count = FISH_COUNT, seed = 7 }) {
       for (let i = 0; i < count; i += 1) {
         x[i] += vx[i] * dt
         y[i] += vy[i] * dt
-        if (Math.hypot(vx[i], vy[i]) > 14) head[i] = Math.atan2(vy[i], vx[i])
-        else if (mode === 'rest') {
-          // A fish at rest turns slowly to face Chief, and stops when it does.
-          const toward = Math.atan2(chief.y - y[i], chief.x - x[i])
-          const turn = (toward - head[i] + Math.PI * 3) % (Math.PI * 2) - Math.PI
-          head[i] += Math.max(-REST_TURN, Math.min(REST_TURN, turn))
-        }
+        // A swimming fish faces where it swims; one settling into its wing faces Chief. Heads are
+        // kept in -π..π, which pond.js reads to keep a fish upright.
+        const speed = Math.hypot(vx[i], vy[i]), moving = speed > (mode === 'rest' ? REST_GLIDE : 14)
+        if (!moving && mode !== 'rest') continue
+        const aim = moving ? Math.atan2(vy[i], vx[i]) : Math.atan2(chief.y - y[i], chief.x - x[i])
+        const turn = (aim - head[i] + Math.PI * 3) % (Math.PI * 2) - Math.PI
+        const slack = moving ? 0 : REST_AIM, most = (moving ? TURN : REST_TURN) * dt
+        if (Math.abs(turn) > slack) head[i] = ((head[i] + Math.max(-most, Math.min(most, turn - Math.sign(turn) * slack)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI
       }
       if (mode === 'reel') reel(dt)
       school.t += dt * 1000
