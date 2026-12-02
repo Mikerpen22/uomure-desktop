@@ -12,7 +12,7 @@
   "main": "src/main.mjs",
   "scripts": {
     "build": "vite build",
-    "prestart": "npm run build",
+    "prestart": "node scripts/dev-app-name.mjs && npm run build",
     "start": "electron .",
     "prepack": "npm run build",
     "pack": "electron-builder --dir --publish never",
