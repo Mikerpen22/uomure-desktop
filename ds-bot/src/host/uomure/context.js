@@ -15,6 +15,7 @@
 import { USER_NAMES } from '../../shared/mentions.js'
 import { SOURCE_KIND } from '../constants.js'
 import { isCallRoute, isInviteRoute, isResultRoute } from '../room-message.js'
+import { replyKind } from './reply-kind.js'
 
 export const USER = 'user'
 export const TOPIC = 'room'
@@ -78,13 +79,13 @@ export function splitClaims(text, authorId, speakers) {
 // With a person's directive in the room, F1 shows members only commit requests, artifacts
 // and claims, and never acknowledgements. A member's result (its answer to a call or a
 // delegation) is its work, so it is an artifact; its explicit call or invite to another
-// member is a claim on that member's work. Everything else a member says is chatter, an
-// acknowledgement, which F1 folds. (A commit request would be adjudicated and, carrying no
-// authority, kept out.)
-export function kindOf(route) {
+// member is a claim on that member's work. M4c: anything else it says is substantive, and
+// an artifact too (reply-kind.js says why), unless it is a bare acknowledgement, which F1
+// drops. (A commit request would be adjudicated and, carrying no authority, kept out.)
+export function kindOf(route, text) {
   if (isResultRoute(route)) return 'artifact'
   if (isCallRoute(route) || isInviteRoute(route)) return 'claim'
-  return 'ack'
+  return replyKind(text)
 }
 
 // The scope of a line: the departments it (or its thread) was sent to, or none for everyone.
@@ -117,12 +118,13 @@ export function eventsOf(room, lines, round = 0, speakers = speakersOf([]), owne
     const human = line.botId === undefined
     const sender = authorOf(line, owner)
     if (human) current += 1
-    const kind = human ? 'human_directive' : kindOf(line.route)
+    const { own, claims } = splitClaims(unscopeIds(line.text), sender, speakers)
+    // A member's kind is read from its own words, not from rows that claim someone else.
+    const kind = human ? 'human_directive' : kindOf(line.route, own)
     const shape = id => (humans.has(id)
       ? { sender: id, role: 'human', kind: 'human_directive' }
       : { sender: id, role: roomRole(room, id), kind })
     const at = { round: Math.max(current, 1), topic: topicOf(line) }
-    const { own, claims } = splitClaims(unscopeIds(line.text), sender, speakers)
     const scope = scopeOfLine(line)
     if (own !== '') {
       const who = !human ? line.who : line.personId === undefined ? owner.name : line.who

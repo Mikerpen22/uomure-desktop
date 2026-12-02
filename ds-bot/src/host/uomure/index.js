@@ -14,9 +14,11 @@
 // person picks departments of their own, and the Gateway shows each person only what their
 // departments allow (sight.js). M4c: a member reads each thread apart (history.js,
 // thread-view.js), and its lines go to the thread of the turn that wrote them (threads.js).
+// A held commit waits on the person route.js names (approvals.js). Each member reads its own
+// requests and the room's notice outside the protocol's context, in the company language
+// (bot-text.js); a reply that asks for an approval in prose gets one follow-up turn (nudge.js).
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { defineTool } from '@deepseek-ai/dsh-tools'
 import { carryPrefixReusableCompaction } from '../cache-prefix.js'
 import { ROLE_MAX } from '../constants.js'
 import { unpackedPath } from '../goal-skills.js'
@@ -24,14 +26,15 @@ import { roomInvite } from '../room-message.js'
 import { serviceOf } from '../services.js'
 import { covers, isPlaced } from './audience.js'
 import { CONTEXT_BUDGET, SOLO, UNKNOWN_PERSON, USER, eventsOf, isChatLine, isRoomTurn, roomHistory, roomRole, scopeOfLine, speakersOf, textOf } from './context.js'
-import {
-  COMMIT_DESCRIPTION, COMMIT_EVIDENCE, COMMIT_PARAMETERS, COMMIT_TOOL, DEFAULT_UNIT,
-  approvalLines, cleanUnit, gateLines, parseCommitArgs, reasonKind, reply, requestEvent, stampEvent,
-} from './gate.js'
+import { createApprovals } from './approvals.js'
+import { botText } from './bot-text.js'
+import { COMMIT_TOOL, gateLines, ownRequests, requestEvent } from './gate.js'
 import { lensOf } from './lens.js'
 import { threadHistory } from './history.js'
+import { asksInProse, nudgeTurn, nudges } from './nudge.js'
 import { findPython } from './python.js'
 import { readGroupChat } from './reading.js'
+import { oversees } from './route.js'
 import { createSidecar } from './sidecar.js'
 import { canRead, createSight } from './sight.js'
 import { createTeam } from './team.js'
@@ -45,7 +48,6 @@ const REFRESH_DELAY_MS = 300
 // How long a commit request waits for a sidecar that is starting before it reports paused.
 const START_WAIT_MS = 10_000
 const SCRIPT = unpackedPath(fileURLToPath(new URL('./python/sidecar.py', import.meta.url)))
-const output = { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] }
 // How a recorded outcome is replayed into a fresh sidecar.
 const REPLAYED = { committed: 'committed', held: 'pending', kept: 'blocked' }
 
@@ -57,7 +59,7 @@ const ROOM_HEAD = 'The group, as uomure gives it to you (it replaces the transcr
 const ROOM_EMPTY = 'uomure has nothing from the group for you yet.'
 // Events per ingest when a room's whole history is sent again.
 const SYNC_BATCH = 1000
-// Event ids of a room line (G<seq>, a claim G<seq>.<n>, either for one department) and of a
+// Event ids of a room line (G<seq>, a claim G<seq>.<n>, either for one department), and of a
 // commit request or its stamp (C<n>, S<n>).
 const LINE_EVENT = /^G(\d+)(?:\.\d+)?(?:~[^~]*~)?$/
 const RECORD_EVENT = /^[CS](\d+)$/
@@ -84,7 +86,6 @@ const isOn = room => room?.protocol === PROTOCOL
 // authority its commits carry) and a limit; a limit of 0 means every commit needs a person.
 const settingsOf = room => room.uomure ?? {}
 const recordsOf = room => settingsOf(room).commits ?? []
-const unitOf = room => settingsOf(room).unit ?? DEFAULT_UNIT
 export const roleOf = (room, bot) => settingsOf(room).bots?.[bot.id]?.role ?? String(bot.role ?? '').trim().slice(0, ROLE_MAX)
 export const limitOf = (room, botId) => settingsOf(room).bots?.[botId]?.limit ?? 0
 // The departments a person can send a message to: the roles the room's members hold.
@@ -92,18 +93,20 @@ export const limitOf = (room, botId) => settingsOf(room).bots?.[botId]?.limit ??
 const departmentsOf = (room, members) => [...new Set(members.map(bot => roleOf(room, bot)).filter(role => role !== '' && role !== 'org'))]
 
 // `people` is the team in team mode, else empty: then the one person, `user`, is the human.
-export function agentsOf(room, members, people = []) {
+// A person's scopes are the departments whose money they may approve (route.js), so F1
+// checks a stamp against the org.
+export function agentsOf(room, members, people = [], directory = undefined) {
   const roles = new Set([...members.map(bot => roleOf(room, bot)), ...recordsOf(room).map(record => record.role)])
   roles.delete('')
-  // Until approvals are routed to people, the one who answers them (the user, or the Host
-  // owner) can stamp a commit for any role the room's members hold or held.
+  // The one who answers approvals without an org (the user, or the Host owner) can stamp a
+  // commit for any role the room's members hold or held.
   const humans = people.length === 0
     ? [{ id: USER, role: 'human', human: true, scopes: ['org', ...roles] }]
     : people.map(person => ({
       id: person.id,
       role: 'human',
       human: true,
-      scopes: ['org', ...new Set([...person.departments, ...(person.hostOwner ? roles : [])])],
+      scopes: ['org', ...new Set([...person.departments, ...(directory === undefined ? [] : oversees(person.id, directory)), ...(person.hostOwner ? roles : [])])],
       mandate: person.limit,
     }))
   return [
@@ -151,8 +154,8 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   // room and member, the room context tokens of its latest request with and without uomure.
   const turnsBy = new Map()
   const tokens = new Map()
-  // Held requests whose approval card is open in this process.
-  const waiting = new Set()
+  // Per room and member, how often it asked for an approval in prose without filing.
+  const prose = new Map()
   // Per room and member, the sidecar's compiled context of its latest turn, for the lens.
   const lenses = new Map()
   // The departments each person's message was sent to, by message id, from the moment it
@@ -256,7 +259,16 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   })
   team = createTeam(rt, { isOn, settingsOf, save, sight })
 
-  const configure = room => sidecar.call('configure_room', { room: room.id, agents: agentsOf(room, membersOf(room), teamPeople()) })
+  const approvals = createApprovals({
+    rt, team, threads, isOn, settingsOf, recordsOf, save, putRecord, serial, ready, ownerOf, roleOf, limitOf, roomRole, whenLive,
+    call: (method, params) => sidecar.call(method, params),
+    roundOf: room => Math.max(rounds.get(room.id) ?? 1, 1),
+    scheduleRefresh: room => scheduleRefresh(room),
+  })
+  const { directoryOf } = approvals
+  const configure = room => sidecar.call('configure_room', { room: room.id, agents: agentsOf(room, membersOf(room), teamPeople(), directoryOf()) })
+  // The room's notice on one row, as a member's briefing takes it.
+  const noticeOf = room => String(room.notice ?? '').split(/\r\n|\r|\n/).map(row => row.trim()).filter(Boolean).join(' ⏎ ')
 
   // A room the sidecar has not seen, or lost, gets its whole log again, then every commit
   // the gate decided. A request a person was asked about before uomure restarted lost its
@@ -270,14 +282,13 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     if (notePrivate(room, lines)) await rt.save()
     for (let start = 0; start < events.length; start += SYNC_BATCH) await ingest(room, events.slice(start, start + SYNC_BATCH))
     rounds.set(room.id, round)
-    const stale = recordsOf(room).filter(record => record.outcome === 'held' && !waiting.has(record.id))
-    for (const record of stale) await putRecord(room, { ...record, outcome: 'kept', reason: 'restarted', decided: 'withdrawn' })
+    // A held request still waits on its approver: it is sent again as pending.
     for (const record of recordsOf(room)) {
       await sidecar.call('replay', {
         room: room.id,
         event: requestEvent(record, roomRole(room, record.bot)),
         outcome: REPLAYED[record.outcome],
-        ...(record.outcome === 'committed' ? { stamp: stampEvent(record, ownerOf().id) } : {}),
+        ...(record.outcome === 'committed' ? { stamp: approvals.replayStamp(record) } : {}),
       })
     }
     configured.add(room.id)
@@ -492,7 +503,18 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     })
     const lines = whole === undefined ? new Map() : await linesNamed(room, whole)
     const compiled = whole === undefined ? undefined : threadView(whole, eventAllowed(room, view?.scope ?? null, seq => lines.get(seq)))
-    const built = build(compiled?.text ? `${ROOM_HEAD}\n${compiled.text}` : ROOM_EMPTY)
+    // The room's notice and the member's own requests stay outside the protocol and its
+    // budget. The notice is never sent to F1: as a directive it would hold one of the three
+    // directives F1 pins, in every room, for good, and push a thread's own order out.
+    const text = botText(approvals.language())
+    const notice = noticeOf(room)
+    const briefing = [
+      compiled?.text ? `${ROOM_HEAD}\n${compiled.text}` : ROOM_EMPTY,
+      text.filing,
+      notice === '' ? '' : text.pinned(notice),
+      ownRequests(text, approvals.ownRows(room, member.id, view?.scope ?? [])),
+    ].filter(Boolean).join('\n\n')
+    const built = build(briefing)
     if (compiled !== undefined) {
       lenses.set(`${room.id}:${member.id}`, { compiled, scope: view?.scope ?? null })
       const turns = turnsBy.get(sessionId) ?? []
@@ -559,83 +581,6 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     return llm.stream(carryPrefixReusableCompaction(options, { ...options, messages: fresh, ...(tools === undefined ? {} : { tools }) }))
   }
 
-  // The gate's first answer to a request: committed, kept out, or held for a person.
-  async function gate(room, bot, request) {
-    await ready(room)
-    const next = (settingsOf(room).next ?? 0) + 1
-    // The thread of the turn asking, as for the member's lines; none when it cannot be placed.
-    const placed = threads.placeMember(room, bot.id, threads.liveTurn(room, bot.id))
-    const record = { id: `C${next}`, bot: bot.id, role: roleOf(room, bot), round: Math.max(rounds.get(room.id) ?? 1, 1), ...request, ...placed }
-    const result = await sidecar.call('commit', { room: room.id, event: requestEvent(record, roomRole(room, bot.id)) })
-    const kind = reasonKind(result.reason)
-    const decided = result.outcome === 'committed' || result.outcome === 'held'
-      ? { ...record, outcome: result.outcome }
-      : { ...record, outcome: 'kept', reason: kind, ...(kind === 'other' ? { note: String(result.reason).slice(0, 200) } : {}) }
-    if (decided.outcome === 'held') waiting.add(decided.id)
-    await save(room, { next, commits: [...recordsOf(room), decided] })
-    return decided
-  }
-
-  // A person's answer to a held request, recorded by the protocol.
-  async function decide(room, record, answer) {
-    await ready(room)
-    if (answer !== 'approved') {
-      await sidecar.call('decide', { room: room.id, request: record.id, approved: false })
-      return { ...record, outcome: 'kept', reason: answer, decided: answer }
-    }
-    const result = await sidecar.call('decide', { room: room.id, request: record.id, approved: true, stamp: stampEvent(record, ownerOf().id) })
-    if (result.outcome === 'committed') return { ...record, outcome: 'committed', decided: 'approved' }
-    const kind = reasonKind(result.reason)
-    return { ...record, outcome: 'kept', reason: kind, decided: 'approved', ...(kind === 'other' ? { note: String(result.reason).slice(0, 200) } : {}) }
-  }
-
-  async function askPerson(room, bot, record, exec) {
-    const lines = approvalLines({ record, bot: bot.name, limit: limitOf(room, bot.id), unit: unitOf(room) }).join('\n')
-    const outcome = await (rt.requestActionApproval?.({
-      agent: exec.agent,
-      toolName: COMMIT_TOOL,
-      ...(exec.callId !== undefined ? { callId: exec.callId } : {}),
-      reason: lines,
-      displayReason: { en: lines },
-      ...(exec.signal ? { signal: exec.signal } : {}),
-    }, { kind: COMMIT_EVIDENCE, topic: record.topic, summary: record.summary, amount: record.amount }) ?? 'unavailable')
-    const answer = outcome === 'allowed-once' ? 'approved' : outcome === 'rejected' ? 'denied' : 'withdrawn'
-    let final
-    try {
-      final = await serial(room, () => decide(room, record, answer))
-    } catch {
-      // Paused, off or failing: whatever the person said, nothing is committed.
-      final = { ...record, outcome: 'kept', reason: answer === 'approved' ? 'paused' : answer, decided: answer }
-    } finally {
-      waiting.delete(record.id)
-    }
-    await putRecord(room, final)
-    scheduleRefresh(room)
-    return final.outcome === 'committed' ? reply.approved(final) : reply.keptOut(final, bot.name)
-  }
-
-  async function requestCommit(args, exec) {
-    await rt.load()
-    const owner = rt.groupOwners?.get(exec.agent?.id)
-    const room = rt.roomOf(owner?.roomId)
-    const bot = rt.botOf(owner?.botId)
-    if (!isOn(room) || bot === undefined) return `${COMMIT_TOOL} works only in a group that runs uomure.`
-    const parsed = parseCommitArgs(args)
-    if (parsed.error !== undefined) return `Not sent: ${parsed.error}`
-    if (!(await whenLive())) return reply.paused()
-    let record
-    try {
-      record = await serial(room, () => gate(room, bot, parsed.request))
-    } catch (error) {
-      return error?.code === 'uomure/paused' ? reply.paused() : reply.failed()
-    }
-    scheduleRefresh(room)
-    if (record.outcome === 'committed') return reply.committed(record)
-    if (record.outcome === 'kept') return reply.keptOut(record, bot.name)
-    return askPerson(room, bot, record, exec)
-  }
-
-  rt.addTeamTool?.(defineTool({ name: COMMIT_TOOL, description: COMMIT_DESCRIPTION, parameters: COMMIT_PARAMETERS, output, execute: requestCommit }))
   rt.ctx?.tools?.guard?.(exec => (closesTool(exec.agent?.id, exec.name) ? CLOSED_TOOL(exec.name) : undefined))
 
   // delegate_work's call line belongs to the turn that made it, which placeMember finds in
@@ -673,25 +618,32 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
 
   const viewOf = (room, person) => {
     const status = statusOf(room)
-    if (status === 'off') return { roomId: room.id, status, headline: null, unit: unitOf(room), bots: [], gate: null, dropped: 0 }
+    if (status === 'off') return { roomId: room.id, status, headline: null, currency: approvals.currency(), bots: [], gate: null, approvals: [], dropped: 0 }
+    const readable = record => person === undefined || (typeof record.threadId === 'string' && canRead(person.departments, record.scope ?? []))
     return {
       roomId: room.id,
       status,
       headline: status === 'live' ? headlines.get(room.id) ?? null : null,
-      unit: unitOf(room),
+      currency: approvals.currency(),
       bots: membersOf(room).map(bot => ({
         id: bot.id, name: bot.name, role: roleOf(room, bot), limit: limitOf(room, bot.id), tokens: tokens.get(`${room.id}:${bot.id}`) ?? null,
+        prose: prose.get(`${room.id}:${bot.id}`) ?? 0,
         lens: lensFor(room, bot, person),
       })),
       dropped: dropped.get(room.id)?.size ?? 0,
-      gate: gateLines({ records: recordsOf(room).filter(record => person === undefined || (typeof record.threadId === 'string' && canRead(person.departments, record.scope ?? []))), nameOf, limitOf: botId => limitOf(room, botId), unit: unitOf(room) }),
+      gate: gateLines({
+        records: recordsOf(room).filter(readable),
+        nameOf,
+        approverOf: approvals.approverFor,
+        decidedByOf: record => (record.decidedBy === undefined ? undefined : approvals.personName(record.decidedBy)),
+        currency: approvals.currency(),
+      }),
+      approvals: approvals.cardsOf(room, person),
     }
   }
 
-  // Roles and limits for the room's members, and the unit their limits are in.
+  // Roles and limits for the room's members, in the company currency.
   async function setLimits(room, body) {
-    const unit = body.unit === undefined ? unitOf(room) : cleanUnit(body.unit)
-    if (body.botId === undefined) return save(room, { unit })
     const bot = room.members.includes(body.botId) ? rt.botOf(body.botId) : undefined
     if (bot === undefined) throw invalid('botId must be a member of this group')
     const current = { role: roleOf(room, bot), limit: limitOf(room, bot.id) }
@@ -699,14 +651,35 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     const limit = body.limit === undefined ? current.limit : body.limit
     if (typeof limit !== 'number' || !Number.isFinite(limit) || limit < 0) throw invalid('limit must be a number of 0 or more')
     // A held request is weighed again on every round: a higher limit would commit it unasked.
-    if (limit > current.limit && recordsOf(room).some(record => record.bot === bot.id && waiting.has(record.id))) {
+    if (limit > current.limit && recordsOf(room).some(record => record.bot === bot.id && record.outcome === 'held')) {
       throw Object.assign(new Error(`Answer ${bot.name}'s waiting request before raising its limit`), { code: 'bot/refused' })
     }
-    return save(room, { unit, bots: { ...settingsOf(room).bots, [bot.id]: { role, limit } } })
+    return save(room, { bots: { ...settingsOf(room).bots, [bot.id]: { role, limit } } })
+  }
+
+  // groups.js: the follow-up turn a member's reply (from the turn `exchangeId`) earns when it
+  // asks for an approval in prose (nudge.js), or undefined. It is a turn uomure built on the
+  // reply's thread, so its history and its reply are that thread's. Every such reply counts
+  // for the lens, nudged or not.
+  const nudgeFor = (room, member, text, exchangeId, sessionId) => {
+    if (!isOn(room) || !asksInProse(text, approvals.language())) return undefined
+    const records = recordsOf(room)
+    const own = records.filter(record => record.bot === member.id)
+    if (own.some(record => record.turn === exchangeId)) return undefined
+    const key = `${room.id}:${member.id}`
+    prose.set(key, (prose.get(key) ?? 0) + 1)
+    const { threadId, scope } = threads.placeMember(room, member.id, exchangeId)
+    if (threadId === undefined) return undefined
+    const threadHeld = records.some(record => record.outcome === 'held' && record.threadId === threadId)
+    if (!nudges({ asks: true, filed: false, ownHeld: own.some(record => record.outcome === 'held'), threadHeld })) return undefined
+    const turn = nudgeTurn({ language: approvals.language(), currency: approvals.currency(), raw: text, name: member.name })
+    turnsBy.set(sessionId, [...(turnsBy.get(sessionId) ?? []), { text: turn, raw: turn, threadId, scope }].slice(-TURNS_KEPT))
+    return turn
   }
 
   rt.onRoomLine((room, line) => {
-    if (!isOn(room) || !isChatLine(line) || ensureSidecar()?.available !== true) return
+    if (!isOn(room) || !isChatLine(line)) return
+    if (ensureSidecar()?.available !== true) return
     enqueue(room, async () => {
       if (!configured.has(room.id)) return
       const { events, round } = roomEvents(room, [line], rounds.get(room.id) ?? 0)
@@ -745,7 +718,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     if (room === undefined) throw Object.assign(new Error('Unknown group chat'), { code: 'bot/not-found' })
     // A teammate through the Gateway, who may only read the room and pick their own departments.
     const person = meta?.remote === true ? meta.person : undefined
-    if (person !== undefined && name !== 'room' && name !== 'audience') throw Object.assign(new Error('Only the Host owner can change this'), { code: 'bot/refused' })
+    if (person !== undefined && name !== 'room' && name !== 'audience' && name !== 'stamp') throw Object.assign(new Error('Only the Host owner can change this'), { code: 'bot/refused' })
     if (name === 'set') {
       if (typeof body.on !== 'boolean') throw invalid('on must be true or false')
       if (body.on) room.protocol = PROTOCOL
@@ -772,6 +745,8 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
       }
       const chosen = [...new Set(body.departments)]
       await save(room, person === undefined ? { audience: chosen } : { audiences: { ...settingsOf(room).audiences, [person.id]: chosen } })
+    } else if (name === 'stamp') {
+      await approvals.stamp(room, person, body)
     } else if (name !== 'room') {
       throw Object.assign(new Error(`Unknown endpoint uomure-${name}`), { code: 'bot/not-found' })
     }
@@ -811,6 +786,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
       ...(keptTools(id) === undefined ? [] : rt.teamTools.map(def => def.name).filter(name => !TEAM_MEMBER_TOOLS.has(name))),
     ],
     keptTools,
+    nudgeFor,
     // groups.js: the thread and departments a line goes to and the person it is from, kept on its record.
     scopeLine,
     // groups.js: whether a person's message joins the running round (only on its thread),

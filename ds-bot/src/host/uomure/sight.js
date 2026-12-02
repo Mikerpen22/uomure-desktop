@@ -138,6 +138,7 @@ export function createSight({ rt, pendingScope, memberScope, ready = async () =>
     },
     // Shaped for the person by the endpoint itself, or holding nothing of anyone's.
     'uomure-room': value => value,
+    'uomure-stamp': value => value,
     'uomure-audience': value => value,
     send: value => value,
     avatar: value => value,

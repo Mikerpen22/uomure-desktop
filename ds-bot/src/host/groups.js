@@ -8,7 +8,8 @@
 // message on another thread waits for the next round instead of joining the running one.
 // A member's line names the turn (exchange id) that wrote it, so host/uomure places a late
 // reply in that turn's thread; host/uomure may leave the goal out of a member's turn. A round
-// keeps the seqs of the lines it opened with, whose thread it answers.
+// keeps the seqs of the lines it opened with, whose thread it answers. A member whose reply
+// asks for an approval it did not file gets one follow-up turn from host/uomure.
 // Group chats: the room ledger, members' group Sessions, 3-way message protocol
 // (`visible` / `invite` / `call`), SQLite-backed Bot-to-Bot delegations (`room_work`
 // + `calls` + `waits`), group report-back, and group tools (`group_relay`,
@@ -3705,6 +3706,21 @@ export function install(rt) {
       if (changes !== undefined) say(room, { who: member.name, botId: member.id, kind: 'done', text: '', changes })
       if (reply?.missed) {
         say(room, { who: 'DS Bot', kind: 'notice', reason: 'missed', names: [member.name], about: member.id, minutes: Math.round(ROOM_REPLY_TIMEOUT_MS / 60000) })
+      }
+    }
+    // uomure: a reply that asked for an approval its turn did not file gets one follow-up
+    // turn on the same thread, once per member per round (uomure/nudge.js). Its own exchange,
+    // so the slot's stays the turn's; its reply is posted only when it says something.
+    const nudge = slot.status === 'posted' && final !== undefined && !(round.nudged ?? []).includes(member.id)
+      ? rt.uomure?.nudgeFor(room, member, final, slot.exchangeId, session.id)
+      : undefined
+    if (nudge !== undefined) {
+      round.nudged = [...(round.nudged ?? []), member.id]
+      const followUp = { by: slot.by }
+      const again = await roomTurn(room, member, session.id, { text: nudge }, 'nudge', signal, round, followUp)
+      explicitCallsByExchange.delete(followUp.exchangeId)
+      if (typeof again === 'string' && !isPass(again) && again.trim() !== '') {
+        posted.push(postInRound(room, member, again, Date.now() - startedAt, undefined, undefined, roomVisible(), [], followUp.exchangeId))
       }
     }
     // A result the admin asked for reports its goal task; a failed model call puts it back.

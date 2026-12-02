@@ -121,7 +121,9 @@ export function createGateway({ people, audit, handle, shape, streams, subscribe
     const abort = new AbortController()
     res.once('close', () => abort.abort())
     const result = await handle(endpoint, sent, abort.signal, { remote: true, person })
-    sendJson(res, 200, result?.ok === true ? { ...result, value: await shape(endpoint, sent, result.value, { person, area }) } : result)
+    // A request someone else must decide, such as a stamp routed to another person, is a 403.
+    if (result?.ok !== true) { sendJson(res, result?.code === 'bot/forbidden' ? 403 : 200, result); return }
+    sendJson(res, 200, { ...result, value: await shape(endpoint, sent, result.value, { person, area }) })
   }
 
   // An event stream that ends when the session, the person or the Gateway does, or when

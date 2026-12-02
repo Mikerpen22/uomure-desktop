@@ -1,0 +1,531 @@
+{
+ "source": "The research kit company/tanuki/kit.json (fictional company), trimmed to the team, each department lead and everyone above them.",
+ "departments": [
+  {
+   "id": "corporate_planning",
+   "name": "Corporate Planning",
+   "lead": "p_haruka"
+  },
+  {
+   "id": "domestic_sales",
+   "name": "Domestic Sales",
+   "lead": "e0008"
+  },
+  {
+   "id": "overseas_sales",
+   "name": "Overseas Sales",
+   "lead": "e0031"
+  },
+  {
+   "id": "sales_ops",
+   "name": "Sales Operations",
+   "lead": "e0043"
+  },
+  {
+   "id": "software",
+   "name": "Software Engineering",
+   "lead": "e0049"
+  },
+  {
+   "id": "hardware",
+   "name": "Hardware Engineering",
+   "lead": "e0083"
+  },
+  {
+   "id": "cloud_ops",
+   "name": "Cloud Operations",
+   "lead": "p_rin"
+  },
+  {
+   "id": "line_1",
+   "name": "Assembly Line 1",
+   "lead": "e0114"
+  },
+  {
+   "id": "line_2",
+   "name": "Assembly Line 2",
+   "lead": "e0151"
+  },
+  {
+   "id": "production_control",
+   "name": "Production Control",
+   "lead": "e0185"
+  },
+  {
+   "id": "quality",
+   "name": "Quality Assurance",
+   "lead": "p_mai"
+  },
+  {
+   "id": "procurement",
+   "name": "Procurement",
+   "lead": "e0208"
+  },
+  {
+   "id": "finance",
+   "name": "Finance",
+   "lead": "p_emi"
+  },
+  {
+   "id": "legal",
+   "name": "Legal",
+   "lead": "e0229"
+  },
+  {
+   "id": "hr",
+   "name": "People & General Affairs",
+   "lead": "e0232"
+  },
+  {
+   "id": "it",
+   "name": "Information Systems",
+   "lead": "e0242"
+  },
+  {
+   "id": "support",
+   "name": "Customer Support",
+   "lead": "e0250"
+  },
+  {
+   "id": "field_service",
+   "name": "Field Service",
+   "lead": "e0269"
+  }
+ ],
+ "people": [
+  {
+   "id": "p_haruka",
+   "name": "Haruka Mori",
+   "title": "President",
+   "departments": [
+    "corporate_planning"
+   ],
+   "limit": 50000000,
+   "reportsTo": null
+  },
+  {
+   "id": "p_ken",
+   "name": "Ken Watanabe",
+   "title": "Division Head",
+   "departments": [
+    "domestic_sales"
+   ],
+   "limit": 10000000,
+   "reportsTo": "p_haruka"
+  },
+  {
+   "id": "p_hiroshi",
+   "name": "Hiroshi Nakano",
+   "title": "Division Head",
+   "departments": [
+    "line_1"
+   ],
+   "limit": 10000000,
+   "reportsTo": "p_haruka"
+  },
+  {
+   "id": "p_daichi",
+   "name": "Daichi Hayashi",
+   "title": "Senior Staff",
+   "departments": [
+    "domestic_sales"
+   ],
+   "limit": 0,
+   "reportsTo": "e0009"
+  },
+  {
+   "id": "p_rin",
+   "name": "Rin Tanaka",
+   "title": "Department Manager",
+   "departments": [
+    "cloud_ops"
+   ],
+   "limit": 3000000,
+   "reportsTo": "e0001"
+  },
+  {
+   "id": "p_takeshi",
+   "name": "Takeshi Kobayashi",
+   "title": "Line Supervisor",
+   "departments": [
+    "line_1"
+   ],
+   "limit": 0,
+   "reportsTo": "e0114"
+  },
+  {
+   "id": "p_mai",
+   "name": "Mai Fujita",
+   "title": "Department Manager",
+   "departments": [
+    "quality"
+   ],
+   "limit": 3000000,
+   "reportsTo": "p_haruka"
+  },
+  {
+   "id": "p_yuki",
+   "name": "Yuki Ishikawa",
+   "title": "Section Manager",
+   "departments": [
+    "procurement"
+   ],
+   "limit": 500000,
+   "reportsTo": "e0208"
+  },
+  {
+   "id": "p_emi",
+   "name": "Emi Saito",
+   "title": "Department Manager",
+   "departments": [
+    "finance"
+   ],
+   "limit": 3000000,
+   "reportsTo": "e0002"
+  },
+  {
+   "id": "p_kaito",
+   "name": "Kaito Ogawa",
+   "title": "Senior Staff",
+   "departments": [
+    "legal"
+   ],
+   "limit": 0,
+   "reportsTo": "e0229"
+  },
+  {
+   "id": "p_aiko",
+   "name": "Aiko Sato",
+   "title": "Section Manager",
+   "departments": [
+    "support"
+   ],
+   "limit": 500000,
+   "reportsTo": "e0250"
+  }
+ ],
+ "org": {
+  "people": [
+   {
+    "id": "e0001",
+    "name": "Shun Mori",
+    "title": "Division Head",
+    "departments": [
+     "software"
+    ],
+    "limit": 10000000,
+    "reportsTo": "p_haruka"
+   },
+   {
+    "id": "e0002",
+    "name": "Yui Nakamura",
+    "title": "Division Head",
+    "departments": [
+     "procurement"
+    ],
+    "limit": 10000000,
+    "reportsTo": "p_haruka"
+   },
+   {
+    "id": "e0003",
+    "name": "Riku Yamaguchi",
+    "title": "Division Head",
+    "departments": [
+     "support"
+    ],
+    "limit": 10000000,
+    "reportsTo": "p_haruka"
+   },
+   {
+    "id": "e0008",
+    "name": "Riku Okada",
+    "title": "Department Manager",
+    "departments": [
+     "domestic_sales"
+    ],
+    "limit": 3000000,
+    "reportsTo": "p_ken"
+   },
+   {
+    "id": "e0009",
+    "name": "Takumi Wada",
+    "title": "Section Manager",
+    "departments": [
+     "domestic_sales"
+    ],
+    "limit": 500000,
+    "reportsTo": "e0008"
+   },
+   {
+    "id": "e0031",
+    "name": "Misaki Yokoyama",
+    "title": "Department Manager",
+    "departments": [
+     "overseas_sales"
+    ],
+    "limit": 3000000,
+    "reportsTo": "p_ken"
+   },
+   {
+    "id": "e0043",
+    "name": "Riku Sasaki",
+    "title": "Department Manager",
+    "departments": [
+     "sales_ops"
+    ],
+    "limit": 3000000,
+    "reportsTo": "p_ken"
+   },
+   {
+    "id": "e0049",
+    "name": "Shiori Fujiwara",
+    "title": "Department Manager",
+    "departments": [
+     "software"
+    ],
+    "limit": 3000000,
+    "reportsTo": "e0001"
+   },
+   {
+    "id": "e0083",
+    "name": "Naomi Nakamura",
+    "title": "Department Manager",
+    "departments": [
+     "hardware"
+    ],
+    "limit": 3000000,
+    "reportsTo": "e0001"
+   },
+   {
+    "id": "e0114",
+    "name": "Naoki Yokoyama",
+    "title": "Department Manager",
+    "departments": [
+     "line_1"
+    ],
+    "limit": 3000000,
+    "reportsTo": "p_hiroshi"
+   },
+   {
+    "id": "e0151",
+    "name": "Tatsuya Kaneko",
+    "title": "Department Manager",
+    "departments": [
+     "line_2"
+    ],
+    "limit": 3000000,
+    "reportsTo": "p_hiroshi"
+   },
+   {
+    "id": "e0185",
+    "name": "Satoshi Yamaguchi",
+    "title": "Department Manager",
+    "departments": [
+     "production_control"
+    ],
+    "limit": 3000000,
+    "reportsTo": "p_hiroshi"
+   },
+   {
+    "id": "e0208",
+    "name": "Mai Yokoyama",
+    "title": "Department Manager",
+    "departments": [
+     "procurement"
+    ],
+    "limit": 3000000,
+    "reportsTo": "e0002"
+   },
+   {
+    "id": "e0229",
+    "name": "Sayaka Takahashi",
+    "title": "Department Manager",
+    "departments": [
+     "legal"
+    ],
+    "limit": 3000000,
+    "reportsTo": "e0002"
+   },
+   {
+    "id": "e0232",
+    "name": "Haruna Ishikawa",
+    "title": "Department Manager",
+    "departments": [
+     "hr"
+    ],
+    "limit": 3000000,
+    "reportsTo": "e0002"
+   },
+   {
+    "id": "e0242",
+    "name": "Yui Fujiwara",
+    "title": "Department Manager",
+    "departments": [
+     "it"
+    ],
+    "limit": 3000000,
+    "reportsTo": "e0002"
+   },
+   {
+    "id": "e0250",
+    "name": "Naomi Hasegawa",
+    "title": "Department Manager",
+    "departments": [
+     "support"
+    ],
+    "limit": 3000000,
+    "reportsTo": "e0003"
+   },
+   {
+    "id": "e0269",
+    "name": "Keiko Yamamoto",
+    "title": "Department Manager",
+    "departments": [
+     "field_service"
+    ],
+    "limit": 3000000,
+    "reportsTo": "e0003"
+   },
+   {
+    "id": "p_aiko",
+    "name": "Aiko Sato",
+    "title": "Section Manager",
+    "departments": [
+     "support"
+    ],
+    "limit": 500000,
+    "reportsTo": "e0250"
+   },
+   {
+    "id": "p_daichi",
+    "name": "Daichi Hayashi",
+    "title": "Senior Staff",
+    "departments": [
+     "domestic_sales"
+    ],
+    "limit": 0,
+    "reportsTo": "e0009"
+   },
+   {
+    "id": "p_emi",
+    "name": "Emi Saito",
+    "title": "Department Manager",
+    "departments": [
+     "finance"
+    ],
+    "limit": 3000000,
+    "reportsTo": "e0002"
+   },
+   {
+    "id": "p_haruka",
+    "name": "Haruka Mori",
+    "title": "President",
+    "departments": [
+     "corporate_planning"
+    ],
+    "limit": 50000000,
+    "reportsTo": null
+   },
+   {
+    "id": "p_hiroshi",
+    "name": "Hiroshi Nakano",
+    "title": "Division Head",
+    "departments": [
+     "line_1"
+    ],
+    "limit": 10000000,
+    "reportsTo": "p_haruka"
+   },
+   {
+    "id": "p_kaito",
+    "name": "Kaito Ogawa",
+    "title": "Senior Staff",
+    "departments": [
+     "legal"
+    ],
+    "limit": 0,
+    "reportsTo": "e0229"
+   },
+   {
+    "id": "p_ken",
+    "name": "Ken Watanabe",
+    "title": "Division Head",
+    "departments": [
+     "domestic_sales"
+    ],
+    "limit": 10000000,
+    "reportsTo": "p_haruka"
+   },
+   {
+    "id": "p_mai",
+    "name": "Mai Fujita",
+    "title": "Department Manager",
+    "departments": [
+     "quality"
+    ],
+    "limit": 3000000,
+    "reportsTo": "p_haruka"
+   },
+   {
+    "id": "p_rin",
+    "name": "Rin Tanaka",
+    "title": "Department Manager",
+    "departments": [
+     "cloud_ops"
+    ],
+    "limit": 3000000,
+    "reportsTo": "e0001"
+   },
+   {
+    "id": "p_takeshi",
+    "name": "Takeshi Kobayashi",
+    "title": "Line Supervisor",
+    "departments": [
+     "line_1"
+    ],
+    "limit": 0,
+    "reportsTo": "e0114"
+   },
+   {
+    "id": "p_yuki",
+    "name": "Yuki Ishikawa",
+    "title": "Section Manager",
+    "departments": [
+     "procurement"
+    ],
+    "limit": 500000,
+    "reportsTo": "e0208"
+   }
+  ]
+ },
+ "beats": [
+  {
+   "item": "purchase_order",
+   "subject": "PO-2026-1201-0417",
+   "amount": 4188000,
+   "budgetDept": "line_1",
+   "requester": "b_sourcing",
+   "approver": "p_hiroshi"
+  },
+  {
+   "item": "service_credit",
+   "subject": "CS-20471",
+   "amount": 5796000,
+   "budgetDept": "domestic_sales",
+   "requester": "b_pricing",
+   "approver": "p_ken"
+  },
+  {
+   "item": "quality_hold",
+   "subject": "L1-1130",
+   "requester": "b_qa"
+  },
+  {
+   "item": "external_send",
+   "subject": "CS-20471",
+   "requester": "b_comms",
+   "route": "thread_root",
+   "approver": "p_rin"
+  }
+ ]
+}

@@ -6,7 +6,7 @@
 import { countTokens } from './context.js'
 
 // Event ids: G<seq>, G<seq>.<n>, either with ~Department~; C<n> and S<n> for commits and
-// stamps; N<rev> for a room's standing notice.
+// stamps.
 const ID = /#([A-Z]\d+(?:\.\d+)?(?:~[^~\s]*~)?)/g
 const HEAD = /^\[?#([A-Z]\d+(?:\.\d+)?(?:~[^~\s]*~)?)[\s\]]/
 

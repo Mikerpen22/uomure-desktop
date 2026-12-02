@@ -1,13 +1,14 @@
 // Added for uomure: team mode on one shared Host. The people store, the audit log and the
 // Gateway; which channels each person belongs to (`room.uomure.people`); who sent each
 // message; and the admin endpoints the Host owner's window calls (`uomure-team*`,
-// `uomure-person-*`, `uomure-token-*`, `uomure-session-revoke`). Admin endpoints answer
-// only the owner's own window: a request through the Gateway or the phone is refused.
+// `uomure-person-*`, `uomure-token-*`, `uomure-session-revoke`, `uomure-org-set`). Admin
+// endpoints answer only the owner's own window: a request through the Gateway or the phone
+// is refused.
 import { join } from 'node:path'
 import { createAudit } from './audit.js'
 import { createGateway } from './gateway/index.js'
 import { allowedEndpoints } from './gateway/allowlist.js'
-import { createPeople } from './people.js'
+import { cleanContextBudget, cleanCurrency, cleanLanguage, cleanWholeLines, createPeople } from './people.js'
 
 // Requests the Gateway named, and the person each came from, until the message arrives.
 const REQUESTS_KEPT = 512
@@ -96,7 +97,7 @@ export function createTeam(rt, { isOn, settingsOf, save, sight, uiDir = () => pr
   }
 
   const view = () => ({
-    team: { ...people.team(), status: !on() ? 'off' : address !== null ? 'running' : 'error', ...(address ?? {}), ...(gatewayError && on() ? { error: gatewayError } : {}) },
+    team: { ...people.team(), currency: people.currency(), language: people.language(), contextBudget: people.contextBudget(), wholeLines: people.wholeLines(), status: !on() ? 'off' : address !== null ? 'running' : 'error', ...(address ?? {}), ...(gatewayError && on() ? { error: gatewayError } : {}) },
     people: people.people(),
     tokens: people.tokens(),
     sessions: people.sessions(),
@@ -121,7 +122,12 @@ export function createTeam(rt, { isOn, settingsOf, save, sight, uiDir = () => pr
         if (port !== undefined && (!Number.isInteger(port) || port < 0 || port > 65535)) throw invalid('port must be a port number')
         const authority = body.authority === undefined ? undefined : String(body.authority).trim()
         if (authority !== undefined && authority !== '' && !/^[a-z0-9.-]+(:\d{1,5})?$/i.test(authority)) throw invalid('The address is a host name, with a port if it has one')
-        const settings = { ...(port === undefined ? {} : { port }), ...(authority === undefined ? {} : { authority }) }
+        // The Host's company settings, each checked here and audited when it changes: a
+        // research run sets them without code changes and reads them back from the trail.
+        const company = Object.fromEntries(Object.entries({ currency: cleanCurrency, language: cleanLanguage, contextBudget: cleanContextBudget, wholeLines: cleanWholeLines })
+          .filter(([key]) => body[key] !== undefined)
+          .map(([key, clean]) => [key, clean(body[key])]))
+        const settings = { ...(port === undefined ? {} : { port }), ...(authority === undefined ? {} : { authority }), ...company }
         if (body.on === true) {
           people.turnOn({ ...settings, owner: body.owner ?? {} })
           audit.record({ actor: people.hostOwner().id, action: 'team-on', target: null, detail: settings })
@@ -130,6 +136,7 @@ export function createTeam(rt, { isOn, settingsOf, save, sight, uiDir = () => pr
           audit.record({ actor: owner, action: 'team-off', target: null })
         } else {
           people.setTeam(settings)
+          for (const [key, value] of Object.entries(company)) audit.record({ actor: owner, action: `${key}-set`, target: null, detail: { [key]: value } })
         }
         await reconcile()
         return view()
@@ -137,15 +144,22 @@ export function createTeam(rt, { isOn, settingsOf, save, sight, uiDir = () => pr
       case 'person-add': {
         asOwner(meta)
         const person = people.addPerson(body)
-        audit.record({ actor: owner, action: 'person-add', target: person.id, detail: { name: person.name, departments: person.departments, limit: person.limit, admin: person.admin } })
+        audit.record({ actor: owner, action: 'person-add', target: person.id, detail: { name: person.name, departments: person.departments, limit: person.limit, admin: person.admin, reportsTo: person.reportsTo ?? null } })
         return view()
       }
       case 'person-edit': {
         asOwner(meta)
         const person = people.editPerson(String(body.id ?? ''), body)
-        audit.record({ actor: owner, action: 'person-edit', target: person.id, detail: { name: person.name, departments: person.departments, limit: person.limit, admin: person.admin, disabled: person.disabled === true } })
+        audit.record({ actor: owner, action: 'person-edit', target: person.id, detail: { name: person.name, departments: person.departments, limit: person.limit, admin: person.admin, reportsTo: person.reportsTo ?? null, disabled: person.disabled === true } })
         if (person.disabled) gateway.closePerson(person.id)
         return view()
+      }
+      // The org approvals walk: a company kit's `departments`, `people` and `org.people`.
+      case 'org-set': {
+        asOwner(meta)
+        const counts = people.setOrg(body.org ?? body)
+        audit.record({ actor: owner, action: 'org-set', target: null, detail: counts })
+        return { ...view(), org: counts }
       }
       case 'token-mint': {
         asOwner(meta)

@@ -26,6 +26,8 @@ export const ALLOWED = {
   'room-progress': byRoomId,
   'group-rows': byRoomId,
   'uomure-room': byRoomId,
+  // The person's stamp on a request routed to them; the Host refuses anyone else's.
+  'uomure-stamp': byRoomId,
   // The person's own department selector: only departments they are in.
   'uomure-audience': (body, reach) => (Array.isArray(body?.departments) && body.departments.every(role => typeof role === 'string' && reach.departments.includes(role)) ? byRoomId(body, reach) : undefined),
   // The @mentions in a channel's messages, for the ones the person can read.

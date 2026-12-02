@@ -4,10 +4,16 @@
 // shown once and kept only as scrypt hashes; a session's secret is kept as a sha256 hash,
 // since it is 32 random bytes and never typed. Everything is in `people.json`, written
 // whole and atomically, readable only by the Host's user.
+// M4c: people.json also holds the org: its departments, each with a lead, and its people,
+// each with a title, departments, a limit and who they report to. The org may name people
+// who are not on the team (they never sign in); approvals walk it (route.js). A team person
+// reports to someone too. The Host's company currency and language, and how a member's
+// context is built, are team settings, on or off.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { DEFAULT_LANGUAGE, LANGUAGES } from './bot-text.js'
 
 const FILE = 'people.json'
 const scryptAsync = promisify(scrypt)
@@ -25,6 +31,19 @@ const DEVICE_MAX = 80
 const SESSIONS_PER_TOKEN = 5
 const TOKEN = /^uom_([0-9a-f]{8})_([A-Za-z0-9_-]{43})$/
 const SESSION = /^([0-9a-f]{16})\.([A-Za-z0-9_-]{43})$/
+// A person's id in the org; a team person's starts with p_ (its own, or the org's).
+const ORG_ID = /^[A-Za-z0-9_-]{1,40}$/
+const TEAM_ID = /^p_[A-Za-z0-9_-]{1,38}$/
+const ORG_PEOPLE_MAX = 5000
+const ORG_DEPARTMENTS_MAX = 500
+const DEPARTMENT_NAME_MAX = 60
+export const DEFAULT_CURRENCY = 'JPY'
+// The protocol's context budget per member turn, in tokens (context.js). 220 was the
+// 10,000-agent benchmark's figure; a room of tens of members affords more.
+export const DEFAULT_CONTEXT_BUDGET = 1000
+const CONTEXT_BUDGET_MIN = 100
+const CONTEXT_BUDGET_MAX = 8000
+const EMPTY_ORG = Object.freeze({ departments: [], people: [] })
 
 const invalid = message => Object.assign(new Error(message), { code: 'bot/invalid' })
 const missing = message => Object.assign(new Error(message), { code: 'bot/not-found' })
@@ -48,10 +67,68 @@ const cleanLimit = (value) => {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw invalid('limit must be a number of 0 or more')
   return value
 }
+const cleanTitle = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX)
+const cleanOrgId = (value, what) => {
+  if (typeof value !== 'string' || !ORG_ID.test(value)) throw invalid(`${what} must be an id of letters, digits, _ or -`)
+  return value
+}
+const cleanReportsTo = value => (value === null || value === undefined || value === '' ? null : cleanOrgId(value, 'reportsTo'))
+// ISO 4217, as Intl formats it.
+export const cleanCurrency = (value) => {
+  const code = String(value ?? '').trim().toUpperCase()
+  if (!/^[A-Z]{3}$/.test(code) || !Intl.supportedValuesOf('currency').includes(code)) throw invalid('currency must be a currency code such as JPY')
+  return code
+}
+// The company language a Bot reads uomure's words in (bot-text.js).
+export const cleanLanguage = (value) => {
+  if (!LANGUAGES.includes(value)) throw invalid(`language must be one of ${LANGUAGES.join(', ')}`)
+  return value
+}
+export const cleanContextBudget = (value) => {
+  if (!Number.isInteger(value) || value < CONTEXT_BUDGET_MIN || value > CONTEXT_BUDGET_MAX) throw invalid(`contextBudget must be a whole number from ${CONTEXT_BUDGET_MIN} to ${CONTEXT_BUDGET_MAX}`)
+  return value
+}
+export const cleanWholeLines = (value) => {
+  if (typeof value !== 'boolean') throw invalid('wholeLines must be true or false')
+  return value
+}
+const uniqueIds = (list, what) => {
+  const ids = new Set(list.map(item => item.id))
+  if (ids.size !== list.length) throw invalid(`Each ${what} id must be unique`)
+  return list
+}
+
+// The org from a company kit or an earlier save: `departments` with their leads and `people`,
+// and in a kit the whole org in `org.people`. Nothing else in it is read.
+export function cleanOrg(input) {
+  const raw = input !== null && typeof input === 'object' ? input : {}
+  const departments = Array.isArray(raw.departments) ? raw.departments : []
+  const listed = [...(Array.isArray(raw.org?.people) ? raw.org.people : []), ...(Array.isArray(raw.people) ? raw.people : [])]
+  if (departments.length > ORG_DEPARTMENTS_MAX) throw invalid(`An org has up to ${ORG_DEPARTMENTS_MAX} departments`)
+  // A kit lists the people on the team twice, in `people` and in `org.people`: the later one counts.
+  const byId = new Map(listed.map(person => [person?.id, person]))
+  if (byId.size > ORG_PEOPLE_MAX) throw invalid(`An org has up to ${ORG_PEOPLE_MAX} people`)
+  const people = [...byId.values()].map(person => ({
+    id: cleanOrgId(person?.id, 'A person'),
+    name: cleanName(person.name),
+    title: cleanTitle(person.title),
+    departments: cleanDepartments(person.departments ?? []),
+    limit: cleanLimit(person.limit ?? 0),
+    reportsTo: cleanReportsTo(person.reportsTo),
+  }))
+  return {
+    departments: uniqueIds(departments.map(department => ({
+      id: cleanDepartments([department?.id])[0],
+      name: String(department.name ?? department.id).replace(/\s+/g, ' ').trim().slice(0, DEPARTMENT_NAME_MAX),
+      lead: cleanReportsTo(department.lead),
+    })), 'department'),
+    people,
+  }
+}
 
 // What anyone but the store may see of a person, a token or a session: never a hash.
-const personView = ({ id, name, title, departments, limit, admin, hostOwner, disabled }) => ({
-  id, name, title, departments, limit, admin, ...(hostOwner ? { hostOwner: true } : {}), ...(disabled ? { disabled: true } : {}),
+const personView = ({ id, name, title, departments, limit, admin, reportsTo, hostOwner, disabled }) => ({
+  id, name, title, departments, limit, admin, ...(reportsTo ? { reportsTo } : {}), ...(hostOwner ? { hostOwner: true } : {}), ...(disabled ? { disabled: true } : {}),
 })
 const tokenView = ({ id, personId, createdAt, lastUsedAt, revokedAt }) => ({ id, personId, createdAt, lastUsedAt: lastUsedAt ?? null, ...(revokedAt ? { revokedAt } : {}) })
 const sessionView = ({ id, personId, tokenId, device, lastSeenAt, expiresAt }) => ({ id, personId, tokenId, device, lastSeenAt, expiresAt })
@@ -64,10 +141,10 @@ export function createPeople({ dir, now = Date.now }) {
   function read() {
     try {
       const parsed = JSON.parse(readFileSync(path, 'utf8'))
-      return { team: parsed.team ?? { on: false }, people: parsed.people ?? [], tokens: parsed.tokens ?? [], sessions: parsed.sessions ?? [] }
+      return { team: parsed.team ?? { on: false }, people: parsed.people ?? [], tokens: parsed.tokens ?? [], sessions: parsed.sessions ?? [], org: parsed.org === undefined ? EMPTY_ORG : cleanOrg(parsed.org) }
     } catch (error) {
       if (error?.code !== 'ENOENT') throw error
-      return { team: { on: false }, people: [], tokens: [], sessions: [] }
+      return { team: { on: false }, people: [], tokens: [], sessions: [], org: EMPTY_ORG }
     }
   }
 
@@ -100,14 +177,19 @@ export function createPeople({ dir, now = Date.now }) {
     return setTeam({ ...team, on: true })
   }
 
+  // A person may join under their id in the org, so approvals routed to it reach them.
   function newPerson(input) {
+    if (input.id !== undefined && (typeof input.id !== 'string' || !TEAM_ID.test(input.id) || input.id === 'p_unknown')) throw invalid('id must be p_ followed by letters, digits, _ or -')
+    if (input.id !== undefined && personOf(input.id) !== undefined) throw invalid(`${input.id} is already on the team`)
+    const reportsTo = cleanReportsTo(input.reportsTo)
     return {
-      id: `p_${randomBytes(5).toString('hex')}`,
+      id: input.id ?? `p_${randomBytes(5).toString('hex')}`,
       name: cleanName(input.name),
-      title: String(input.title ?? '').trim().slice(0, TITLE_MAX),
+      title: cleanTitle(input.title),
       departments: cleanDepartments(input.departments ?? []),
       limit: cleanLimit(input.limit),
       admin: input.admin === true,
+      ...(reportsTo === null ? {} : { reportsTo }),
     }
   }
 
@@ -126,7 +208,8 @@ export function createPeople({ dir, now = Date.now }) {
     const next = {
       ...person,
       ...(patch.name === undefined ? {} : { name: cleanName(patch.name) }),
-      ...(patch.title === undefined ? {} : { title: String(patch.title).trim().slice(0, TITLE_MAX) }),
+      ...(patch.title === undefined ? {} : { title: cleanTitle(patch.title) }),
+      ...(patch.reportsTo === undefined ? {} : { reportsTo: cleanReportsTo(patch.reportsTo) ?? undefined }),
       ...(patch.departments === undefined ? {} : { departments: cleanDepartments(patch.departments) }),
       ...(patch.limit === undefined ? {} : { limit: cleanLimit(patch.limit) }),
       ...(patch.admin === undefined ? {} : { admin: patch.admin === true }),
@@ -135,6 +218,7 @@ export function createPeople({ dir, now = Date.now }) {
     // The Host owner stays an admin and can never be shut out of their own Host.
     if (person.hostOwner && (next.admin !== true || patch.disabled === true)) throw invalid('The Host owner stays an admin')
     const disabled = patch.disabled === undefined ? person.disabled === true : patch.disabled === true
+    if (next.reportsTo === id) throw invalid('A person cannot report to themselves')
     const { disabled: _, ...rest } = next
     // Turning a person off ends their sessions: turning them on again opens none of them.
     write({
@@ -230,9 +314,43 @@ export function createPeople({ dir, now = Date.now }) {
     return { person: personView(person), session: sessionView(slid) }
   }
 
+  function setOrg(input) {
+    const org = cleanOrg(input)
+    write({ ...data, org })
+    return { departments: org.departments.length, people: org.people.length }
+  }
+
+  // The org as approvals read it: the org's people, with each team person in place of their
+  // own entry (their limit and departments are what F1 checks), and whether each is on the
+  // team. Worked out again only when the store changed.
+  let walked = { of: undefined, directory: undefined }
+  function directory() {
+    if (walked.of === data) return walked.directory
+    const team = new Map(data.people.map(person => [person.id, person]))
+    const fromOrg = data.org.people.map(person => (team.has(person.id) ? { ...person, ...onTeam(team.get(person.id), person) } : { ...person, onTeam: false }))
+    const added = data.people.filter(person => !data.org.people.some(item => item.id === person.id)).map(person => onTeam(person, {}))
+    const built = {
+      departments: new Map(data.org.departments.map(({ id, name, lead }) => [id, { name, lead }])),
+      people: new Map([...fromOrg, ...added].map(person => [person.id, person])),
+    }
+    walked = { of: data, directory: built }
+    return built
+  }
+  const onTeam = (person, entry) => ({
+    id: person.id, name: person.name, title: person.title || entry.title || '', departments: person.departments, limit: person.limit,
+    reportsTo: person.reportsTo ?? entry.reportsTo ?? null, onTeam: active(person),
+  })
+
   return {
     team: () => data.team,
     setTeam,
+    currency: () => data.team.currency ?? DEFAULT_CURRENCY,
+    language: () => data.team.language ?? DEFAULT_LANGUAGE,
+    contextBudget: () => data.team.contextBudget ?? DEFAULT_CONTEXT_BUDGET,
+    wholeLines: () => data.team.wholeLines ?? true,
+    org: () => data.org,
+    setOrg,
+    directory,
     turnOn,
     turnOff: () => setTeam({ on: false }),
     people: () => data.people.map(personView),
