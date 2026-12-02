@@ -57,6 +57,20 @@ test('the school fans into wings that leave the card\'s space free', () => {
   assert.deepEqual([left, right], [school.count / 2, school.count / 2])
 })
 
+// A resting fish turns to face Chief and then holds still: a turn of a fixed step each frame
+// would overshoot its angle and flicker back and forth for as long as the card is up.
+test('a resting fish turns to face Chief, then holds still', () => {
+  const school = createSchool({ chief: CHIEF, width: WIDTH })
+  run(school, 'orbit', ARRIVE_MS)
+  run(school, 'rest', 6000)
+  // How far each fish turns in the next second, back and forth counted alike.
+  const path = new Float64Array(school.count)
+  let last = Array.from(school.head)
+  run(school, 'rest', 1000, (s) => { s.head.forEach((h, i) => { path[i] += Math.abs(h - last[i]) }); last = Array.from(s.head) })
+  const most = Math.max(...path)
+  assert.ok(most < 0.01, `a fish turned ${most.toFixed(3)} rad in a second at rest`)
+})
+
 test('while the team\'s address is asked the school swims out of the window, above the card', () => {
   const school = createSchool({ chief: CHIEF, width: WIDTH })
   run(school, 'orbit', ARRIVE_MS)

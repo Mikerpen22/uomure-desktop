@@ -12,6 +12,8 @@ const ORBIT_R = 62
 // stays fixed: a top speed that grew with the distance would need ever more pull to hold a faster
 // fish on its circle, and over a slow start the school would spiral out across the page.
 const CATCH_UP_FROM = 2 * ORBIT_R
+// How far a resting fish turns towards Chief in one step, in radians.
+const REST_TURN = 0.02
 const SEPARATION = 11
 const NEIGHBOURS = 40
 // The tow: a critically damped spring, so a teammate comes to rest in its slot without overshoot.
@@ -115,9 +117,10 @@ export function createSchool({ chief, width, count = FISH_COUNT, seed = 7 }) {
         y[i] += vy[i] * dt
         if (Math.hypot(vx[i], vy[i]) > 14) head[i] = Math.atan2(vy[i], vx[i])
         else if (mode === 'rest') {
-          // A fish at rest turns slowly to face Chief.
+          // A fish at rest turns slowly to face Chief, and stops when it does.
           const toward = Math.atan2(chief.y - y[i], chief.x - x[i])
-          head[i] += (toward - head[i] + Math.PI * 3) % (Math.PI * 2) - Math.PI > 0 ? 0.02 : -0.02
+          const turn = (toward - head[i] + Math.PI * 3) % (Math.PI * 2) - Math.PI
+          head[i] += Math.max(-REST_TURN, Math.min(REST_TURN, turn))
         }
       }
       if (mode === 'reel') reel(dt)
