@@ -1,9 +1,14 @@
 // Added for uomure (M4b): threads as protocol topics. A person's new message in a uomure
 // room starts a thread named after its line (`G<seq>`, topic `t:G<seq>`). A reply names its
-// thread and takes exactly that thread's departments, so it can never widen them. A member's
-// lines belong to the thread of the turn it is answering, so a reply to a department-only
-// message is department-only too. A room answers one thread at a time: a person's message on
-// another thread waits for the running round instead of joining it.
+// thread and takes exactly that thread's departments, so it can never widen them. A room
+// answers one thread at a time: a person's message on another thread waits for the running
+// round instead of joining it.
+// M4c: a member's line goes to the thread of the turn that wrote it, named by the turn's
+// exchange id, never to whichever thread the member was last asked about. The Host keeps
+// each member's model requests and what each read (history.js): the line is placed only
+// when every request since its turn began read what that thread's readers may all read.
+import { covers, isPlaced } from './audience.js'
+
 const THREAD = /^G\d{1,12}$/
 // Threads whose departments are remembered, newest last: far more than run at once.
 const THREADS_KEPT = 1024
@@ -11,6 +16,10 @@ const THREADS_KEPT = 1024
 // it wakes is decided: enough for every room's queue, so no flood of other replies pushes one
 // out first.
 const ASKED_KEPT = 4096
+// Model requests remembered per member, and turns whose thread is remembered: a turn whose
+// first request has gone from the list can no longer be placed, and its lines are sealed.
+const REQUESTS_KEPT = 256
+const TURNS_KEPT = 4096
 
 const trim = (map, max) => { while (map.size > max) map.delete(map.keys().next().value) }
 
@@ -21,10 +30,14 @@ export function createThreads({ settingsOf, isOn }) {
   // The thread a message replies to: by request id from `send`, then by message id.
   const asked = new Map()
   const replies = new Map()
-  // Per room and member, the thread of the turn its model is answering now, and of the turn
-  // uomure last built for it (for members whose model calls uomure never sees).
-  const working = new Map()
-  const prompted = new Map()
+  // Per room and member, its model requests: `{ n, exchange, scope }`, where `scope` is the
+  // departments of the thread the request read for (null: not known). Per turn (exchange
+  // id), its member, its thread and its first request.
+  const requests = new Map()
+  const turns = new Map()
+  let counter = 0
+  // The thread each running round answers, from its first member turn on.
+  const rounds = new WeakMap()
 
   const threadsOf = room => settingsOf(room).threads ?? {}
   // The thread of the room's latest person's line: the one its running round answers.
@@ -64,12 +77,47 @@ export function createThreads({ settingsOf, isOn }) {
     return { threadId, scope: placed.scope }
   }
 
-  // A member's line: the thread of the turn it is answering, else the room's current thread.
-  function placeMember(room, botId) {
+  // A model request of a member: the turn it answers and what it read (history.js).
+  function noteRequest(room, botId, { exchange, threadId, scope }) {
     const key = `${room.id}:${botId}`
-    const threadId = working.get(key) ?? prompted.get(key) ?? current(room)
-    if (threadId === undefined) return {}
-    return { threadId, scope: threadsOf(room)[threadId]?.scope ?? [] }
+    counter += 1
+    requests.set(key, [...(requests.get(key) ?? []), { n: counter, exchange, scope }].slice(-REQUESTS_KEPT))
+    if (typeof exchange === 'string' && !turns.has(exchange)) {
+      turns.set(exchange, { key, threadId, first: counter })
+      trim(turns, TURNS_KEPT)
+    }
+  }
+
+  // A member's line written by the turn `turn`: that turn's thread, when every request of the
+  // member since the turn began read only what the thread's readers may all read. Else no
+  // thread, and the line is sealed (sight.js).
+  function placeMember(room, botId, turn) {
+    const key = `${room.id}:${botId}`
+    const known = typeof turn === 'string' ? turns.get(turn) : undefined
+    const thread = typeof known?.threadId === 'string' ? threadsOf(room)[known.threadId] : undefined
+    const list = requests.get(key) ?? []
+    if (known?.key !== key || thread === undefined || list.length === 0 || list[0].n > known.first) return {}
+    const since = list.filter(item => item.n >= known.first)
+    if (since.some(item => item.scope === null || !covers(thread.scope, item.scope))) return {}
+    return { threadId: known.threadId, scope: thread.scope }
+  }
+
+  // The departments of what a member's latest model request read: undefined before its first
+  // request, null when not known. Its live text is that request's.
+  const liveScope = (room, botId) => (requests.get(`${room.id}:${botId}`) ?? []).at(-1)?.scope
+
+  // The turn of a member's latest model request, for a line a tool of that request posts.
+  const liveTurn = (room, botId) => (requests.get(`${room.id}:${botId}`) ?? []).at(-1)?.exchange
+
+  // The thread a running round answers: its first person's line, else its first placed
+  // member's line, among the lines from the round's start. Fixed at the round's first turn.
+  function roundThread(room, round, lines) {
+    if (round === undefined || round === null || typeof round !== 'object') return undefined
+    if (rounds.has(round)) return rounds.get(round)
+    const own = lines.filter(line => line.kind === undefined && typeof line.threadId === 'string' && line.seq >= (round.startSeq ?? Infinity))
+    const threadId = (own.find(line => line.botId === undefined) ?? own.find(isPlaced))?.threadId
+    rounds.set(round, threadId)
+    return threadId
   }
 
   // Whether a post may join the room's running round: a person's message only when it
@@ -77,12 +125,18 @@ export function createThreads({ settingsOf, isOn }) {
   const joins = (room, post, reads) => !isOn(room) || !isPersonPost(post)
     || (current(room) !== undefined && placeOf(room, post.messageId, [], reads(post)).threadId === current(room))
 
-  // A round about to start takes the first person's message's thread; the others wait.
-  function split(room, posts, reads) {
+  // A round about to start takes the thread of its first person's message, else of its first
+  // member's post on a known thread; posts on other threads wait. `memberThread(post)` is a
+  // member's post's thread, when known.
+  function split(room, posts, reads, memberThread = () => undefined) {
+    if (!isOn(room)) return [posts, []]
+    const threadOf = post => (isPersonPost(post) ? placeOf(room, post.messageId, [], reads(post)).threadId : post.botId === undefined ? undefined : memberThread(post))
     const people = posts.filter(isPersonPost)
-    if (!isOn(room) || people.length === 0) return [posts, []]
-    const first = placeOf(room, people[0].messageId, [], reads(people[0])).threadId
-    const stays = post => !isPersonPost(post) || post === people[0] || (first !== undefined && placeOf(room, post.messageId, [], reads(post)).threadId === first)
+    const opener = people[0] ?? posts.find(post => threadOf(post) !== undefined)
+    if (opener === undefined) return [posts, []]
+    const first = threadOf(opener)
+    // A person's message on a new thread has none yet; so the first is the round's.
+    const stays = post => post === opener || (isPersonPost(post) ? first !== undefined && threadOf(post) === first : threadOf(post) === undefined || threadOf(post) === first)
     return [posts.filter(stays), posts.filter(post => !stays(post))]
   }
 
@@ -94,15 +148,11 @@ export function createThreads({ settingsOf, isOn }) {
     placeOf,
     placePerson,
     placeMember,
+    noteRequest,
+    liveScope,
+    liveTurn,
+    roundThread,
     joins,
     split,
-    // A member's turn was built on the room's current thread.
-    prompted: (room, botId) => {
-      const threadId = current(room)
-      if (threadId !== undefined) prompted.set(`${room.id}:${botId}`, threadId)
-      return threadId
-    },
-    // A member's model is answering the turn built on `threadId`.
-    working: (room, botId, threadId) => { if (threadId !== undefined) working.set(`${room.id}:${botId}`, threadId) },
   }
 }

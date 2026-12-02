@@ -141,9 +141,9 @@ export function eventsOf(room, lines, round = 0, speakers = speakersOf([]), owne
   return { events, round: current }
 }
 
-const isRoomTurn = (message, roomId) => message?.role === 'user' && message.source?.kind === SOURCE_KIND
+export const isRoomTurn = (message, roomId) => message?.role === 'user' && message.source?.kind === SOURCE_KIND
   && message.source.role === 'room' && message.source.roomId === roomId
-const textOf = message => (Array.isArray(message.content) ? message.content : [])
+export const textOf = message => (Array.isArray(message.content) ? message.content : [])
   .filter(part => part?.type === 'text').map(part => part.text).join('\n')
 
 // A member's request in a uomure room. Every room turn but the latest becomes a stub: each

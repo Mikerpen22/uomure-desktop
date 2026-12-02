@@ -1,3 +1,4 @@
+// Modified for uomure: host/uomure hears when the team is read from state.json again.
 // Store: the saved team (state.json), its migrations, the lock that keeps a second dsh
 // host on the same data from writing it, and the indexes that map a Session to the Bot
 // or group chat it belongs to.
@@ -890,6 +891,7 @@ export function install(rt) {
   const notifyStoreSync = () => {
     rt.refreshCoordDb?.()
     rt.onStoreSync?.()
+    rt.uomure?.reloaded?.()
     rt.syncDeepseekTools?.()
     rt.onApiStoreSync?.()
     void rt.onPluginsStoreSync?.()

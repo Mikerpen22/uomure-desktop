@@ -1,13 +1,15 @@
 // Added for uomure (M4b): what a person sees of their channels through the Gateway. A
 // person's message, a member's line or a round's row sent to departments the person is not
 // in becomes a structural row, `{ kind: 'hidden', scope }`, which the window draws as a grey
-// "Finance only" row with a lock: no text, no author, no mentions. A member Bot keeps what
-// it read in its Session and can repeat it on any thread, so a member's line written after a
-// department-only line is hidden the same way from anyone not in that department. Anything
-// whose departments cannot be established is left out, never shown. The Host owner's own
-// window does not come through the Gateway and sees everything: the owner is the team's admin.
+// "Finance only" row with a lock: no text, no author, no mentions. A member's line takes its
+// thread's departments when the Host placed it (audience.js); one it could not place may
+// repeat anything its Bot read, so it is hidden from anyone not in every department that had
+// a department-only line before it. Hidden rows in a row fold into one. Anything whose
+// departments cannot be established is left out, never shown. The Host owner's own window
+// does not come through the Gateway and sees everything: the owner is the team's admin.
+import { isPlaced } from './audience.js'
 import { scopeOfLine } from './context.js'
-import { canRead, personState, sealedFrom } from './gateway/view.js'
+import { canRead, personState } from './gateway/view.js'
 
 export { canRead }
 
@@ -52,16 +54,20 @@ const structural = ({ text: _text, changes: _changes, ...event }) => event
  * @param {(room: object, messageId: string) => string[] | undefined} options.pendingScope a
  *   person's message that reached the room but is not logged yet: its departments
  * @param {(room: object, botId: string) => string[] | undefined} options.memberScope the
- *   departments of the thread a member is answering now
+ *   departments of what a member's live model request read
+ * @param {(room: object) => Promise<void> | undefined} options.ready reads the room's history
+ *   for the departments that had a department-only line (see sealedFrom)
+ * @param {(room: object) => boolean} options.checked whether `ready` has run for the room
  */
-export function createSight({ rt, pendingScope, memberScope, ready = async () => {} }) {
+export function createSight({ rt, pendingScope, memberScope, ready = async () => {}, checked = () => true }) {
   async function linesOf(room) {
     await rt.backfillGroupLog?.(room.id, 0).catch(() => {})
     return indexLines(await rt.groupLinesAfter?.(room.id, 0) ?? [])
   }
 
   // Who may read a room-chat item or a round's row: someone in any of `scope`, and, for a
-  // member's line, in every department of `after`. Undefined when the line is unknown.
+  // member's line the Host could not place, in every department of `after`. Undefined when
+  // the line is unknown.
   function needOf(room, item, lines) {
     const id = typeof item.messageId === 'string' ? item.messageId : undefined
     const seq = Number.isInteger(item.roomSeq) ? item.roomSeq : Number(LINE_ID.exec(id ?? '')?.[1])
@@ -69,7 +75,7 @@ export function createSight({ rt, pendingScope, memberScope, ready = async () =>
     const line = Number.isInteger(seq) && lines.bySeq.has(seq) ? lines.bySeq.get(seq)
       : post !== undefined ? lines.byExchange.get(post)
         : id === undefined ? undefined : lines.byMessage.get(id)
-    if (line !== undefined) return { scope: scopeOfLine(line), after: line.botId === undefined ? [] : lines.sealedAt.get(line.seq) ?? [] }
+    if (line !== undefined) return { scope: scopeOfLine(line), after: isPlaced(line) ? [] : lines.sealedAt.get(line.seq) ?? [] }
     const scope = post === undefined && id !== undefined ? pendingScope(room, id) : undefined
     return scope === undefined ? undefined : { scope, after: [] }
   }
@@ -91,7 +97,9 @@ export function createSight({ rt, pendingScope, memberScope, ready = async () =>
     const sealed = need.after.filter(role => !person.departments.includes(role))
     return sealed.length === 0 ? item : hiddenOf(item, sealed)
   }
+  // Hidden rows in a row read as one: the person learns that something was said, not how much.
   const shownAll = (room, list, person, lines) => (Array.isArray(list) ? list.map(item => shown(room, item, person, lines)).filter(Boolean) : [])
+    .reduce((kept, item) => (item.kind === 'hidden' && kept.at(-1)?.kind === 'hidden' ? [...kept.slice(0, -1), { ...kept.at(-1), scope: [...new Set([...kept.at(-1).scope, ...item.scope])] }] : [...kept, item]), [])
 
   const roomFor = (payload, area) => area.roomOf(payload?.roomId) ?? area.roomOf(payload?.sessionId)
   const withPrivate = (room) => {
@@ -135,23 +143,41 @@ export function createSight({ rt, pendingScope, memberScope, ready = async () =>
     avatar: value => value,
   }
 
-  // `value` is what DS Bot answered `endpoint`; the person sees this of it.
+  // `value` is what DS Bot answered `endpoint`; the person sees this of it. A channel whose
+  // history cannot be read is left out of `state`; a request about it fails.
   async function shape(endpoint, payload, value, { person, area }) {
     const shaper = Object.hasOwn(SHAPES, endpoint) ? SHAPES[endpoint] : undefined
     if (shaper === undefined) throw Object.assign(new Error(`No view of ${endpoint} for team members`), { code: 'uomure/unshaped' })
     const room = roomFor(payload, area)
-    await Promise.all((endpoint === 'state' ? [...area.rooms].map(id => rt.roomOf(id)) : [room]).filter(Boolean).map(ready))
-    return shaper(value, { person, area, payload, room })
+    if (endpoint !== 'state') {
+      if (room !== undefined) await ready(room)
+      return shaper(value, { person, area, payload, room })
+    }
+    const read = await Promise.all([...area.rooms].map(async (id) => {
+      const known = rt.roomOf(id)
+      if (known === undefined) return id
+      return Promise.resolve(ready(known)).then(() => id, (error) => {
+        rt.warn?.('uomure: the history of a channel could not be read: %s', error?.message ?? error)
+        return undefined
+      })
+    }))
+    const rooms = new Set(read.filter(id => id !== undefined))
+    return shaper(value, { person, area: { ...area, rooms }, payload, room })
   }
 
-  // A member's live text reaches a person only when they can read the thread it answers and
-  // every department members may have read (known once the window has read the team).
+  // A member's live text reaches a person only when they can read everything its model
+  // request read, and only once the room's history has been read: until then the lines it
+  // turns into are not known to be placed, so it waits for them.
   function streams(data, person) {
     const owner = rt.groupOwners?.get(data?.sessionId)
     const room = rt.roomOf(owner?.roomId)
     if (room === undefined || owner.botId === undefined) return false
+    if (!checked(room)) {
+      void Promise.resolve(ready(room)).catch(() => {})
+      return false
+    }
     const scope = memberScope(room, owner.botId)
-    return scope !== undefined && canRead(person.departments, scope) && sealedFrom(room, person).length === 0
+    return scope !== undefined && canRead(person.departments, scope)
   }
 
   return { shape, streams, shaped: () => Object.keys(SHAPES) }

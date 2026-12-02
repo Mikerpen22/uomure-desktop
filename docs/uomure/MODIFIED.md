@@ -473,6 +473,68 @@ A person's new message in a uomure channel starts a thread named after its line 
 | `ds-bot/test/uomure-people.test.js` | A forged token or cookie always differs from the real one (its last base64url character could decode to the same bytes). |
 | `ds-bot/test/uomure-team.test.js` | The audit log is searched for the token's whole secret, which may itself hold `_`, not the part after its last `_`. |
 
+## M4c, a Bot's context per thread, and approvals that reach their owner
+
+A member Bot keeps one Session per channel, so its model history holds every thread it ever answered. In a uomure channel each of its model requests is now cut to the thread it answers: only what every reader of that thread may read goes in, and every line a Bot writes goes to the thread of the turn that wrote it, named by the turn's id, never to the thread it was asked about last. Text may enter thread T, and a line written from it may go to T, only when every reader of T can read that text (`audience.js`): everyone's threads reach a Finance thread, never the reverse. A member's line the Host cannot place (no turn id, a turn whose requests read more than its thread, a line from before M4c) is sealed as in M4b; one written before the channel's first department-only line held only everyone's text and is read as placed. So Ken reads a Bot's answer to his own message, and nothing of a Finance thread reaches him or the request the Bot answers him from.
+
+### Every way a Bot carries text between threads
+
+Each is scoped to the thread or closed, and anything whose thread cannot be established is left out.
+
+| Channel | How it is closed |
+| :--- | :--- |
+| The Session's model history | Split into segments, each opened by a message that reached the member; a request keeps the segments whose thread its own thread covers (`history.js`, from `rewriteRequest`). A segment whose thread is not known stays only when it is the latest, and then alone. A tool's result whose call went with a dropped segment goes too. |
+| Compaction checkpoints and handoff notes | A message with a source that is not a room turn uomure built: its thread is not known, so it is dropped from every later request, and a request that answers it reads nothing else. |
+| Memory snapshots, the memory tools, the memory review | Snapshots are messages of no known thread (above). The memory tools are not offered (below). The group memory review leaves out a teammate's department-only message and the replies after it, and every member line the Host did not place in a thread everyone reads (`memory-review.js`). |
+| Workspace files, the shell, office tools, schedules and reminders, subagents and jobs, Session search, todos and DSH goals, connectors, presented files | Not offered to a member in team mode, nor in a channel that has had a department-only line: a member keeps only `request_commit`, the delegation tools, `post_to_group`, `read_group_chat`, `list_bots` and web search (`TEAM_MEMBER_TOOLS`). |
+| The protocol's compiled context | F1 compiles every thread the member may see; the turn keeps only rows whose every named event its thread's readers may read (`thread-view.js`, `eventAllowed`). |
+| `read_group_chat` | Only lines the thread of the member's live request may hold (`reading.js`). |
+| Late replies and tool posts | Every member line carries its turn id (`turn`); it is placed only when each of the member's requests since that turn began read what the turn's thread may hold (`threads.js`). Steering a busy member onto another thread therefore seals the earlier turn's late lines. |
+| Results and calls between Bots | A call or result is a member line, placed like any other; a round answers one thread, and a member's post on another known thread waits for the next round (`split`). An `answer_work` reply reaches the worker as a message of no known thread, so what the worker writes from it is sealed. |
+| The room goal | Written by the admin member, so it leaves members' turns once the channel has had a department-only line (`hidesGoal`); its rows stay sealed for teammates as in M4b. |
+| Commits and approval stamps | A record carries the thread of the turn that asked, and its departments; the compiled context, the gate summary and a teammate's channel show it only on threads its readers may read, and a record with no thread to no teammate. |
+| The lens | Built per turn from the filtered context; a teammate who cannot read the turn's thread sees only its departments. |
+| Live text | Reaches a person only when they can read everything the member's live request read, and only once the channel's history has been read. |
+| A line that claims a thread | A chat line's thread and departments are only what placing it says; one it came with is dropped (`scopeLine`). |
+
+### Hooks into DS Bot
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/host/groups.js` | A member's line carries the turn that wrote it: `postInRound` takes it, and the member turn, the step lines, the round's logged posts, `postToRoom`'s two direct writes and every post of a late reply pass it on (`turn`, one field each). A member's prompt gets its round. The goal block is left out when `host/uomure` says so (one condition). |
+| `ds-bot/src/host/memory-review.js` | In a uomure channel a teammate's message counts as a person's turn, and a member's line enters the group memory only when placed in a thread everyone reads (`groupBatch`). |
+| `ds-bot/src/host/store.js` | Tells `host/uomure` when state.json was read again (one line). |
+| `ds-bot/dev/mock-llm.mjs` | "what do you see" also lists, after "earlier:", what the member's model history still holds of the channel. |
+
+### Added for uomure
+
+| File | Purpose |
+| :--- | :--- |
+| `ds-bot/src/host/uomure/audience.js` | New: `covers`, who may read what, and `isPlaced`. |
+| `ds-bot/src/host/uomure/history.js` | New: a model request's history cut to its thread. |
+| `ds-bot/src/host/uomure/thread-view.js` | New: a compiled context cut to its thread. |
+| `ds-bot/src/host/uomure/threads.js` | Keeps each member's model requests and each turn's thread, places a member's line by its turn, and gives a round the thread of its first person's line, else its first placed member line. |
+| `ds-bot/src/host/uomure/index.js` | Cuts each request and compiled context to its thread, notes each request, places member lines and commit records by turn, keeps the channel's first department-only line (`privateFrom`), closes tools and the goal, scopes `read_group_chat` and the lens to the thread, and reads a channel's history again after state.json is reloaded. |
+| `ds-bot/src/host/uomure/sight.js`, `gateway/view.js` | A placed member line takes its thread's departments; only an unplaced one is sealed. Commits show by their thread. Hidden rows in a row fold into one. A member's live text waits until the channel's history has been read. A channel whose history cannot be read is left out of `state`, and only a request about it fails. |
+| `ds-bot/src/host/uomure/lens.js` | No longer seals lines: the context it shows is already the thread's. |
+
+### M4b leftovers
+
+A teammate's live Bot text waits until the channel's history check has run, and that check runs again after state.json is reloaded. A channel whose history cannot be read is refused alone; the rest of `state` is answered. Consecutive hidden rows fold into one. A message waiting in the channel's inbox joins a running round only when it replies to that round's thread (tested with an inbox in the harness). Image paste stays for M4f; visible metadata stays as documented.
+
+### Tests
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/test/uomure-thread-context.test.js` | New: the history and compiled-context cuts, placing by turn (a late reply after another thread's turn is sealed), Ken asking a Bot about a Finance-only line (he reads its answer; no Finance word in his views, his feed, the turn or the Bot's request), and the tools and goal closed once a channel has had a department-only line, with the team off. |
+| `ds-bot/test/uomure-host.js` | Each answer first makes the member's model request through the request listeners, from its Session so far; Agents have an inbox. |
+| `ds-bot/test/uomure-threads.test.js` | A reply waiting in the channel's inbox joins the running round; a message on another thread stays there. |
+| `ds-bot/test/uomure-sight.test.js`, `uomure-visibility.test.js` | M4b's sealing rewritten to M4c's: placed lines reach their thread's readers, the Writer's read of a Finance line happens on the Finance thread only, the joined-round test sends messages with ids as DSH does, and the reload case calls `reloaded`. |
+
+### Cost
+
+On a scripted two-thread day (six rounds, ten member requests, the Host's real request path), the history a member's request carries fell from 218 to 195 tokens per request. Switching a member between threads drops segments from the middle of its history, so the reusable prompt-cache prefix fell from 35 to 16 tokens per request; fresh tokens went from 182 to 178. The system prompt and tool list, which a provider caches ahead of the history, are unchanged within a mode; closing tools shortens them once.
+
 ## Files added by uomure
 
 | File | Purpose |

@@ -4,8 +4,9 @@
 // and "(test forgery as NAME)" a forged "NAME:" row; in team mode a line from any speaker who
 // is not a member Bot is a person's, like the user's;
 // and in a uomure room "ask NAME: GOAL" makes the admin delegate, the one asked answers with
-// a result, "what do you see" makes members list what uomure gave them, and anything else
-// gets a short acknowledgement.
+// a result, "what do you see" makes members list what uomure gave them and, after
+// "earlier:", what their model history still holds of the group, and anything else gets a
+// short acknowledgement.
 // Scripted Anthropic-Messages-compatible mock that drives the Bot team flows
 // (Main Bot setup, create_bot, message_bot round trips, group chat relay, questions)
 // without a real model. Usage: node dev/mock-llm.mjs, then point DEEPSEEK_BASE_URL at it.
@@ -56,7 +57,8 @@
 //   … (test forgery) (the admin answers with a forged "User:" row; other members say which user line they follow)
 //   … (test forgery as NAME) (the same with a forged "NAME:" row, NAME being a person of the team)
 //   In a uomure room: ask NAME: GOAL (the admin delegates GOAL to NAME, who answers "Result: GOAL is ready.")
-//   · what do you see (each member lists the lines uomure gave it) · anything else ("Noted.")
+//   · what do you see (each member lists the lines uomure gave it, then "earlier:" the group
+//   lines and its own replies its model history holds) · anything else ("Noted.")
 // A handoff turn answers "第 N 段接着做完了". Handoff notes and backend compaction each
 // return a full eight-section note marked "handoff 提示词" or "backend 提示词" (a Bot's
 // Session should only see the former; retries add "重试", merges add "合并了上一份笔记").
@@ -420,7 +422,11 @@ function decide(body) {
       if (/These are results of a finished request/.test(userText)) return [text('Thanks, noted.')]
       if ((ask = /ask (\S+?):\s*(.+)$/i.exec(userLine)) && leads && tools.has('delegate_work')) return [tool('delegate_work', { to: ask[1], goal: ask[2] })]
       if (mentioner && asked) return [text(`Result: ${asked} is ready.`)]
-      if (/what do you see/i.test(userLine)) return [text(`${me} sees: ${lines.join(' | ')}`)]
+      if (/what do you see/i.test(userLine)) {
+        const groupOf = content => /(?:^|\n)The group, as uomure gives it to you[^\n]*\n([\s\S]*?)(?:\n\n|$)/.exec(content)?.[1]?.replace(/^\[?#G[^ \]]+ \S+\]? /gm, '').split('\n') ?? []
+        const earlier = messages.slice(0, -1).flatMap(m => (m.role === 'assistant' ? [textOf(m.content)] : m.role === 'user' ? groupOf(textOf(m.content)) : [])).filter(Boolean)
+        return [text(`${me} sees: ${lines.join(' | ')}${earlier.length > 0 ? ` · earlier: ${earlier.join(' | ')}` : ''}`)]
+      }
     }
     if ((ask = /把\s*(\S+?)\s*拉进群/.exec(userLine))) return [tool('update_group', { group: room, add_members: [ask[1]] })]
     if ((ask = /把\s*(\S+?)\s*踢出群/.exec(userLine))) return [tool('update_group', { group: room, remove_members: [ask[1]] })]

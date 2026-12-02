@@ -107,7 +107,7 @@ test("a teammate's result and call reach the next member, its chatter does not, 
   assert.deepEqual(lens.keptOut, ['2 chatty messages folded.'])
 })
 
-test('a message sent to Finance reaches only Finance: its context, who wakes, read_group_chat; the person still sees it', needsPython, async (t) => {
+test('a message sent to Finance reaches only Finance: its context, who wakes, read_group_chat on its thread only; the person still sees it', needsPython, async (t) => {
   const { rt, call, emit, say, relay, answer, turns, nextTurn, team } = start(t)
   const { room, chief, writer } = await team('Deal')
   await call('uomure-set', { roomId: room.id, on: true })
@@ -128,6 +128,9 @@ test('a message sent to Finance reaches only Finance: its context, who wakes, re
   const [line] = await rt.groupLinesAfter(room.id, 0)
   assert.deepEqual(line.scope, ['Finance'])
   assert.deepEqual(rt.roomOf(room.id).uomure.sentTo, { [`${room.id}:7`]: ['Finance'] }, "the person's chat marks the message with who can read it")
+  // On the Finance thread the Finance member reads it.
+  assert.match(await readChat(rt, first.sessionId, { group: room.name }), /User \(to Finance only\): CAPEX-HOLD-88M is active/)
+  assert.match(await readChat(rt, first.sessionId, { group: room.name, seq: 1 }), /CAPEX-HOLD-88M/)
 
   await call('uomure-audience', { roomId: room.id, departments: [] })
   await say(room.id, 'Plan the Q4 PO')
@@ -144,17 +147,18 @@ test('a message sent to Finance reaches only Finance: its context, who wakes, re
   assert.ok(lens.keptOut.includes(`Your message to Finance only: “${SECRET}”`), lens.keptOut.join('\n'))
 
   const chiefRead = await readChat(rt, chiefTurn.sessionId, { group: room.name })
-  const writerRead = await readChat(rt, first.sessionId, { group: room.name })
   assert.doesNotMatch(chiefRead, /CAPEX/)
-  assert.match(writerRead, /User \(to Finance only\): CAPEX-HOLD-88M is active/)
   assert.doesNotMatch(await readChat(rt, chiefTurn.sessionId, { group: room.name, query: 'CAPEX' }), /CAPEX-HOLD/)
   assert.match(await readChat(rt, chiefTurn.sessionId, { group: room.name, seq: 1 }), /has no message 1/)
-  assert.match(await readChat(rt, first.sessionId, { group: room.name, seq: 1 }), /CAPEX-HOLD-88M/)
+  // On everyone's thread, not even the Finance member reads it: what it writes there is everyone's.
+  assert.doesNotMatch(await readChat(rt, first.sessionId, { group: room.name }), /CAPEX/)
 })
 
-test('a Finance message that joins a running round wakes no one outside Finance, and a department no member holds keeps it from everyone', needsPython, async (t) => {
-  const { rt, call, say, relay, answer, turns, nextTurn, team } = start(t)
+test('a Finance message sent during a running round wakes no one outside Finance, and a department no member holds keeps it from everyone', needsPython, async (t) => {
+  const { rt, call, emit, relay, answer, turns, nextTurn, team } = start(t)
   const { room, chief, writer } = await team('Joined')
+  // As DSH logs a person's message: with its id.
+  const say = (roomId, text) => emit(roomId, { type: 'user/message', data: { id: `m-${text.length}`, source: { kind: 'user' }, content: [{ type: 'text', text }] } })
   await call('uomure-set', { roomId: room.id, on: true })
   await call('uomure-limits', { roomId: room.id, botId: chief, role: 'Ops' })
   await call('uomure-limits', { roomId: room.id, botId: writer, role: 'Finance' })

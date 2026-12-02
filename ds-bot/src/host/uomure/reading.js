@@ -2,6 +2,7 @@
 // Host knows from its Session: its own line breaks never start a new row, and rows inside
 // it that claim another sender are left out, as the protocol drops them. A message the
 // person sent to some departments is shown only to members whose role is one of them.
+// M4c: and only when every reader of the thread the member is answering may read it.
 import { GROUP_LINE_READ, TEXT_KEPT } from '../constants.js'
 import { lineText } from '../groups.js'
 import { isCallRoute, isResultRoute } from '../room-message.js'
@@ -27,8 +28,9 @@ function rowOf(line, { speakers, nameOf, owner, max }) {
 }
 
 // `args` are read_group_chat's own: seq, before_seq, query, or none for the latest messages.
-export async function readGroupChat(rt, { room, role, speakers, nameOf, owner = SOLO }, args) {
-  const canSee = visibleTo(role)
+// `inView(line)`: whether the thread the reader is answering may hold the line.
+export async function readGroupChat(rt, { room, role, speakers, nameOf, owner = SOLO, inView = () => true }, args) {
+  const canSee = line => visibleTo(role)(line) && inView(line)
   const row = max => line => rowOf(line, { speakers, nameOf, owner, max })
   if (args.seq !== undefined) {
     const seq = Number(args.seq)

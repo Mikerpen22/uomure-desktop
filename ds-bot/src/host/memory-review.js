@@ -1,5 +1,6 @@
 // Modified for uomure: a message sent to some departments of a uomure room, and the replies to it, stay out of
-// the group's memory, which every member reads.
+// the group's memory, which every member reads. So does a teammate's such message, and a
+// member's line the Host could not place in a thread everyone may read.
 // The memory review. When a conversation goes idle, a model reads what is new there
 // and keeps, changes, or removes entries, as a person would after a talk. A Bot's own
 // chat goes to its own memory, read by its model; a group chat goes to the group's
@@ -243,6 +244,10 @@ export function installReview(rt, memory) {
   // own chat do.
   function groupBatch(room, since) {
     const reached = (room.log ?? []).filter(line => line.kind === undefined && typeof line.text === 'string' && line.text.trim() !== '')
+    // In a uomure room every person's line is a turn of its own (a teammate's names its
+    // person), and a member's line is everyone's only when placed in a thread everyone reads.
+    const uomure = rt.uomure?.isOn(rt.roomOf(room.id)) === true
+    const everyones = entry => !uomure || (entry.scope === undefined && typeof entry.threadId === 'string' && typeof entry.turn === 'string')
     // The cursor passes external turns too, so ignoring them is final: `through`
     // is the last line the review reached, kept or dropped. Drop both the external
     // user post and any Bot replies before the next direct owner post so an
@@ -250,10 +255,10 @@ export function installReview(rt, memory) {
     let externalTurn = false
     const log = []
     for (const entry of reached) {
-      if (entry.botId === undefined && entry.who === 'User') {
+      if (entry.botId === undefined && (entry.who === 'User' || entry.personId !== undefined)) {
         externalTurn = entry.via !== undefined || entry.scope !== undefined
         if (!externalTurn) log.push(entry)
-      } else if (!externalTurn) {
+      } else if (!externalTurn && everyones(entry)) {
         log.push(entry)
       }
     }

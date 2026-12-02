@@ -6,6 +6,8 @@
 // round's opening line keeps its message id, as the others do. In uomure rooms each line
 // takes the thread host/uomure places it in, a round answers one thread, and a person's
 // message on another thread waits for the next round instead of joining the running one.
+// A member's line names the turn (exchange id) that wrote it, so host/uomure places a late
+// reply in that turn's thread; host/uomure may leave the goal out of a member's turn.
 // Group chats: the room ledger, members' group Sessions, 3-way message protocol
 // (`visible` / `invite` / `call`), SQLite-backed Bot-to-Bot delegations (`room_work`
 // + `calls` + `waits`), group report-back, and group tools (`group_relay`,
@@ -2991,7 +2993,7 @@ export function install(rt) {
       nextMeta = { hash: metaHash, epoch, full: true, hasCallRules: hasCallRules || overrideInstructions === undefined, ...metaPayload }
     }
 
-    const goal = rt.goalBlock?.(room, member, { nudge: round.goalNudge === true, resume: round.goalResume === true }) ?? ''
+    const goal = rt.uomure?.hidesGoal(room) ? '' : rt.goalBlock?.(room, member, { nudge: round.goalNudge === true, resume: round.goalResume === true }) ?? ''
     const answering = new Set(round.slots.filter(other => other.status === 'speaking').map(other => other.id))
     const working = workingIn(room).filter(item => item.bot.id !== member.id && !answering.has(item.bot.id))
       .map(item => ({ ...item, unread: unreadCount(room, item.bot.id) }))
@@ -3052,8 +3054,8 @@ export function install(rt) {
   // read `postedSeq` straight away), because this is the member-prompt path: the line must be
   // in `room.log` for the next member's prompt even if the book later refuses it. Only the
   // three gated paths below wait for the write before drawing.
-  const postInRound = (room, member, text, duration, claims, changes, route = roomVisible(), files = []) => {
-    say(room, { who: member.name, botId: member.id, text, route, ...(duration === undefined ? {} : { duration }), ...(claims === undefined ? {} : { claims }), ...(changes === undefined ? {} : { changes }), ...(files.length > 0 ? { presented: files } : {}) })
+  const postInRound = (room, member, text, duration, claims, changes, route = roomVisible(), files = [], turn) => {
+    say(room, { who: member.name, botId: member.id, text, route, ...(turn === undefined ? {} : { turn }), ...(duration === undefined ? {} : { duration }), ...(claims === undefined ? {} : { claims }), ...(changes === undefined ? {} : { changes }), ...(files.length > 0 ? { presented: files } : {}) })
     saveSoon()
     return room.seq
   }
@@ -3583,7 +3585,7 @@ export function install(rt) {
       ? { names: [...(slot.finished.names ?? [])], results: [...(slot.finished.results ?? [])] }
       : undefined
     const finished = await finishedLines(room, slot)
-    const prompt = rt.uomure?.isOn(room) ? await rt.uomure.prompt(room, member, session.id, roomPart => roomPrompt(room, member, round, slot, finished, session.id, roomPart), signal) : roomPrompt(room, member, round, slot, finished, session.id)
+    const prompt = rt.uomure?.isOn(room) ? await rt.uomure.prompt(room, member, session.id, roomPart => roomPrompt(room, member, round, slot, finished, session.id, roomPart), signal, round) : roomPrompt(room, member, round, slot, finished, session.id)
     round.shown?.push(member.id)
     const text = session.brief === undefined ? prompt.text : `${session.brief}\n\n${prompt.text}`
     const said = []
@@ -3603,7 +3605,7 @@ export function install(rt) {
         ? roomVisible()
         : classifyBotGroupSpeech({ resultRef: slot.resultRef, activeCallId: slot.workId, askedBy: slot.by })
       const claims = body !== '' && completedSession ? claimsOf(completedSession, body, worked, (slot.explicitCalls?.size ?? 0) > 0) : undefined
-      posted.push(postInRound(room, member, body, Date.now() - startedAt, claims, changes, route, presented))
+      posted.push(postInRound(room, member, body, Date.now() - startedAt, claims, changes, route, presented, slot.exchangeId))
     }
     // Snapshot the invites THIS turn is taking up before it starts: exactly these entries
     // retire when the turn ends. Invites posted during the turn arm the next turn, which
@@ -3667,7 +3669,7 @@ export function install(rt) {
     } else if (reply?.answer) {
       const answerText = typeof reply.text === 'string' && !isPass(reply.text) ? reply.text : ''
       if (answerText !== '' || files.length > 0) {
-        posted.push(postInRound(room, member, answerText, Date.now() - startedAt, undefined, changes, roomVisible(), files))
+        posted.push(postInRound(room, member, answerText, Date.now() - startedAt, undefined, changes, roomVisible(), files, slot.exchangeId))
       }
       slot.status = 'waiting-answer'
     } else if (reply?.approval) {
@@ -4038,7 +4040,7 @@ export function install(rt) {
           loggedSeq = say(room, { who: sender.name, botId: sender.id, kind: post.done ? 'done' : post.stopped ? 'stopped' : post.again ? 'cut' : 'resumed', text: '', ...(post.changes === undefined ? {} : { changes: post.changes }) })?.seq
         } else {
           const presented = presentedFiles(post.presented)
-          loggedSeq = say(room, { who: sender.name, botId: sender.id, text, exchangeId: post.exchangeId, ...(post.route ? { route: post.route } : {}), ...(post.files === undefined ? {} : { files: post.files }), ...(presented.length > 0 ? { presented } : {}), ...(post.claims === undefined ? {} : { claims: post.claims }), ...(post.changes === undefined ? {} : { changes: post.changes }), ...(post.duration === undefined ? {} : { duration: post.duration }), session: true, ...(post.late !== true && post.progress !== true ? { openingPost: true } : {}) })?.seq
+          loggedSeq = say(room, { who: sender.name, botId: sender.id, text, exchangeId: post.exchangeId, ...(post.turn === undefined ? {} : { turn: post.turn }), ...(post.route ? { route: post.route } : {}), ...(post.files === undefined ? {} : { files: post.files }), ...(presented.length > 0 ? { presented } : {}), ...(post.claims === undefined ? {} : { claims: post.claims }), ...(post.changes === undefined ? {} : { changes: post.changes }), ...(post.duration === undefined ? {} : { duration: post.duration }), session: true, ...(post.late !== true && post.progress !== true ? { openingPost: true } : {}) })?.seq
         }
         const postWithSeq = typeof loggedSeq === 'number' ? { ...post, logged: loggedSeq } : post
         const callOutcome = callPost(room, round, sender, post.text ?? '', postWithSeq)
@@ -4216,6 +4218,7 @@ export function install(rt) {
         who,
         ...(post.botId ? { botId: post.botId } : {}),
         ...(post.botId && post.exchangeId ? { exchangeId: post.exchangeId } : {}),
+        ...(post.botId && post.turn ? { turn: post.turn } : {}),
         ...(post.route ? { route: post.route } : {}),
         text,
         ...(post.eventSeq === undefined ? {} : { eventSeq: post.eventSeq }),
@@ -4996,7 +4999,7 @@ export function install(rt) {
         // The round must not go on as if the book had the line: draw only once it landed.
         // `record.seq` is the number this line took; it is the seq the caller reports, and it
         // is known even when the write later fails (which throws and reports nothing).
-        const record = appendLine(room, { who: sender.name, botId: sender.id, text: line, route: postExtra.route, ...(files.length > 0 ? { files } : {}), ...(presented.length > 0 ? { presented } : {}), ...(postExtra.claims === undefined ? {} : { claims: postExtra.claims }), ...(postExtra.changes === undefined ? {} : { changes: postExtra.changes }), ...(postExtra.duration === undefined ? {} : { duration: postExtra.duration }), ...(postExtra.late !== true && postExtra.progress !== true ? { openingPost: true } : {}) })
+        const record = appendLine(room, { who: sender.name, botId: sender.id, text: line, route: postExtra.route, ...(postExtra.turn === undefined ? {} : { turn: postExtra.turn }), ...(files.length > 0 ? { files } : {}), ...(presented.length > 0 ? { presented } : {}), ...(postExtra.claims === undefined ? {} : { claims: postExtra.claims }), ...(postExtra.changes === undefined ? {} : { changes: postExtra.changes }), ...(postExtra.duration === undefined ? {} : { duration: postExtra.duration }), ...(postExtra.late !== true && postExtra.progress !== true ? { openingPost: true } : {}) })
         try {
           await rt.ledger.written?.(bookOf(room.id))
         } catch (error) {
@@ -5105,6 +5108,7 @@ export function install(rt) {
         botId: sender.id,
         text: line,
         route: roomVisible(),
+        ...(postExtra.turn === undefined ? {} : { turn: postExtra.turn }),
         ...(files.length > 0 ? { files } : {}),
         ...(presented.length > 0 ? { presented } : {}),
         ...(postExtra.claims === undefined ? {} : { claims: postExtra.claims }),
@@ -5225,11 +5229,13 @@ export function install(rt) {
       const files = await takePresented(room.id, member.id)
       const hasFiles = files.length > 0
       const delivered = hasFiles ? { presented: files } : {}
+      // Added for uomure (M4c): a member's line names the turn that wrote it.
+      const byTurn = typeof info?.exchangeId === 'string' ? { turn: info.exchangeId } : {}
       const explicitCalls = explicitCallsByExchange.get(info?.exchangeId) ?? rt.roomWaiters?.get(info?.exchangeId)?.explicitCalls
       if (rt.state.questions[sessionId] !== undefined || rt.state.views[sessionId] !== undefined) {
         keepExplicit = true
         if (!isPass(text) || hasFiles) {
-          await postToRoom(room, member, isPass(text) ? '' : text, { progress: true, quiet: true, route: roomVisible(), ...delivered })
+          await postToRoom(room, member, isPass(text) ? '' : text, { progress: true, quiet: true, route: roomVisible(), ...delivered, ...byTurn })
             .catch(error => rt.warn('ds-bot: question lead-in from %s failed: %s', member.name, error))
         }
         return
@@ -5242,7 +5248,7 @@ export function install(rt) {
       if (hasBg || hasChildrenAtEntry) {
         let progressSeq
         if (!isPass(text) || hasFiles) {
-          const postedProgress = await postToRoom(room, member, isPass(text) ? '' : text, { progress: true, quiet: true, route: roomVisible(), ...delivered })
+          const postedProgress = await postToRoom(room, member, isPass(text) ? '' : text, { progress: true, quiet: true, route: roomVisible(), ...delivered, ...byTurn })
             .catch(error => { rt.warn('ds-bot: background progress from %s failed: %s', member.name, error); return undefined })
           progressSeq = typeof postedProgress?.seq === 'number' ? postedProgress.seq : undefined
         }
@@ -5306,6 +5312,7 @@ export function install(rt) {
             botId: member.id,
             text: isPass(text) ? '' : text,
             route: roomVisible(),
+            ...byTurn,
             ...(hasFiles ? { presented: files } : {}),
             ...(claims === undefined ? {} : { claims }),
             ...(changes === undefined ? {} : { changes }),
@@ -5386,6 +5393,7 @@ export function install(rt) {
             who: member.name,
             botId: member.id,
             text: isPass(text) ? '' : text,
+            ...byTurn,
             route: classifyBotGroupSpeech({ resultRef: info.resultRef, activeCallId: workId, askedBy }),
             ...(hasFiles ? { presented: files } : {}),
             ...(claims === undefined ? {} : { claims }),
@@ -5426,6 +5434,7 @@ export function install(rt) {
           route: askedBy ? roomResult(askedBy) : roomVisible(),
           ...(askedBy ? { askedBy } : {}),
           ...delivered,
+          ...byTurn,
           ...(claims === undefined ? {} : { claims }),
           ...(changes === undefined ? {} : { changes }),
           ...(duration === undefined ? {} : { duration }),
@@ -5467,10 +5476,10 @@ export function install(rt) {
     ensureRoomLog(room)
     const running = [...rt.roomProgress.values()].find(round => round.roomId === room.id)
     if (running !== undefined) {
-      postInRound(room, member, text, undefined, undefined, undefined, roomVisible())
+      postInRound(room, member, text, undefined, undefined, undefined, roomVisible(), [], info?.exchangeId)
       return
     }
-    await postToRoom(room, member, text, { progress: true, quiet: true, route: roomVisible() })
+    await postToRoom(room, member, text, { progress: true, quiet: true, route: roomVisible(), ...(info?.exchangeId === undefined ? {} : { turn: info.exchangeId }) })
   }
 
   const held = new Map()

@@ -113,3 +113,34 @@ test("a reply takes its thread's departments and cannot widen them, and a member
   const chiefContext = (await call('uomure-room', { roomId: room.id })).bots.find(bot => bot.id === chief).lens
   assert.ok(!JSON.stringify(chiefContext.read).includes('88M'), 'the Engineering member never read the Finance answer')
 })
+
+test("a reply waiting in the channel's inbox joins the running round on its thread, and a message on another thread waits there", needsPython, async (t) => {
+  const firm = await firmOf(t)
+  const { rt, call, room, rin, relay, nextTurn, answer, inboxOf } = firm
+  const prompts = capturePrompts(firm.ctx)
+  await delivered(firm, room.id, { requestId: 'owner-window-1', content: [{ type: 'text', text: 'Plan the Q4 PO' }] }, 7)
+  const running = relay(room.id)
+  const first = await nextTurn(1)
+  const root = (await lineOf(rt, room.id, 'Plan the Q4 PO')).threadId
+
+  // While the admin answers, DSH holds two messages in the channel's inbox: Haruka's reply on
+  // the running thread, then Rin's message, which starts another.
+  await call('send', { sessionId: room.id, text: 'Also check the dates', threadId: root, requestId: 'owner-window-2' })
+  assert.equal((await rin.ask('send', { sessionId: room.id, text: 'Book the offsite' })).status, 200)
+  const inbox = inboxOf(rt.sessionOfRoom(rt.roomOf(room.id)))
+  for (const [index, prompt] of prompts.slice(-2).entries()) {
+    const message = { id: `i${index}`, messageId: `i${index}`, source: { kind: 'user', rpcId: prompt.requestId }, content: prompt.content }
+    for (const listener of firm.ctx.listeners.get('agent/inbox/inserted') ?? []) await listener({ agent: { id: room.id }, message })
+    inbox.nextTurn = [...inbox.nextTurn, message]
+  }
+  await answer(first, 'On it.')
+  await answerRest(firm, 2)
+  await running
+
+  const dates = await lineOf(rt, room.id, 'Also check the dates')
+  assert.equal(dates?.threadId, root, 'the reply joined the running round on its thread')
+  assert.equal(await lineOf(rt, room.id, 'Book the offsite'), undefined, 'the other thread was not drained into it')
+  assert.deepEqual(inbox.nextTurn.map(message => message.id), ['i1'])
+  const answers = (await rt.groupLinesAfter(room.id, 0)).filter(line => line.botId !== undefined && line.kind === undefined)
+  assert.ok(answers.length > 0 && answers.every(line => line.threadId === root), JSON.stringify(answers.map(line => [line.text, line.threadId])))
+})

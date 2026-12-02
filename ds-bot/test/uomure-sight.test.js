@@ -1,14 +1,14 @@
 // Added for uomure (M4b): what each person sees through the Gateway. A thread sent to Finance
 // reaches Ken (Engineering) only as a "Finance only" row, in every answer he can ask for: the
-// team, the channel's messages, a round's rows, the lens and the @mentions; so does every
-// member's line after it, since a member may repeat what it read on any thread. Rin (Finance)
-// reads it whole and the Host owner's own window sees everything. A person picks only their
-// own departments, on the Host as well as at the Gateway. Against the real Host and sidecar.
+// team, the channel's messages, a round's rows, the lens and the @mentions. A member's line
+// the Host placed in a thread (M4c) reaches that thread's readers; one it could not place,
+// after a Finance line, reaches only Finance. Rin (Finance) reads it whole and the Host
+// owner's own window sees everything. A person picks only their own departments, on the Host
+// as well as at the Gateway. Against the real Host and sidecar.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { allowedEndpoints } from '../src/host/uomure/gateway/allowlist.js'
 import { personState } from '../src/host/uomure/gateway/view.js'
-import { lensOf } from '../src/host/uomure/lens.js'
 import { findPython } from '../src/host/uomure/python.js'
 import { createSight } from '../src/host/uomure/sight.js'
 import { answerRest, capturePrompts, delivered, firmOf } from './uomure-host.js'
@@ -22,7 +22,7 @@ test('every endpoint a person may call has a view shaped for them', () => {
   assert.deepEqual(sight.shaped().sort(), allowedEndpoints().sort())
 })
 
-test("a member's live text reaches a person only on a thread they can read", () => {
+test("a member's live text reaches a person only on a thread they can read", async () => {
   const room = { id: 'r_deal' }
   const rt = {
     groupOwners: new Map([['s_writer', { botId: 'writer', roomId: room.id }], ['s_chief', { botId: 'chief', roomId: room.id }], ['s_idle', { botId: 'idle', roomId: room.id }]]),
@@ -37,15 +37,26 @@ test("a member's live text reaches a person only on a thread they can read", () 
   assert.equal(sight.streams({ sessionId: 's_chief' }, ken), true)
   assert.equal(sight.streams({ sessionId: 's_idle' }, rin), false, 'a member with no thread yet')
   assert.equal(sight.streams({ sessionId: room.id }, rin), false, "the channel's own Session")
+  // Once the room has had a Finance line, a request that read only its Everyone thread still
+  // streams to Ken; nothing streams before the room's history has been read.
   const sealed = { ...room, uomure: { privateDepartments: ['Finance'] } }
-  const after = createSight({ rt: { ...rt, roomOf: id => (id === room.id ? sealed : undefined) }, pendingScope: () => undefined, memberScope: (_room, botId) => scopes[botId] })
-  assert.equal(after.streams({ sessionId: 's_chief' }, ken), false, 'members may have read Finance')
-  assert.equal(after.streams({ sessionId: 's_chief' }, rin), true)
+  const read = new Set()
+  const after = createSight({
+    rt: { ...rt, roomOf: id => (id === room.id ? sealed : undefined) },
+    pendingScope: () => undefined,
+    memberScope: (_room, botId) => scopes[botId],
+    ready: async (known) => { read.add(known.id) },
+    checked: known => read.has(known.id),
+  })
+  assert.equal(after.streams({ sessionId: 's_chief' }, ken), false, 'the history has not been read yet')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(after.streams({ sessionId: 's_chief' }, ken), true)
+  assert.equal(after.streams({ sessionId: 's_writer' }, ken), false)
 })
 
-// A member's line logged with no thread or departments: written before threads existed, or
-// placed on the wrong thread by a late reply.
-test("a member's line after a department-only line reaches only that department, whatever thread it was placed on", async () => {
+// A member's line the Host could not place: written before M4c, or by a turn whose thread
+// is not known (no turn id, or a turn that read another thread).
+test("an unplaced member's line after a department-only line reaches only that department, a placed one its thread's readers, and hidden rows fold", async () => {
   const room = { id: 'r_deal', uomure: { privateDepartments: ['Finance'] } }
   const lines = [
     { seq: 1, botId: 'chief', who: 'Chief', text: 'Kickoff notes' },
@@ -53,6 +64,8 @@ test("a member's line after a department-only line reaches only that department,
     { seq: 3, botId: 'writer', who: 'Writer', text: ANSWER },
     { seq: 4, botId: 'chief', who: 'Chief', text: 'Noted.', threadId: 'G4' },
     { seq: 5, who: 'Ken', text: 'Ship the build', messageId: 'm5' },
+    { seq: 6, botId: 'chief', who: 'Chief', text: 'Build queued.', threadId: 'G5', turn: 'x6' },
+    { seq: 7, botId: 'writer', who: 'Writer', text: 'Hold logged.', threadId: 'G2', turn: 'x7', scope: ['Finance'] },
   ]
   const rt = { roomOf: id => (id === room.id ? room : undefined), groupLinesAfter: async () => lines }
   const sight = createSight({ rt, pendingScope: () => undefined, memberScope: () => [] })
@@ -61,37 +74,25 @@ test("a member's line after a department-only line reaches only that department,
   const goal = { kind: 'goal', event: 'started', title: 'Wire the 88M hold', time: 6 }
   const rows = { rows: [...lines.map(line => ({ ...(line.botId === undefined ? { kind: 'user' } : { name: line.who }), text: line.text, roomSeq: line.seq })), goal] }
   const seen = async person => (await sight.shape('group-rows', { roomId: room.id }, rows, { person, area })).rows.map(row => (row.kind === 'hidden' ? row.scope : row.text ?? row.title))
-  assert.deepEqual(await seen({ departments: ['Engineering'] }), ['Kickoff notes', ['Finance'], ['Finance'], ['Finance'], 'Ship the build', ['Finance']])
+  // Haruka's line and the two unplaced lines after it fold into one row.
+  assert.deepEqual(await seen({ departments: ['Engineering'] }), ['Kickoff notes', ['Finance'], 'Ship the build', 'Build queued.', ['Finance']])
   assert.deepEqual(await seen({ departments: ['Finance'] }), [...lines.map(line => line.text), goal.title])
 })
 
-test("while members may have read Finance, Ken's lens shows only people's own messages", () => {
-  const compiled = {
-    text: '#S4 t:G1 Haruka: Approved: wire the 88M hold\n#G9 t:G9 Ken: Ship the build\n#G8 t:G9 Chief: Noted.',
-    about: {
-      S4: { sender: 'p_haruka', kind: 'commit_request', scope: 'org' },
-      G9: { sender: 'p_ken', kind: 'human_directive', scope: 'org' },
-      G8: { sender: 'chief', kind: 'artifact', scope: 'org' },
-    },
-    kept_out: { private: [], forged: [], commits: [], folded: 0 },
-    omitted: 0,
-  }
-  const lens = lensOf({ compiled, nameOf: id => (id === 'p_ken' ? 'you' : id), recordOf: () => undefined, reads: () => true, sealed: ['Finance'], isPerson: id => id.startsWith('p_') })
-  assert.deepEqual(lens.read, [{ hidden: 'Finance only' }, 'You: Ship the build', { hidden: 'Finance only' }])
-})
-
-test("while members may have read Finance, Ken's channel has no goal or commits and a member's latest line is its preview's lock", () => {
-  const room = { id: 'r_deal', name: 'Deal', members: [], preview: ANSWER, goal: { title: 'Close Q3' }, uomure: { privateDepartments: ['Finance'], commits: [{ id: 'c1', role: '' }] } }
+test("while members may have read Finance, Ken's channel has no goal, only the commits of threads he reads, and an unplaced latest line is its preview's lock", () => {
+  const commits = [{ id: 'C1', role: '', threadId: 'G5', scope: [] }, { id: 'C2', role: '', threadId: 'G2', scope: ['Finance'] }, { id: 'C3', role: '' }]
+  const room = { id: 'r_deal', name: 'Deal', members: [], preview: ANSWER, goal: { title: 'Close Q3' }, uomure: { privateDepartments: ['Finance'], commits } }
   const channel = (person, last) => personState({ rooms: [room], bots: [] }, { rooms: new Set([room.id]), person, lastLine: () => last }).rooms[0]
   const ken = { id: 'p_ken', departments: ['Engineering'] }
   const kens = channel(ken, { botId: 'writer', text: ANSWER })
   assert.equal(kens.goal, undefined)
-  assert.deepEqual(kens.uomure.commits, [])
+  assert.deepEqual(kens.uomure.commits.map(record => record.id), ['C1'])
   assert.equal(kens.preview, 'Finance only')
   assert.ok(!('privateDepartments' in kens.uomure))
   assert.equal(channel(ken, { text: 'Ship the build' }).preview, ANSWER, "a person's latest line is shown")
+  assert.equal(channel(ken, { botId: 'chief', text: ANSWER, threadId: 'G5', turn: 'x6' }).preview, ANSWER, "a placed member's line is shown")
   const rins = channel({ id: 'p_rin', departments: ['Finance'] }, { botId: 'writer', text: ANSWER })
-  assert.deepEqual([rins.goal, rins.uomure.commits.length, rins.preview], [room.goal, 1, ANSWER])
+  assert.deepEqual([rins.goal, rins.uomure.commits.map(record => record.id), rins.preview], [room.goal, ['C1', 'C2'], ANSWER])
 })
 
 // Haruka sends a Finance-only message from her own window, the Finance member answers it,
@@ -131,19 +132,24 @@ const viewOf = async (person, room) => {
   }
 }
 
-test('Ken sees a Finance thread only as "Finance only", Rin reads it whole, and the owner sees everything', needsPython, async (t) => {
-  const { rt, call, room, rin, ken } = await financeThread(t)
+test('Ken sees a Finance thread only as "Finance only" and reads the answers to his own message; Rin reads it whole, and the owner sees everything', needsPython, async (t) => {
+  const { rt, call, room, rin, ken, streamed } = await financeThread(t)
   const kens = await viewOf(ken, room)
   assert.doesNotMatch(JSON.stringify(kens), /CAPEX|88M/, 'no word of the Finance thread reaches Ken')
   assert.deepEqual(kens.chat.items.map(item => (item.kind === 'hidden' ? item.scope : item.text)), [['Finance'], 'Ship the build'])
-  // A round's rows are the members' lines: the Finance answer, then the answers to Ken, which
-  // members may have written from what they read on the Finance thread.
-  assert.deepEqual(kens.rows.rows.map(row => (row.kind === 'hidden' ? row.scope : row.text)), [['Finance'], ['Finance'], ['Finance']])
+  // A round's rows are the members' lines: the Finance answer, then both members' answers to
+  // Ken, which read only his thread.
+  assert.deepEqual(kens.rows.rows.map(row => (row.kind === 'hidden' ? row.scope : row.text)), [['Finance'], 'Noted.', 'Noted.'])
   const channel = kens.state.rooms.find(item => item.id === room.id)
   assert.deepEqual(channel.uomure.audience, [])
   assert.ok(!('audiences' in channel.uomure) && !('threads' in channel.uomure))
   const writerLens = kens.uomure.bots.find(bot => bot.role === 'Finance').lens
-  assert.ok(writerLens.read.some(line => line.hidden === 'Finance only'), JSON.stringify(writerLens.read))
+  assert.deepEqual(writerLens.read, ['You: Ship the build'])
+  // The Writer's model request for Ken's thread holds nothing of the Finance thread.
+  const writerSession = rt.roomOf(room.id).sessions[rt.roomOf(room.id).members.find(id => id !== rt.roomOf(room.id).admin)]
+  const kenRequest = streamed.filter(item => item.sessionId === writerSession).at(-1)
+  assert.match(JSON.stringify(kenRequest.messages), /Ship the build/)
+  assert.doesNotMatch(JSON.stringify(kenRequest.messages), /CAPEX|88M/)
 
   const rins = await viewOf(rin, room)
   assert.deepEqual(rins.chat.items.map(item => item.text), [SECRET, 'Ship the build'])
@@ -162,10 +168,11 @@ test("a channel whose saved departments miss a department-only line still keeps 
   const running = relay(room.id)
   await firm.answer(await firm.nextTurn(1), ANSWER)
   await running
-  // As saved before the list existed, or before a crash.
-  const { privateDepartments: _p, ...saved } = rt.roomOf(room.id).uomure
+  // As saved before the list existed, or before a crash, and read again from state.json.
+  const { privateDepartments: _p, privateFrom: _f, ...saved } = rt.roomOf(room.id).uomure
   rt.roomOf(room.id).uomure = saved
   rt.roomOf(room.id).goal = { title: ANSWER, status: 'active' }
+  rt.uomure.reloaded()
   const channel = (await ken.ask('state', {})).json().value.rooms.find(item => item.id === room.id)
   assert.equal(channel.goal, undefined)
   assert.deepEqual(rt.roomOf(room.id).uomure.privateDepartments, ['Finance'])

@@ -1,6 +1,8 @@
 // Added for uomure: the Host with Bots and no model, for uomure's Host tests. Members'
 // answers are played back through session/event, as in rounds.test.js, and the sidecar is
-// the real one.
+// the real one. Each answer first makes the member's model request, as DSH would, from the
+// member's Session so far: the request listeners see it, and `streamed` keeps what reached
+// the model. Each Session's Agent has an inbox, as DSH's, that a test fills with `inboxOf`.
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { request } from 'node:http'
@@ -17,6 +19,20 @@ export function start(t) {
   const streamed = []
   let sessions = 0
   const workspaces = new Map()
+  const inboxes = new Map()
+  const inboxOf = (sessionId) => {
+    if (!inboxes.has(sessionId)) {
+      const inbox = { nextStep: [], nextTurn: [] }
+      inbox.remove = (id) => {
+        const lane = ['nextStep', 'nextTurn'].find(name => inbox[name].some(message => message.id === id))
+        if (lane === undefined) return false
+        inbox[lane] = inbox[lane].filter(message => message.id !== id)
+        return true
+      }
+      inboxes.set(sessionId, inbox)
+    }
+    return inboxes.get(sessionId)
+  }
   Object.assign(ctx, {
     llm: {
       listProviders: () => [{ id: 'deepseek', name: 'DeepSeek' }],
@@ -36,7 +52,7 @@ export function start(t) {
     },
     sessionController: {
       create: async () => ({ sessionId: `s${++sessions}` }),
-      resolveAgent: async sessionId => ({ agent: { session: { id: sessionId }, followup: message => sent.push({ sessionId, message }) } }),
+      resolveAgent: async sessionId => ({ agent: { session: { id: sessionId }, followup: message => sent.push({ sessionId, message }), inbox: inboxOf(sessionId) } }),
       selectModel: async () => {},
       prompt: async () => ({ accepted: true }),
       page: async () => ({ events: [] }),
@@ -61,13 +77,23 @@ export function start(t) {
   }
   const say = (roomId, text) => emit(roomId, { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text }] } })
   const relay = roomId => rt.teamTools.find(tool => tool.name === 'group_relay')
-    .execute({}, { agent: { id: roomId }, callId: randomUUID(), signal: new AbortController().signal })
+    .execute({}, { agent: { id: roomId, inbox: inboxOf(roomId) }, callId: randomUUID(), signal: new AbortController().signal })
     .then(value => afterRound(rt, roomId, value))
   let turnNumber = 0
+  const histories = new Map()
+  const request = async (sessionId, messages) => {
+    const listener = (ctx.listeners.get('llm/stream') ?? []).find(item => item.name === 'rewriteRequest')
+    if (listener === undefined) return
+    await listener({ sessionId, messages }, () => streamed.push({ sessionId, messages }))
+  }
   const answer = async (entry, text) => {
     turnNumber += 1
+    const reply = { role: 'assistant', content: [{ type: 'text', text }] }
+    const history = [...(histories.get(entry.sessionId) ?? []), entry.message]
+    histories.set(entry.sessionId, [...history, reply])
     await emit(entry.sessionId, { type: 'turn/start', data: { turn: turnNumber } })
     await emit(entry.sessionId, { type: 'user/message', data: entry.message })
+    await request(entry.sessionId, history)
     await emit(entry.sessionId, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } })
     await emit(entry.sessionId, { type: 'turn/end', data: { reason: { kind: 'stop' } } })
   }
@@ -84,7 +110,7 @@ export function start(t) {
     const room = await call('create-room', { name, members: [chief, writer.id] })
     return { room, chief, writer: writer.id }
   }
-  return { ctx, rt, call, emit, say, relay, answer, turns, nextTurn, team, sent, streamed }
+  return { ctx, rt, call, emit, say, relay, answer, request, histories, inboxOf, turns, nextTurn, team, sent, streamed }
 }
 
 // A POST to the Gateway as a teammate's window sends it.

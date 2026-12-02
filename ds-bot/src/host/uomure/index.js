@@ -12,7 +12,8 @@
 // and name, each person is a human agent of their own, and their names are reserved. M4b:
 // threads are protocol topics (threads.js), a reply keeps its thread's departments, each
 // person picks departments of their own, and the Gateway shows each person only what their
-// departments allow (sight.js).
+// departments allow (sight.js). M4c: a member reads each thread apart (history.js,
+// thread-view.js), and its lines go to the thread of the turn that wrote them (threads.js).
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -21,18 +22,20 @@ import { ROLE_MAX } from '../constants.js'
 import { unpackedPath } from '../goal-skills.js'
 import { roomInvite } from '../room-message.js'
 import { serviceOf } from '../services.js'
-import { CONTEXT_BUDGET, SOLO, UNKNOWN_PERSON, USER, eventsOf, isChatLine, roomHistory, roomRole, scopeOfLine, speakersOf } from './context.js'
+import { covers, isPlaced } from './audience.js'
+import { CONTEXT_BUDGET, SOLO, UNKNOWN_PERSON, USER, eventsOf, isChatLine, isRoomTurn, roomHistory, roomRole, scopeOfLine, speakersOf, textOf } from './context.js'
 import {
   COMMIT_DESCRIPTION, COMMIT_EVIDENCE, COMMIT_PARAMETERS, COMMIT_TOOL, DEFAULT_UNIT,
   approvalLines, cleanUnit, gateLines, parseCommitArgs, reasonKind, reply, requestEvent, stampEvent,
 } from './gate.js'
-import { sealedFrom } from './gateway/view.js'
 import { lensOf } from './lens.js'
+import { threadHistory } from './history.js'
 import { findPython } from './python.js'
 import { readGroupChat } from './reading.js'
 import { createSidecar } from './sidecar.js'
 import { canRead, createSight } from './sight.js'
 import { createTeam } from './team.js'
+import { threadView } from './thread-view.js'
 import { createThreads } from './threads.js'
 import { closeWithdrawnWaits } from './waits.js'
 
@@ -54,6 +57,19 @@ const ROOM_HEAD = 'The group, as uomure gives it to you (it replaces the transcr
 const ROOM_EMPTY = 'uomure has nothing from the group for you yet.'
 // Events per ingest when a room's whole history is sent again.
 const SYNC_BATCH = 1000
+// Event ids of a room line (G<seq>, a claim G<seq>.<n>, either for one department) and of a
+// commit request or its stamp (C<n>, S<n>).
+const LINE_EVENT = /^G(\d+)(?:\.\d+)?(?:~[^~]*~)?$/
+const RECORD_EVENT = /^[CS](\d+)$/
+// In team mode, and in a uomure room that has had a department-only line, a member keeps
+// only these tools. Every other tool can carry text from one thread to the next (files, the
+// shell, schedules, memory, subagents, its own Session's history, todos and goals,
+// connectors) or reach the Host owner's own things, and a tool added later stays out until
+// it is listed here.
+const TEAM_MEMBER_TOOLS = new Set([
+  'request_commit', 'delegate_work', 'ask_back', 'answer_work', 'cancel_work', 'post_to_group', 'read_group_chat', 'list_bots',
+  'web_search', 'web_fetch',
+])
 // A room's latest messages whose departments and sender its chat shows.
 const SENT_KEPT = 256
 // Messages whose departments and sender are remembered until they are logged and who they
@@ -178,6 +194,39 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     room.uomure = { ...settingsOf(room), ...settings }
     await rt.save()
   }
+  // Whether every reader of a thread sent to `audience` may read the event `id`: a person's
+  // line, or a placed member's line (placedIn), whose departments it covers; a commit request or stamp
+  // placed on such a thread. A null `audience` is a thread that is not known: only text for
+  // everyone. Any other event is not allowed.
+  const eventAllowed = (room, audience, lineOf) => (id) => {
+    const seq = LINE_EVENT.exec(id)?.[1]
+    if (seq !== undefined) {
+      const line = lineOf(Number(seq))
+      return line !== undefined && isChatLine(line) && placedIn(room)(line) && covers(audience ?? [], scopeOfLine(line))
+    }
+    const number = RECORD_EVENT.exec(id)?.[1]
+    const record = number === undefined ? undefined : recordsOf(room).find(item => item.id === `C${number}`)
+    return record !== undefined && typeof record.threadId === 'string' && covers(audience ?? [], record.scope ?? [])
+  }
+  // The room lines a compiled context names, from the room's recent log or its ledger.
+  async function linesNamed(room, compiled) {
+    const seqs = new Set([...(compiled.text ?? '').matchAll(/#G(\d+)/g), ...Object.keys(compiled.about ?? {}).map(id => /^G(\d+)/.exec(id) ?? [])]
+      .map(match => Number(match[1])).filter(Number.isInteger))
+    const recent = new Map((room.log ?? []).map(line => [line.seq, line]))
+    const lines = new Map()
+    for (const seq of seqs) {
+      const line = recent.get(seq) ?? await rt.groupLine?.(room.id, seq).catch(() => undefined)
+      if (line !== undefined) lines.set(seq, line)
+    }
+    return lines
+  }
+  // The thread a member's turn in `round` answers and its departments; null when not known.
+  const turnView = (room, round) => {
+    const threadId = threads.roundThread(room, round, room.log ?? [])
+    const thread = threadId === undefined ? undefined : threads.threadsOf(room)[threadId]
+    return thread === undefined ? null : { threadId, scope: thread.scope }
+  }
+
   const putRecord = (room, record) => {
     const records = recordsOf(room)
     const known = records.some(item => item.id === record.id)
@@ -187,20 +236,22 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   // What a person sees through the Gateway: a message not yet logged goes where it was placed
   // when it arrived; a member's live text, where its thread goes.
   // A room's departments that ever had a department-only line, worked out once per run from
-  // its whole history before a person first reads it: the saved list can miss lines logged
-  // before it existed, or before a crash.
+  // its whole history before a person first reads it, and again after state.json is read
+  // again: the saved list can miss lines logged before it existed, or before a crash.
   const privateKnown = new Set()
   const knowPrivate = async (room) => {
     if (privateKnown.has(room.id)) return
     const lines = await rt.groupLinesAfter?.(room.id, 0) ?? room.log ?? []
     privateKnown.add(room.id)
-    if (notePrivate(room, lines.flatMap(scopeOfLine))) await rt.save()
+    if (notePrivate(room, lines)) await rt.save()
   }
   const sight = createSight({
     rt,
     pendingScope: (room, messageId) => (sent.has(messageId) ? placeOf(room, { messageId }).scope : undefined),
-    memberScope: (room, botId) => threads.placeMember(room, botId).scope,
+    // A member's live text is its latest model request's, which read only this.
+    memberScope: (room, botId) => threads.liveScope(room, botId) ?? undefined,
     ready: room => (isOn(room) ? knowPrivate(room) : undefined),
+    checked: room => !isOn(room) || privateKnown.has(room.id),
   })
   team = createTeam(rt, { isOn, settingsOf, save, sight })
 
@@ -215,7 +266,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     // protocol must hold every directive, result and private message it ever had.
     const lines = await rt.groupLinesAfter?.(room.id, 0) ?? room.log ?? []
     const { events, round } = roomEvents(room, lines)
-    if (notePrivate(room, lines.flatMap(scopeOfLine))) await rt.save()
+    if (notePrivate(room, lines)) await rt.save()
     for (let start = 0; start < events.length; start += SYNC_BATCH) await ingest(room, events.slice(start, start + SYNC_BATCH))
     rounds.set(room.id, round)
     const stale = recordsOf(room).filter(record => record.outcome === 'held' && !waiting.has(record.id))
@@ -366,22 +417,34 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   }
   function placeLine(room, line, seq) {
     if (!isOn(room) || line.kind !== undefined) return {}
-    if (line.botId !== undefined) return threads.placeMember(room, line.botId)
+    if (line.botId !== undefined) return threads.placeMember(room, line.botId, line.turn)
     const sender = senders.get(line.messageId)
     return threads.placePerson(room, line, seq, sent.get(line.messageId) ?? audienceOf(room, sender), readsAs(sender))
   }
-  // The departments that ever had a department-only line in the room (see sealedFrom);
-  // true when one is new.
-  const notePrivate = (room, scope) => {
+  // The departments that ever had a department-only line in the room (see sealedFrom), and
+  // the first such line (see isPlaced); true when either is new.
+  const notePrivate = (room, lines) => {
+    const scoped = lines.filter(line => scopeOfLine(line).length > 0)
     const known = settingsOf(room).privateDepartments ?? []
-    if (!scope.some(role => !known.includes(role))) return false
-    room.uomure = { ...settingsOf(room), privateDepartments: [...new Set([...known, ...scope])] }
+    const departments = [...new Set([...known, ...scoped.flatMap(scopeOfLine)])]
+    const first = Math.min(settingsOf(room).privateFrom ?? Infinity, ...scoped.map(line => line.seq).filter(Number.isInteger))
+    if (departments.length === known.length && first === (settingsOf(room).privateFrom ?? Infinity)) return false
+    room.uomure = { ...settingsOf(room), privateDepartments: departments, ...(Number.isFinite(first) ? { privateFrom: first } : {}) }
     return true
   }
+  // Whether a member's line may be read on another thread than its own: placed, or written
+  // before the room's first department-only line. Known once the room's history was read.
+  const placedIn = room => line => isPlaced(line, settingsOf(room).privateFrom ?? Infinity)
+  // Whether a member's tools that keep text beyond its thread are closed in the room: once a
+  // department-only line was written there, or while teammates may read it.
+  const closes = room => team.on() || settingsOf(room).privateFrom !== undefined
   function scopeLine(room, line, seq) {
     const { threadId, scope = [] } = placeLine(room, line, seq)
-    notePrivate(room, scope)
-    const scoped = { ...(threadId === undefined ? {} : { threadId }), ...(scope.length > 0 ? { scope } : {}), ...personOf(room, line) }
+    notePrivate(room, [{ seq, scope }])
+    // A chat line's thread and departments are only ever what placing it says, whatever the
+    // line came with.
+    const placed = isOn(room) && line.kind === undefined ? { threadId, scope: scope.length > 0 ? scope : undefined } : {}
+    const scoped = { ...placed, ...personOf(room, line) }
     const key = Number.isInteger(line.eventSeq) ? `${line.eventSession ?? room.id}:${line.eventSeq}` : line.messageId
     if (key === undefined) return scoped
     if (scoped.scope !== undefined && line.botId === undefined) remember(room, 'sentTo', key, scoped.scope)
@@ -405,16 +468,21 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   // A member's turn prompt: DS Bot's prompt with the protocol's compiled context in place of
   // the room's lines. `build(roomPart)` is DS Bot's own roomPrompt; without a part it builds
   // the turn as DS Bot would, which is kept to count what DS Bot would have sent.
-  async function prompt(room, member, sessionId, build, signal) {
-    const compiled = await withProtocol(room, signal, async () => {
+  // M4c: the compiled context keeps only what every reader of the turn's thread may read.
+  async function prompt(room, member, sessionId, build, signal, round) {
+    const view = turnView(room, round)
+    const whole = await withProtocol(room, signal, async () => {
       await ready(room)
+      await knowPrivate(room)
       return sidecar.call('compile_context', { room: room.id, agent: member.id, budget: CONTEXT_BUDGET })
     })
+    const lines = whole === undefined ? new Map() : await linesNamed(room, whole)
+    const compiled = whole === undefined ? undefined : threadView(whole, eventAllowed(room, view?.scope ?? null, seq => lines.get(seq)))
     const built = build(compiled?.text ? `${ROOM_HEAD}\n${compiled.text}` : ROOM_EMPTY)
     if (compiled !== undefined) {
-      lenses.set(`${room.id}:${member.id}`, compiled)
+      lenses.set(`${room.id}:${member.id}`, { compiled, scope: view?.scope ?? null })
       const turns = turnsBy.get(sessionId) ?? []
-      turnsBy.set(sessionId, [...turns, { text: built.text, raw: build().text, threadId: threads.prompted(room, member.id) }].slice(-TURNS_KEPT))
+      turnsBy.set(sessionId, [...turns, { text: built.text, raw: build().text, threadId: view?.threadId ?? null, scope: view?.scope ?? null }].slice(-TURNS_KEPT))
     }
     return built
   }
@@ -447,29 +515,43 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     rt.ctx?.on?.('llm/stream', rewriteRequest, { prepend: true })
     watchSent()
   }
+  // A message that opens a segment of a member's history (history.js): a room turn uomure
+  // built, with its thread's departments, or anything else that reached the member, whose
+  // thread is not known. A message with no source goes with the turn before it.
+  const labelOf = (room, sessionId) => (message) => {
+    if (isRoomTurn(message, room.id)) {
+      const turn = builtTurn(sessionId, textOf(message))
+      return Array.isArray(turn?.scope) ? { scope: turn.scope, threadId: turn.threadId } : null
+    }
+    return message.source !== undefined && message.source !== null ? null : undefined
+  }
   function rewriteRequest(options, next) {
     if (rt.isCacheAffinityRewritten?.(options) || rewritten.has(options.messages) || !Array.isArray(options.messages)) return next()
     const sessionId = rt.originalSessionId?.(options) ?? options.sessionId
     const owner = rt.groupOwners?.get(sessionId)
     const room = rt.roomOf(owner?.roomId)
     if (!isOn(room)) return next()
-    const history = roomHistory(options.messages, room.id, rawOf(sessionId))
-    // The member's model is answering this turn: its lines belong to the turn's thread.
-    if (history.latest !== undefined) threads.working(room, owner.botId, builtTurn(sessionId, history.latest)?.threadId)
+    // The thread the request answers, and only what its readers may all read.
+    const own = threadHistory(options.messages, labelOf(room, sessionId))
+    threads.noteRequest(room, owner.botId, { exchange: own.opener?.source?.exchangeId, threadId: own.view?.threadId ?? null, scope: own.view?.scope ?? null })
+    const history = roomHistory(own.messages, room.id, rawOf(sessionId))
     tokens.set(`${room.id}:${owner.botId}`, { uomure: history.uomure, without: history.without })
     const llm = serviceOf(rt.ctx, 'llm')
-    if (history.messages === options.messages || llm === undefined) return next()
+    const tools = closes(room) && Array.isArray(options.tools) ? options.tools.filter(tool => TEAM_MEMBER_TOOLS.has(tool?.name)) : options.tools
+    if ((history.messages === options.messages && tools === options.tools) || llm === undefined) return next()
     const fresh = [...history.messages]
     rewritten.add(fresh)
     rt.carryUsageTag?.(options.messages, fresh)
-    return llm.stream(carryPrefixReusableCompaction(options, { ...options, messages: fresh }))
+    return llm.stream(carryPrefixReusableCompaction(options, { ...options, messages: fresh, ...(tools === undefined ? {} : { tools }) }))
   }
 
   // The gate's first answer to a request: committed, kept out, or held for a person.
   async function gate(room, bot, request) {
     await ready(room)
     const next = (settingsOf(room).next ?? 0) + 1
-    const record = { id: `C${next}`, bot: bot.id, role: roleOf(room, bot), round: Math.max(rounds.get(room.id) ?? 1, 1), ...request }
+    // The thread of the turn asking, as for the member's lines; none when it cannot be placed.
+    const placed = threads.placeMember(room, bot.id, threads.liveTurn(room, bot.id))
+    const record = { id: `C${next}`, bot: bot.id, role: roleOf(room, bot), round: Math.max(rounds.get(room.id) ?? 1, 1), ...request, ...placed }
     const result = await sidecar.call('commit', { room: room.id, event: requestEvent(record, roomRole(room, bot.id)) })
     const kind = reasonKind(result.reason)
     const decided = result.outcome === 'committed' || result.outcome === 'held'
@@ -541,6 +623,15 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
 
   rt.addTeamTool?.(defineTool({ name: COMMIT_TOOL, description: COMMIT_DESCRIPTION, parameters: COMMIT_PARAMETERS, output, execute: requestCommit }))
 
+  // A member's tool that posts in its uomure room (post_to_group, delegate_work's call) runs
+  // inside a model request: its line belongs to that request's turn.
+  const postToRoom = rt.postToRoom
+  if (typeof postToRoom === 'function') {
+    rt.postToRoom = (room, sender, text, extra = {}, ...rest) => postToRoom(room, sender, text, isOn(room) && extra.turn === undefined && sender?.id !== undefined
+      ? { ...extra, ...(threads.liveTurn(room, sender.id) === undefined ? {} : { turn: threads.liveTurn(room, sender.id) }) }
+      : extra, ...rest)
+  }
+
   const statusOf = (room) => {
     if (!isOn(room)) return 'off'
     if (sidecar?.status === 'refused') return 'refused'
@@ -549,16 +640,19 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
 
   // `person` is a teammate asking through the Gateway, who reads only their departments;
   // undefined for the Host owner's own window.
+  // The lens is what the member read on its latest turn's thread: a person who cannot read
+  // that thread sees only its departments. A turn whose thread is not known read only what
+  // everyone may read.
   const lensFor = (room, bot, person) => {
-    const compiled = lenses.get(`${room.id}:${bot.id}`)
+    const { compiled, scope } = lenses.get(`${room.id}:${bot.id}`) ?? {}
     if (compiled === undefined) return null
     const you = person?.id ?? ownerOf().id
     const nameOf = id => (id === you || (person === undefined && id === USER) ? 'you' : rt.botOf(id)?.name ?? team.people.person(id)?.name ?? 'A former member')
     const recordOf = id => recordsOf(room).find(record => record.id === id)
     const reads = person === undefined ? undefined : scope => canRead(person.departments, scope === 'org' ? [] : [scope])
-    const sealed = person === undefined ? [] : sealedFrom(room, person)
-    const isPerson = id => id === USER || id === UNKNOWN_PERSON || id === ownerOf().id || team.people.person(id) !== undefined
-    return lensOf({ compiled, nameOf, recordOf, tokens: tokens.get(`${room.id}:${bot.id}`), reads, sealed, isPerson })
+    const lens = lensOf({ compiled, nameOf, recordOf, tokens: tokens.get(`${room.id}:${bot.id}`), reads })
+    if (person === undefined || scope === null || canRead(person.departments, scope)) return lens
+    return { ...lens, read: [{ hidden: `${scope.join(' and ')} only` }], keptOut: [] }
   }
 
   const viewOf = (room, person) => {
@@ -574,7 +668,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
         lens: lensFor(room, bot, person),
       })),
       dropped: dropped.get(room.id)?.size ?? 0,
-      gate: gateLines({ records: recordsOf(room).filter(record => person === undefined || (canRead(person.departments, record.role === '' ? [] : [record.role]) && sealedFrom(room, person).length === 0)), nameOf, limitOf: botId => limitOf(room, botId), unit: unitOf(room) }),
+      gate: gateLines({ records: recordsOf(room).filter(record => person === undefined || (typeof record.threadId === 'string' && canRead(person.departments, record.scope ?? []))), nameOf, limitOf: botId => limitOf(room, botId), unit: unitOf(room) }),
     }
   }
 
@@ -678,6 +772,11 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   rt.uomureTeam = team
   rt.uomure = {
     isOn,
+    // groups.js: the goal is left out of members' turns where the admin member may have
+    // written into it what only some departments may read.
+    hidesGoal: room => isOn(room) && settingsOf(room).privateFrom !== undefined,
+    // store.js read state.json again: what it says about each room's history is read again.
+    reloaded: () => privateKnown.clear(),
     beforeRound,
     invite,
     prompt,
@@ -695,14 +794,21 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     // groups.js: whether a person's message joins the running round (only on its thread),
     // and which of the posts a round is about to start with wait for a later one.
     joins: (room, post) => threads.joins(room, post, readsPost),
-    splitThreads: (room, posts) => threads.split(room, posts, readsPost),
+    // A member's post is on the thread of its logged line, else of the turn that wrote it.
+    splitThreads: (room, posts) => threads.split(room, posts, readsPost, post => (typeof post.logged === 'number'
+      ? room.log.find(line => line.seq === post.logged)?.threadId
+      : threads.placeMember(room, post.botId, post.turn).threadId)),
     // channel.js: the thread a message replies to, by its request id.
     noteReply: (requestId, threadId) => threads.noteAsked(requestId, threadId),
-    // read_group_chat in a uomure room, for the Bot `readerId`.
-    readGroupChat: (room, readerId, args) => {
+    // read_group_chat in a uomure room, for the Bot `readerId`: only lines every reader of the
+    // thread its model is answering may read.
+    readGroupChat: async (room, readerId, args) => {
+      await knowPrivate(room)
       const members = membersOf(room)
       const reader = members.find(bot => bot.id === readerId)
-      return readGroupChat(rt, { room, role: reader === undefined ? undefined : roleOf(room, reader), speakers: speakersFor(room), nameOf, owner: ownerOf() }, args)
+      const audience = threads.liveScope(room, readerId) ?? []
+      const inView = line => placedIn(room)(line) && covers(audience, scopeOfLine(line))
+      return readGroupChat(rt, { room, role: reader === undefined ? undefined : roleOf(room, reader), inView, speakers: speakersFor(room), nameOf, owner: ownerOf() }, args)
     },
     scopeKey: id => (offersCommit(id) ? ':uomure' : ''),
     view: viewOf,
