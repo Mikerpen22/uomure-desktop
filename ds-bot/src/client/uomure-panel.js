@@ -3,11 +3,14 @@
 // member's creature, role and limit, and how many lines claiming another sender were dropped. A
 // member's name opens its lens: what it read on its latest turn, what was kept out of it,
 // and how much room context its model received next to what DS Bot alone would have sent.
+// A teammate reads the panel without the owner's switch, limits and unit, and a lens line
+// from a department they are not in is only its departments.
 // The panel's copy is English until uomure's interface is localized (M5).
 import { createElement as h, useEffect, useState } from 'react'
 import { call } from './api.js'
 import { Switch } from './bot-settings.js'
 import { BotMark } from './mark.js'
+import { LockIcon } from './uomure-audience.js'
 
 const POLL_MS = 2000
 const LIMIT_WIDTH = { width: 64, flex: 'none', minWidth: 0 }
@@ -25,7 +28,9 @@ function Lens({ lens }) {
   if (lens === null) return h('div', { style: LENS }, h('span', { className: 'bt-note' }, 'No turn yet.'))
   return h('div', { style: LENS },
     h('span', null, lens.head),
-    lens.read.map((line, index) => h('span', { key: `r${index}`, style: LENS_LINE }, line)),
+    lens.read.map((line, index) => (typeof line === 'string'
+      ? h('span', { key: `r${index}`, style: LENS_LINE }, line)
+      : h('span', { key: `r${index}`, className: 'bt-note' }, h(LockIcon), line.hidden))),
     lens.keptOut.length > 0 ? h('span', { className: 'bt-note', style: { marginTop: 4 } }, 'Kept out') : null,
     lens.keptOut.map((line, index) => h('span', { key: `k${index}`, style: LENS_LINE }, line)),
     lens.model ? h('span', { className: 'bt-note', style: { marginTop: 4 } }, lens.model) : null)
@@ -67,10 +72,11 @@ export function UomurePanel({ room, roster, readOnly = false }) {
   const on = view !== null && view.status !== 'off'
   const gate = view?.gate
   const lines = gate ? [...gate.waiting, ...gate.committed, ...gate.kept] : []
+  const owner = roster?.uomurePerson === undefined
   return h('div', { className: 'bt-uomure' },
     h('div', { className: 'bt-members-head' },
       h('div', { className: 'bt-section-title' }, 'uomure'),
-      h(Switch, { on, label: 'uomure protocol', disabled: readOnly || view === null, onChange: next => send('uomure-set', { on: next }).catch(() => {}) })),
+      owner ? h(Switch, { on, label: 'uomure protocol', disabled: readOnly || view === null, onChange: next => send('uomure-set', { on: next }).catch(() => {}) }) : null),
     error ? h('div', { className: 'bt-secret-error', role: 'alert' }, error) : null,
     on && STATUS_TEXT[view.status] ? h('div', { className: 'bt-kv', role: 'status' }, h('span', null, STATUS_TEXT[view.status])) : null,
     on && view.status === 'live' && view.headline ? h('div', { className: 'bt-kv' }, h('span', null, view.headline)) : null,
@@ -79,13 +85,13 @@ export function UomurePanel({ room, roster, readOnly = false }) {
     on ? view.bots.map(bot => [h('div', { key: bot.id, className: 'bt-kv', style: { alignItems: 'center', marginTop: 6 } },
       h(BotMark, { bot: roster?.byId?.[bot.id] ?? bot, size: 20 }),
       h('button', { type: 'button', style: NAME, 'aria-expanded': lensOf === bot.id, title: `What ${bot.name} read`, onClick: () => setLensOf(lensOf === bot.id ? null : bot.id) }, bot.name),
-      h(SavedInput, { value: bot.role, label: `${bot.name}'s role`, placeholder: 'No role', style: ROLE_WIDTH, disabled: readOnly, onSave: role => send('uomure-limits', { botId: bot.id, role }) }),
-      h(SavedInput, {
+      owner ? h(SavedInput, { value: bot.role, label: `${bot.name}'s role`, placeholder: 'No role', style: ROLE_WIDTH, disabled: readOnly, onSave: role => send('uomure-limits', { botId: bot.id, role }) }) : h('span', null, bot.role),
+      owner ? h(SavedInput, {
         value: bot.limit === 0 ? '' : String(bot.limit), type: 'number', label: `${bot.name}'s limit in ${view.unit}`, placeholder: 'Always ask', style: LIMIT_WIDTH, disabled: readOnly,
         onSave: limit => send('uomure-limits', { botId: bot.id, limit: limit === '' ? 0 : Number(limit) }),
-      })),
+      }) : null),
     lensOf === bot.id ? h(Lens, { key: `lens-${bot.id}`, lens: bot.lens }) : null]) : null,
-    on ? h('div', { className: 'bt-kv', style: { alignItems: 'center', marginTop: 6 } },
+    on && owner ? h('div', { className: 'bt-kv', style: { alignItems: 'center', marginTop: 6 } },
       h('span', null, 'Limits in'),
       h(SavedInput, { value: view.unit, label: 'Limit unit', style: LIMIT_WIDTH, disabled: readOnly, onSave: unit => send('uomure-limits', { unit }) })) : null)
 }

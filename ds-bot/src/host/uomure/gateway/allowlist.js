@@ -6,8 +6,13 @@
 //
 // Each check gets the request body and the person's reach: `roomOf(id)` resolves a channel
 // id or one of its own Session parts to a channel the person belongs to (never a member
-// Bot's Session), and `seesBot(id)` says whether a Bot is in one of those channels. It
-// returns the channel, true when no channel is named, or undefined to refuse.
+// Bot's Session), `seesBot(id)` says whether a Bot is in one of those channels, and
+// `departments` are the person's. It returns the channel, true when no channel is named,
+// or undefined to refuse.
+//
+// A channel's raw Session (`session-page`, `earlier`, the follow) carries every message
+// whole, whatever its departments, so none of it is listed: the window reads a channel
+// through `room-chat`, which sight.js shapes for the person.
 const SESSION_ID = /^[\w-]{1,128}$/
 
 const byRoomId = (body, { roomOf }) => roomOf(body?.roomId)
@@ -21,11 +26,10 @@ export const ALLOWED = {
   'room-progress': byRoomId,
   'group-rows': byRoomId,
   'uomure-room': byRoomId,
-  // A channel's own Session: its earlier events and the @mentions in them. A subagent
-  // address (`parent`) is never a channel.
-  'session-page': (body, reach) => (body?.parent === undefined || body.parent === null ? bySessionId(body, reach) : undefined),
+  // The person's own department selector: only departments they are in.
+  'uomure-audience': (body, reach) => (Array.isArray(body?.departments) && body.departments.every(role => typeof role === 'string' && reach.departments.includes(role)) ? byRoomId(body, reach) : undefined),
+  // The @mentions in a channel's messages, for the ones the person can read.
   'session-mentions': bySessionId,
-  earlier: bySessionId,
   // Posting text in a channel; photos and files need the upload endpoints, which are not
   // listed, so a send that names any is refused.
   send: (body, reach) => ((body?.images?.length ?? 0) === 0 && (body?.files?.length ?? 0) === 0 ? bySessionId(body, reach) : undefined),

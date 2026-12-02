@@ -1,4 +1,4 @@
-// Modified for uomure: a uomure room's composer has uomure's department selector.
+// Modified for uomure: a uomure room's composer has uomure's department selector; a teammate's has no "+", whose actions only the Host owner can take.
 import { createElement as h, Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { call } from '../../../ds-bot/src/client/api.js'
@@ -1652,7 +1652,7 @@ export const Composer = memo(function Composer({ sessionId, placeholder, disable
           trailingControls))
       : h(Fragment, null,
         h('div', { className: 'dsb-composer-tools' },
-          h(ComposerPlus, { sessionId, inputActions, useRoster, useWork, actions }),
+          roster.uomurePerson === undefined ? h(ComposerPlus, { sessionId, inputActions, useRoster, useWork, actions }) : null,
           h(UomureAudience, { sessionId, useRoster })),
         inputField,
         trailingControls)))

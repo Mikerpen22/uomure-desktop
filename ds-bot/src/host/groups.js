@@ -3,7 +3,9 @@
 // waits for the protocol before it starts;
 // a person's line keeps the departments it was sent to, and read_group_chat reads through
 // host/uomure; a round's row for a person's line names the person in team mode, and a
-// round's opening line keeps its message id, as the others do.
+// round's opening line keeps its message id, as the others do. In uomure rooms each line
+// takes the thread host/uomure places it in, a round answers one thread, and a person's
+// message on another thread waits for the next round instead of joining the running one.
 // Group chats: the room ledger, members' group Sessions, 3-way message protocol
 // (`visible` / `invite` / `call`), SQLite-backed Bot-to-Bot delegations (`room_work`
 // + `calls` + `waits`), group report-back, and group tools (`group_relay`,
@@ -601,7 +603,7 @@ export function install(rt) {
   const appendLine = (room, line, references) => {
     ensureRoomLog(room)
     room.seq += 1
-    const record = { ...line, seq: room.seq, time: line.time ?? Date.now(), ...rt.uomure?.scopeLine(room, line) }
+    const record = { ...line, seq: room.seq, time: line.time ?? Date.now(), ...rt.uomure?.scopeLine(room, line, room.seq) }
     if (line.kind === undefined && typeof line.text === 'string') {
       const stored = rt.sessionMentionRefs?.(line.eventSession ?? rt.sessionOfRoom(room), line.eventSeq)
       const bots = line.botId === undefined ? room.members.map(rt.botOf).filter(Boolean) : Object.values(rt.state.bots)
@@ -677,7 +679,7 @@ export function install(rt) {
     const time = record.time
     if (record.kind === undefined) {
       const mentions = record.mentionRefs === undefined ? {} : { mentionRefs: record.mentionRefs }
-      if (record.botId === undefined) return { kind: 'user', text: record.text, time, ...mentions, ...(record.via ? { via: record.via } : {}), ...(record.scope ? { scope: record.scope } : {}), ...(record.personId ? { personId: record.personId, name: record.who } : {}) }
+      if (record.botId === undefined) return { kind: 'user', text: record.text, time, roomSeq: record.seq, ...mentions, ...(record.via ? { via: record.via } : {}), ...(record.scope ? { scope: record.scope } : {}), ...(record.personId ? { personId: record.personId, name: record.who } : {}) }
       return {
         ...who, text: record.text, time,
         ...mentions,
@@ -3455,7 +3457,7 @@ export function install(rt) {
   }
   rt.resumeRoomPause = resumeRoomPause
 
-  const waitingLines = (agent) => {
+  const waitingLines = (agent, room) => {
     const lines = []
     for (const list of ['nextStep', 'nextTurn']) {
       for (const message of agent?.inbox?.[list] ?? []) {
@@ -3463,6 +3465,7 @@ export function install(rt) {
         const content = Array.isArray(message.content) ? message.content : []
         const text = textOf(content)
         if (text === '' || content.some(block => block?.type !== 'text') || text.includes('dsh-session:')) return lines
+        if (rt.uomure?.joins(room, { messageId: message.messageId ?? message.id }) === false) return lines
         lines.push({
           id: message.id, text, source: message.source,
           ...(typeof message.messageId === 'string' ? { messageId: message.messageId } : {}),
@@ -3477,7 +3480,7 @@ export function install(rt) {
 
   function drainRoomInbox(room, round, agent) {
     if (round.kickoff) return
-    const lines = waitingLines(agent).filter(line => agent.inbox.remove(line.id))
+    const lines = waitingLines(agent, room).filter(line => agent.inbox.remove(line.id))
     if (lines.length === 0) return
     const roomSid = rt.sessionOfRoom(room)
     round.userMessage = true
@@ -3520,7 +3523,7 @@ export function install(rt) {
             .finally(() => { turns.delete(turn); round.nudge() })
           turns.add(turn)
         }
-        if (turns.size === 0 && !round.slots.some(slot => slot.status === 'waiting') && (round.kickoff || waitingLines(agent).length === 0)) break
+        if (turns.size === 0 && !round.slots.some(slot => slot.status === 'waiting') && (round.kickoff || waitingLines(agent, room).length === 0)) break
       }
       round.closed = true
       await Promise.allSettled([...turns])
@@ -4018,7 +4021,7 @@ export function install(rt) {
         }
         continue
       }
-      const own = round.kickoff || post.kickoff || post.goal !== undefined || post.images !== undefined || (post.references?.length ?? 0) > 0
+      const own = round.kickoff || post.kickoff || post.goal !== undefined || post.images !== undefined || (post.references?.length ?? 0) > 0 || rt.uomure?.joins(room, post) === false
       if (own) {
         // Back into a scanned queue: leave the in-flight lane before the transfer, so the
         // post is never double-counted (or invisible) while it moves.
@@ -4185,7 +4188,8 @@ export function install(rt) {
   async function runRoundFrom(room, queued, agent, key, signal, holder) {
     const filtered = queued.filter(post => !isStoppedRelay(post))
     if (queued.length > 0 && filtered.length === 0) return
-    const posts = filtered.length > 0 ? filtered : [{ text: '' }]
+    const [posts, otherThreads] = rt.uomure?.splitThreads(room, filtered.length > 0 ? filtered : [{ text: '' }]) ?? [filtered.length > 0 ? filtered : [{ text: '' }], []]
+    if (otherThreads.length > 0) laterPosts.set(room.id, [...(laterPosts.get(room.id) ?? []), ...otherThreads])
     // Every post this round took out of the queues is visible to admission dedup from THIS
     // moment — before the first `await` in the opening pipeline — until its child works /
     // invites are durably registered (or the round closes without ever admitting it).

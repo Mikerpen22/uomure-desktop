@@ -1,4 +1,4 @@
-// Modified for uomure: user-visible text names uomure instead of DS Bot; Team has uomure's People page.
+// Modified for uomure: user-visible text names uomure instead of DS Bot; Team has uomure's People page; a teammate sees only the pages that work without the Host owner's rights.
 import { Component, createElement as h, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isMainOf } from './sources.js'
 import { ApiIcon, BlocksIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, CloseIcon, CompassIcon, ConnectorIcon, GlobeIcon, InfoIcon, KeyboardIcon, LayersIcon, MonitorIcon, OverviewIcon, PaletteIcon, PersonIcon, PhoneIcon, PlusIcon, PuzzleIcon, SearchIcon, SendIcon, ShieldIcon, SlidersIcon, TerminalIcon, WaveIcon, SETTINGS_ICONS } from './icons.js'
@@ -103,6 +103,9 @@ const NAV_GROUPS = [
     section: 'last',
   },
 ]
+
+// The pages a teammate can use: the rest change the Host owner's team, account or computer.
+const TEAMMATE_PAGES = new Set(['shortcuts', 'about'])
 
 // `guide` was the landing page before Overview.
 const GROUP_ALIASES = { team: 'bots', connect: 'connectors', tools: 'computer', guide: 'overview' }
@@ -633,15 +636,17 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   const hasWebSearch = hasSection(dsh, 'web-search')
   const hasEngineDiagnostics = hasSection(dsh, 'engine-diagnostics')
   const ownWindow = dsh?.ownWindow ?? (dsh === undefined)
+  const teammate = roster.uomurePerson !== undefined
   const pageAvailable = key => (key !== 'models' || actions.providers !== undefined)
     && (key !== 'deepseek-services' || actions.deepseekServices !== undefined)
     && (key !== 'account' || hasAccount)
     && (key !== 'web-search' || hasWebSearch)
     && (key !== 'shortcuts' || ownWindow)
+    && (!teammate || TEAMMATE_PAGES.has(key))
   const groups = useMemo(() => NAV_GROUPS.map(group => ({
     ...group,
     pages: group.pages.filter(([key]) => pageAvailable(key)),
-  })).filter(group => group.pages.length > 0), [hasProviders, hasServices, hasAccount, hasWebSearch, ownWindow])
+  })).filter(group => group.pages.length > 0), [hasProviders, hasServices, hasAccount, hasWebSearch, ownWindow, teammate])
 
   const extra = dshPages(dsh)
   const [rawSectionId, rawSubTarget] = typeof id === 'string' && (page === 'dsh' || page === 'plugins') ? id.split(':', 2) : [id, undefined]

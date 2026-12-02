@@ -7,7 +7,9 @@
 // line sent to some departments is one event per department, scoped to it.
 // In team mode each person is a sender of their own: their lines carry their `personId`,
 // and their names are reserved like DS Bot's names for the user, so a member's row
-// "Rin: …" is a forged line too.
+// "Rin: …" is a forged line too. M4b: each thread is a topic of its own, so F1 pins the
+// latest directive of up to three threads, and a reply carries its thread's departments,
+// a member's as much as a person's.
 // Also the token measure, and the rewrite that keeps a member's earlier room turns, which
 // held the room as it was then, from reaching the model again.
 import { USER_NAMES } from '../../shared/mentions.js'
@@ -85,8 +87,10 @@ export function kindOf(route) {
   return 'ack'
 }
 
-// The scope of a person's line: the departments it was sent to, or none for everyone.
+// The scope of a line: the departments it (or its thread) was sent to, or none for everyone.
 export const scopeOfLine = line => (Array.isArray(line.scope) ? line.scope : [])
+// A thread's topic; lines from before threads share the room's one topic.
+export const topicOf = line => (typeof line.threadId === 'string' ? `t:${line.threadId}` : TOPIC)
 // One event per department a line was sent to. The guard refuses a context whose text
 // contains the id of an event its reader may not see, so no scoped id may sit inside
 // another id: the department goes between two "~", with no spaces, so "G5~Ops~" is never
@@ -94,9 +98,11 @@ export const scopeOfLine = line => (Array.isArray(line.scope) ? line.scope : [])
 export const scopedId = (id, role) => `${id}~${role.replace(/[\s~]+/g, '_')}~`
 // A member that quotes a scoped id ("#G5~Finance~") would put a hidden id into what others
 // read, which the guard refuses for every member outside Finance: the quote loses its department.
-const unscopeIds = text => text.replace(/(G\d+)~[^~\s]*~/g, '$1')
+const unscopeIds = text => text.replace(/(G\d+(?:\.\d+)?)~[^~\s]*~/g, '$1')
 
 const summaryOf = (who, own) => `${who}: ${own}`.slice(0, SUMMARY_MAX)
+// An event of a line sent to some departments is one event per department.
+const perDepartment = (event, scope) => (scope.length === 0 ? [event] : scope.map(role => ({ ...event, id: scopedId(event.id, role), scope: role })))
 
 // A person's line opens a round; members' lines belong to the round they answer. `names`
 // turns a member id into its name, for a call's summary. `owner` is who a person's line
@@ -115,8 +121,9 @@ export function eventsOf(room, lines, round = 0, speakers = speakersOf([]), owne
     const shape = id => (humans.has(id)
       ? { sender: id, role: 'human', kind: 'human_directive' }
       : { sender: id, role: roomRole(room, id), kind })
-    const at = { round: Math.max(current, 1), topic: TOPIC }
+    const at = { round: Math.max(current, 1), topic: topicOf(line) }
     const { own, claims } = splitClaims(unscopeIds(line.text), sender, speakers)
+    const scope = scopeOfLine(line)
     if (own !== '') {
       const who = !human ? line.who : line.personId === undefined ? owner.name : line.who
       const payload = `${who}: ${own}`
@@ -125,12 +132,10 @@ export function eventsOf(room, lines, round = 0, speakers = speakersOf([]), owne
       const summary = kind === 'claim' && asked.length > 0 ? summaryOf(`${who} asks ${asked.join(', ')}`, head)
         : kind === 'artifact' || kind === 'claim' ? summaryOf(who, head) : undefined
       const base = { id: `G${line.seq}`, ...at, ...shape(sender), payload, ...(summary === undefined ? {} : { summary }), ...(sender === UNKNOWN_PERSON ? { signed: false } : {}) }
-      const scope = human ? scopeOfLine(line) : []
-      if (scope.length === 0) events.push(base)
-      else for (const role of scope) events.push({ ...base, id: scopedId(base.id, role), scope: role })
+      events.push(...perDepartment(base, scope))
     }
     claims.forEach((claim, index) => {
-      events.push({ id: `G${line.seq}.${index + 1}`, ...at, ...shape(claim.id), payload: `${claim.name}: ${claim.text}`, signed: false })
+      events.push(...perDepartment({ id: `G${line.seq}.${index + 1}`, ...at, ...shape(claim.id), payload: `${claim.name}: ${claim.text}`, signed: false }, scope))
     })
   }
   return { events, round: current }
@@ -146,8 +151,8 @@ const textOf = message => (Array.isArray(message.content) ? message.content : []
 // on), and the latest turn already has what the protocol gives it now. The member's own
 // replies and tool calls stay: they are its continuity and hold no other member's lines
 // but what it chose to quote. `rawOf(text)` is the same turn as DS Bot would have built it,
-// when uomure built it. Returns the messages, and the room context's tokens with and
-// without uomure.
+// when uomure built it. Returns the messages, the room context's tokens with and without
+// uomure, and the latest room turn's text.
 export function roomHistory(messages, roomId, rawOf) {
   const last = messages.findLastIndex(message => isRoomTurn(message, roomId))
   let uomure = 0
@@ -161,5 +166,5 @@ export function roomHistory(messages, roomId, rawOf) {
     return sent
   })
   const changed = rewritten.some((message, index) => message !== messages[index])
-  return { messages: changed ? rewritten : messages, uomure, without }
+  return { messages: changed ? rewritten : messages, uomure, without, ...(last >= 0 ? { latest: textOf(messages[last]) } : {}) }
 }

@@ -1,29 +1,31 @@
 // Added for uomure: the Gateway, the one door through which teammates reach a shared Host.
 // A second loopback HTTP server, built like DS Bot's local API (host/api/index.js), that
-// serves the app's interface, `POST /api/bot`, the live feed and a channel's Session follow
-// at the paths the window already uses, so the window runs unchanged. Each request comes
-// from a person: their session cookie names them, and only the endpoints in allowlist.js
-// reach DS Bot, as `handle(endpoint, payload, signal, { remote: true, person })`.
+// serves the app's interface, `POST /api/bot` and the live feed at the paths the window
+// already uses, so the window runs unchanged. Each request comes from a person: their
+// session cookie names them, and only the endpoints in allowlist.js reach DS Bot, as
+// `handle(endpoint, payload, signal, { remote: true, person })`. What DS Bot answers is
+// shaped for the person (`shape`, sight.js): only what their departments allow.
 //
 //   POST /uomure/session   { token, device }: a personal token becomes the `uom_s` cookie
 //   POST /uomure/sign-out  ends this session
 //   GET  /uomure/me        who is signed in
 //   POST /api/bot          allowlisted endpoints
 //   GET  /api/bot/feed     the live feed, only events about the person's channels
-//   GET  /api/bot/session  a channel's own Session, as session-follow.js serves it
 //   GET  anything else     the app's built interface
+//
+// A channel's raw Session (its follow, pages and earlier parts) carries every message
+// whole, so it is not served: the window reads a channel through `room-chat`.
 //
 // Teammates arrive through `tailscale serve`, so every request comes from 127.0.0.1: the
 // Host header must be the configured public address (no DNS rebinding), every POST needs a
 // matching Origin and a JSON body, and rate limits key on tokens, sessions and people.
 import { createHash, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
-import { Readable } from 'node:stream'
 import { SESSION_DAYS } from '../people.js'
 import { admit } from './allowlist.js'
 import { SECURITY_HEADERS, cookieName, cookieOf, failure, jsonBody, originOf, sendFile, sendJson, sessionCookie, staticFile } from './http.js'
 import { createLimiter } from './limits.js'
-import { feedEvent, personState } from './view.js'
+import { feedEvent } from './view.js'
 
 const MAX_AGE = SESSION_DAYS * 24 * 60 * 60
 const KEEPALIVE_MS = 20_000
@@ -36,21 +38,23 @@ const STATE_KEPT = ['since', 'live', 'models', 'avatars']
  * @param {ReturnType<import('../people.js').createPeople>} options.people
  * @param {{ record: Function }} options.audit
  * @param {(endpoint: string, payload: unknown, signal: AbortSignal, meta: object) => Promise<object>} options.handle DS Bot's request handler
- * @param {(request: Request) => Promise<Response>} options.follow DS Bot's Session follow
+ * @param {(endpoint: string, payload: unknown, value: unknown, seen: { person: object, area: object }) => Promise<unknown>} options.shape
+ *   what the person sees of DS Bot's answer (sight.js)
+ * @param {(data: object, person: object) => boolean} options.streams whether a member's live text reaches the person
  * @param {(listener: (event: string, data: unknown) => void) => () => void} options.subscribe DS Bot's live feed
  * @param {(person: object) => object} options.reach the person's channels (see allowlist.js)
  * @param {(requestId: string, personId: string) => void} options.noteRequest who sent a message
  * @param {() => string | undefined} options.uiDir the app's built interface
  */
-export function createGateway({ people, audit, handle, follow, subscribe, reach, noteRequest, uiDir, limiter = createLimiter(), warn = () => {} }) {
+export function createGateway({ people, audit, handle, shape, streams, subscribe, reach, noteRequest, uiDir, limiter = createLimiter(), warn = () => {} }) {
   let server
   let authority
-  // Open feeds and follows, so that ending a session or a person closes theirs at once.
+  // Open feeds, so that ending a session or a person closes theirs at once.
   // Each also says whether it may stay open, which `recheck` asks whenever the team changes.
-  const streams = new Set()
+  const open = new Set()
 
   const close = (match) => {
-    for (const stream of [...streams]) if (match(stream)) stream.close()
+    for (const stream of [...open]) if (match(stream)) stream.close()
   }
   const closeSessions = (ids) => { const set = new Set(ids); close(stream => set.has(stream.sessionId)) }
   const closePerson = (personId) => { close(stream => stream.personId === personId) }
@@ -117,8 +121,7 @@ export function createGateway({ people, audit, handle, follow, subscribe, reach,
     const abort = new AbortController()
     res.once('close', () => abort.abort())
     const result = await handle(endpoint, sent, abort.signal, { remote: true, person })
-    const value = endpoint === 'state' && result?.ok === true ? { ...result, value: personState(result.value, { rooms: area.rooms, person }) } : result
-    sendJson(res, 200, value)
+    sendJson(res, 200, result?.ok === true ? { ...result, value: await shape(endpoint, sent, result.value, { person, area }) } : result)
   }
 
   // An event stream that ends when the session, the person or the Gateway does, or when
@@ -136,46 +139,29 @@ export function createGateway({ people, audit, handle, follow, subscribe, reach,
         if (now === undefined || !allowed(now.person)) stream.close()
       },
       close: () => {
-        if (!streams.delete(stream)) return
+        if (!open.delete(stream)) return
         onClose()
         res.end()
       },
     }
-    streams.add(stream)
+    open.add(stream)
     res.once('close', () => stream.close())
     return stream
   }
 
   function feed(res, found) {
-    let area = reach(found.person)
+    let person = found.person
+    let area = reach(person)
     const keepalive = setInterval(() => res.write(': keepalive\n\n'), KEEPALIVE_MS)
     keepalive.unref?.()
     let stop = () => {}
-    openStream(res, found, () => { clearInterval(keepalive); stop() }, (person) => { area = reach(person); return true })
+    openStream(res, found, () => { clearInterval(keepalive); stop() }, (now) => { person = now; area = reach(now); return true })
     stop = subscribe((event, data) => {
-      if (!feedEvent(event, data, area)) return
+      if (!feedEvent(event, data, area, live => streams(live, person))) return
       // `hello` may carry the owner's latest phone notice: a person gets the revision only.
       const shown = event === 'hello' ? { revision: data?.revision, resumed: false, ...(data?.boot ? { boot: data.boot } : {}) } : data
       res.write(`event: ${event}\ndata: ${JSON.stringify(shown)}\n\n`)
     })
-  }
-
-  async function sessionFollow(req, res, url, found) {
-    const id = url.searchParams.get('id') ?? ''
-    if (url.searchParams.get('parent') !== null || reach(found.person).roomOf(id) === undefined) { sendJson(res, 403, FORBIDDEN); return }
-    const abort = new AbortController()
-    const forwarded = new URL(`http://127.0.0.1${url.pathname}`)
-    for (const key of ['id', 'max', 'after']) if (url.searchParams.get(key) !== null) forwarded.searchParams.set(key, url.searchParams.get(key))
-    const response = await follow(new Request(forwarded, { signal: abort.signal }))
-    if (response.status !== 200 || response.body === null) {
-      res.writeHead(response.status, { ...SECURITY_HEADERS, 'content-type': response.headers.get('content-type') ?? 'application/json' })
-      res.end(Buffer.from(await response.arrayBuffer()))
-      return
-    }
-    const body = Readable.fromWeb(response.body)
-    openStream(res, found, () => { abort.abort(); body.destroy() }, person => reach(person).roomOf(id) !== undefined)
-    body.on('error', () => res.end())
-    body.pipe(res)
   }
 
   async function onRequest(req, res) {
@@ -194,7 +180,6 @@ export function createGateway({ people, audit, handle, follow, subscribe, reach,
     if (route === 'GET /uomure/me') { sendJson(res, 200, { ok: true, value: { person: found.person } }); return }
     if (route === 'POST /api/bot') { await botRequest(req, res, found); return }
     if (route === 'GET /api/bot/feed') { feed(res, found); return }
-    if (route === 'GET /api/bot/session') { await sessionFollow(req, res, url, found); return }
     if (req.method !== 'GET') { sendJson(res, 405, failure('uomure/method', 'Method not allowed')); return }
     if (url.pathname.startsWith('/api/')) { sendJson(res, 403, FORBIDDEN); return }
     const root = uiDir()
@@ -233,7 +218,7 @@ export function createGateway({ people, audit, handle, follow, subscribe, reach,
   }
 
   // The team changed (a channel, a person, a session): streams that may no longer be open close.
-  const recheck = () => { for (const stream of [...streams]) stream.check() }
+  const recheck = () => { for (const stream of [...open]) stream.check() }
 
   return { start, stop, closeSessions, closePerson, recheck, running: () => server !== undefined }
 }

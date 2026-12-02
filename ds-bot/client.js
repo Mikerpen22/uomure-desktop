@@ -51379,6 +51379,7 @@ function LockIcon2() {
   );
 }
 var UomureLock = ({ scope }) => (0, import_react42.createElement)("span", { className: "bt-uvia", title: `Only ${listed(scope)} can read this` }, (0, import_react42.createElement)(LockIcon2), listed(scope));
+var UomureHidden = ({ scope }) => (0, import_react42.createElement)("div", { className: "bt-event", role: "note" }, (0, import_react42.createElement)(LockIcon2), `${listed(scope)} only`);
 var sentScopeOf = (roster, sessionId, seq) => {
   const room2 = roster?.roomsById?.[sessionId];
   return isUomureRoom(room2) ? room2.uomure?.sentTo?.[`${sessionId}:${seq}`]?.join("\0") : void 0;
@@ -51402,7 +51403,8 @@ function UomureAudience({ sessionId, useRoster }) {
   }, [place]);
   if (!isUomureRoom(room2)) return null;
   const audience = room2.uomure?.audience ?? [];
-  const departments = [.../* @__PURE__ */ new Set([...departmentsOf(room2, roster), ...audience])];
+  const person = roster.uomurePerson;
+  const departments = [.../* @__PURE__ */ new Set([...departmentsOf(room2, roster), ...audience])].filter((role) => person === void 0 || person.departments.includes(role));
   if (departments.length === 0) return null;
   const choose = (departments2) => call("uomure-audience", { roomId: room2.id, departments: departments2 }).catch(() => {
   });
@@ -53127,6 +53129,8 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, hasUi, c
       }[row.role] ?? t("Message from");
       return (0, import_react44.createElement)(MemoEventLine, { key, prefix, bots: stableEventBots(row, other), onOpen: stableEventOpen(row, selfId, other.id, actions), whole: true, locale });
     }
+    case "hidden":
+      return (0, import_react44.createElement)(UomureHidden, { key, scope: row.scope });
     default:
       return null;
   }
@@ -53854,6 +53858,7 @@ function GroupReplies({ sessionId, callId, done, content, roster, actions, useRo
           showTime: true
         });
       }
+      if (reply.kind === "hidden") return (0, import_react44.createElement)(UomureHidden, { key: `hidden-${index}`, scope: reply.scope });
       if (reply.kind === "goal") {
         return (0, import_react44.createElement)(
           "div",
@@ -56981,7 +56986,7 @@ function TeamSidebar(props) {
     (0, import_react52.createElement)(UpdateButton, { useUpdate: props.useUpdate, actions }),
     (0, import_react52.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("Search"), title: t("Search"), onClick: () => actions.openPalette() }, (0, import_react52.createElement)(SearchIcon)),
     (0, import_react52.createElement)(InboxEntry, { roster, open: inboxOpen, actions: rowActions }),
-    (0, import_react52.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("New…"), title: t("New…"), onClick: () => actions.openNewChat("new") }, (0, import_react52.createElement)(PlusIcon)),
+    roster.uomurePerson === void 0 ? (0, import_react52.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("New…"), title: t("New…"), onClick: () => actions.openNewChat("new") }, (0, import_react52.createElement)(PlusIcon)) : null,
     (0, import_react52.createElement)("button", { type: "button", className: "bt-round bt-side-collapse", "aria-label": t("Collapse sidebar"), title: t("Collapse sidebar"), onClick: onToggle }, (0, import_react52.createElement)(SidebarIcon))
   ) : (0, import_react52.createElement)(
     "div",
@@ -56991,13 +56996,13 @@ function TeamSidebar(props) {
     main ? (0, import_react52.createElement)(BotRow, { ...rowProps, bot: main, marked: markedUnread[main.id] === true }) : roster.ready ? null : bootFailed ? (0, import_react52.createElement)(BootFailed, { actions }) : (0, import_react52.createElement)("div", { className: "bt-hint" }, t("Setting up your Main Bot…")),
     (0, import_react52.createElement)("span", { className: "bt-rail-sep", "aria-hidden": true })
   );
-  const foot = wideContent ? (0, import_react52.createElement)("div", { className: "bt-leftcol-foot" }, (0, import_react52.createElement)(AccountLauncher, { seat: false, actions }), (0, import_react52.createElement)(PluginsButton, { actions }), props.renderFooterActions?.(wideContent)) : (0, import_react52.createElement)(
+  const foot = wideContent ? (0, import_react52.createElement)("div", { className: "bt-leftcol-foot" }, (0, import_react52.createElement)(AccountLauncher, { seat: false, actions }), roster.uomurePerson === void 0 ? (0, import_react52.createElement)(PluginsButton, { actions }) : null, props.renderFooterActions?.(wideContent)) : (0, import_react52.createElement)(
     "div",
     { className: "bt-leftcol-foot bt-leftcol-foot-rail" },
     (0, import_react52.createElement)(InboxEntry, { roster, open: inboxOpen, rail: true, actions: rowActions }),
-    (0, import_react52.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("New…"), title: t("New…"), onClick: () => actions.openNewChat("new") }, (0, import_react52.createElement)(PlusIcon)),
+    roster.uomurePerson === void 0 ? (0, import_react52.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("New…"), title: t("New…"), onClick: () => actions.openNewChat("new") }, (0, import_react52.createElement)(PlusIcon)) : null,
     (0, import_react52.createElement)(AccountLauncher, { seat: false, actions }),
-    (0, import_react52.createElement)(PluginsButton, { actions }),
+    roster.uomurePerson === void 0 ? (0, import_react52.createElement)(PluginsButton, { actions }) : null,
     props.renderFooterActions?.(wideContent)
   );
   const content = (0, import_react52.createElement)(
@@ -73600,6 +73605,7 @@ var NAV_GROUPS = [
     section: "last"
   }
 ];
+var TEAMMATE_PAGES = /* @__PURE__ */ new Set(["shortcuts", "about"]);
 var GROUP_ALIASES = { team: "bots", connect: "connectors", tools: "computer", guide: "overview" };
 var MERGED_SECTIONS = /* @__PURE__ */ new Set(["general", "models", "plugins", "web-search", "engine-diagnostics", "account"]);
 var DIAGNOSTIC_TARGETS = /* @__PURE__ */ new Set(["shell", "agent-loop", "subagent", "inventory"]);
@@ -74232,11 +74238,12 @@ function SettingsDialog({ page, id, roster, actions, useUpdate, leaving = false,
   const hasWebSearch = hasSection(dsh, "web-search");
   const hasEngineDiagnostics = hasSection(dsh, "engine-diagnostics");
   const ownWindow = dsh?.ownWindow ?? dsh === void 0;
-  const pageAvailable = (key) => (key !== "models" || actions.providers !== void 0) && (key !== "deepseek-services" || actions.deepseekServices !== void 0) && (key !== "account" || hasAccount) && (key !== "web-search" || hasWebSearch) && (key !== "shortcuts" || ownWindow);
+  const teammate = roster.uomurePerson !== void 0;
+  const pageAvailable = (key) => (key !== "models" || actions.providers !== void 0) && (key !== "deepseek-services" || actions.deepseekServices !== void 0) && (key !== "account" || hasAccount) && (key !== "web-search" || hasWebSearch) && (key !== "shortcuts" || ownWindow) && (!teammate || TEAMMATE_PAGES.has(key));
   const groups = (0, import_react85.useMemo)(() => NAV_GROUPS.map((group) => ({
     ...group,
     pages: group.pages.filter(([key]) => pageAvailable(key))
-  })).filter((group) => group.pages.length > 0), [hasProviders, hasServices, hasAccount, hasWebSearch, ownWindow]);
+  })).filter((group) => group.pages.length > 0), [hasProviders, hasServices, hasAccount, hasWebSearch, ownWindow, teammate]);
   const extra = dshPages(dsh);
   const [rawSectionId, rawSubTarget] = typeof id === "string" && (page === "dsh" || page === "plugins") ? id.split(":", 2) : [id, void 0];
   const legacyAccount = hasAccount && page === "dsh" && rawSectionId === "account";
@@ -81280,7 +81287,7 @@ function Lens({ lens }) {
     "div",
     { style: LENS },
     (0, import_react103.createElement)("span", null, lens.head),
-    lens.read.map((line, index) => (0, import_react103.createElement)("span", { key: `r${index}`, style: LENS_LINE }, line)),
+    lens.read.map((line, index) => typeof line === "string" ? (0, import_react103.createElement)("span", { key: `r${index}`, style: LENS_LINE }, line) : (0, import_react103.createElement)("span", { key: `r${index}`, className: "bt-note" }, (0, import_react103.createElement)(LockIcon2), line.hidden)),
     lens.keptOut.length > 0 ? (0, import_react103.createElement)("span", { className: "bt-note", style: { marginTop: 4 } }, "Kept out") : null,
     lens.keptOut.map((line, index) => (0, import_react103.createElement)("span", { key: `k${index}`, style: LENS_LINE }, line)),
     lens.model ? (0, import_react103.createElement)("span", { className: "bt-note", style: { marginTop: 4 } }, lens.model) : null
@@ -81343,6 +81350,7 @@ function UomurePanel({ room: room2, roster, readOnly = false }) {
   const on = view !== null && view.status !== "off";
   const gate = view?.gate;
   const lines = gate ? [...gate.waiting, ...gate.committed, ...gate.kept] : [];
+  const owner = roster?.uomurePerson === void 0;
   return (0, import_react103.createElement)(
     "div",
     { className: "bt-uomure" },
@@ -81350,8 +81358,8 @@ function UomurePanel({ room: room2, roster, readOnly = false }) {
       "div",
       { className: "bt-members-head" },
       (0, import_react103.createElement)("div", { className: "bt-section-title" }, "uomure"),
-      (0, import_react103.createElement)(Switch, { on, label: "uomure protocol", disabled: readOnly || view === null, onChange: (next) => send("uomure-set", { on: next }).catch(() => {
-      }) })
+      owner ? (0, import_react103.createElement)(Switch, { on, label: "uomure protocol", disabled: readOnly || view === null, onChange: (next) => send("uomure-set", { on: next }).catch(() => {
+      }) }) : null
     ),
     error ? (0, import_react103.createElement)("div", { className: "bt-secret-error", role: "alert" }, error) : null,
     on && STATUS_TEXT[view.status] ? (0, import_react103.createElement)("div", { className: "bt-kv", role: "status" }, (0, import_react103.createElement)("span", null, STATUS_TEXT[view.status])) : null,
@@ -81364,8 +81372,8 @@ function UomurePanel({ room: room2, roster, readOnly = false }) {
         { key: bot.id, className: "bt-kv", style: { alignItems: "center", marginTop: 6 } },
         (0, import_react103.createElement)(BotMark, { bot: roster?.byId?.[bot.id] ?? bot, size: 20 }),
         (0, import_react103.createElement)("button", { type: "button", style: NAME, "aria-expanded": lensOf === bot.id, title: `What ${bot.name} read`, onClick: () => setLensOf(lensOf === bot.id ? null : bot.id) }, bot.name),
-        (0, import_react103.createElement)(SavedInput, { value: bot.role, label: `${bot.name}'s role`, placeholder: "No role", style: ROLE_WIDTH, disabled: readOnly, onSave: (role) => send("uomure-limits", { botId: bot.id, role }) }),
-        (0, import_react103.createElement)(SavedInput, {
+        owner ? (0, import_react103.createElement)(SavedInput, { value: bot.role, label: `${bot.name}'s role`, placeholder: "No role", style: ROLE_WIDTH, disabled: readOnly, onSave: (role) => send("uomure-limits", { botId: bot.id, role }) }) : (0, import_react103.createElement)("span", null, bot.role),
+        owner ? (0, import_react103.createElement)(SavedInput, {
           value: bot.limit === 0 ? "" : String(bot.limit),
           type: "number",
           label: `${bot.name}'s limit in ${view.unit}`,
@@ -81373,11 +81381,11 @@ function UomurePanel({ room: room2, roster, readOnly = false }) {
           style: LIMIT_WIDTH,
           disabled: readOnly,
           onSave: (limit) => send("uomure-limits", { botId: bot.id, limit: limit === "" ? 0 : Number(limit) })
-        })
+        }) : null
       ),
       lensOf === bot.id ? (0, import_react103.createElement)(Lens, { key: `lens-${bot.id}`, lens: bot.lens }) : null
     ]) : null,
-    on ? (0, import_react103.createElement)(
+    on && owner ? (0, import_react103.createElement)(
       "div",
       { className: "bt-kv", style: { alignItems: "center", marginTop: 6 } },
       (0, import_react103.createElement)("span", null, "Limits in"),
@@ -81594,8 +81602,9 @@ function MemberRow({ member, entry, room: room2, roster, actions }) {
 function GroupOverview({ room: room2, roster, actions, usage, useWork, useComputer, openSettings }) {
   const members = room2.members.map((id) => roster.byId[id]).filter(Boolean);
   const { entries: entries2 } = useMemberWork(room2, useWork, useComputer);
+  const teammate = roster.uomurePerson !== void 0;
   return [
-    room2.notice ? (0, import_react104.createElement)(About, { key: "notice", title: "Notice", text: room2.notice }) : (0, import_react104.createElement)("button", { key: "notice", type: "button", className: "bt-more", onClick: openSettings }, t("Add a notice in group settings")),
+    room2.notice ? (0, import_react104.createElement)(About, { key: "notice", title: "Notice", text: room2.notice }) : teammate ? null : (0, import_react104.createElement)("button", { key: "notice", type: "button", className: "bt-more", onClick: openSettings }, t("Add a notice in group settings")),
     (0, import_react104.createElement)(GroupTodos, { key: "todos", room: room2, actions }),
     (0, import_react104.createElement)(
       "div",
@@ -81604,7 +81613,7 @@ function GroupOverview({ room: room2, roster, actions, usage, useWork, useComput
         "div",
         { className: "bt-members-head" },
         (0, import_react104.createElement)("div", { className: "bt-section-title" }, t("Members · {count}", { count: members.length })),
-        (0, import_react104.createElement)(StopRoomWork, { room: room2, entries: entries2, actions })
+        teammate ? null : (0, import_react104.createElement)(StopRoomWork, { room: room2, entries: entries2, actions })
       ),
       (0, import_react104.createElement)("div", { className: "bt-members", role: "list" }, members.map((member) => (0, import_react104.createElement)(MemberRow, {
         key: member.id,
@@ -81617,7 +81626,7 @@ function GroupOverview({ room: room2, roster, actions, usage, useWork, useComput
     ),
     (0, import_react104.createElement)(UomurePanel, { key: "uomure", room: room2, roster, readOnly: Boolean(roster.readOnly) }),
     (0, import_react104.createElement)("div", { key: "tasks" }, (0, import_react104.createElement)(TaskBoard, { room: room2, roster, actions })),
-    (0, import_react104.createElement)(
+    teammate && !room2.goal ? null : (0, import_react104.createElement)(
       "div",
       { key: "goal" },
       (0, import_react104.createElement)("div", { className: "bt-section-title" }, t("Goal")),
@@ -81656,7 +81665,7 @@ function GroupOverview({ room: room2, roster, actions, usage, useWork, useComput
       (0, import_react104.createElement)("div", { className: "bt-section-title" }, t("Permissions")),
       (0, import_react104.createElement)("div", { className: "bt-kv" }, (0, import_react104.createElement)("span", { className: presetDanger(room2.permission) ? "bt-perm-danger" : void 0 }, presetName(room2.permission, roster.permissions)))
     ) : null,
-    roster.memory === false ? null : (0, import_react104.createElement)(MemoryRow, { key: "memory", owner: { id: room2.id, name: room2.name, group: true }, actions }),
+    roster.memory === false || teammate ? null : (0, import_react104.createElement)(MemoryRow, { key: "memory", owner: { id: room2.id, name: room2.name, group: true }, actions }),
     usage ? (0, import_react104.createElement)(
       "div",
       { key: "usage" },
@@ -81739,7 +81748,8 @@ function DetailsDrawer({ sessionId, startRenaming, startTab, hasStrip, roster, a
       )
     ];
   }
-  const more = drawerMenuKeys({
+  const teammate = roster.uomurePerson !== void 0;
+  const more = teammate ? [] : drawerMenuKeys({
     bot: bot !== void 0,
     room: room2 !== void 0,
     canBrowse: bot !== void 0 && roster.browser === true && actions.openBrowser !== void 0,
@@ -81749,7 +81759,7 @@ function DetailsDrawer({ sessionId, startRenaming, startTab, hasStrip, roster, a
   const top = (0, import_react104.createElement)(
     "div",
     { className: "bt-drawer-top", "data-move": side2, "data-window-drag": !hasStrip || void 0 },
-    bot || room2 ? (0, import_react104.createElement)("button", { type: "button", className: "bt-round", "aria-label": bot ? t("Edit Bot") : t("Group settings"), title: bot ? t("Edit Bot") : t("Group settings"), "data-info-row": "settings", onClick: () => setView("settings") }, (0, import_react104.createElement)(GearIcon)) : null,
+    (bot || room2) && !teammate ? (0, import_react104.createElement)("button", { type: "button", className: "bt-round", "aria-label": bot ? t("Edit Bot") : t("Group settings"), title: bot ? t("Edit Bot") : t("Group settings"), "data-info-row": "settings", onClick: () => setView("settings") }, (0, import_react104.createElement)(GearIcon)) : null,
     more.length > 0 ? (0, import_react104.createElement)("span", { "data-info-row": "more" }, (0, import_react104.createElement)(PanelMenu, { items: more, className: "bt-round", "aria-label": t("New tab") })) : null,
     hasStrip ? null : (0, import_react104.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("Close details"), onClick: close }, (0, import_react104.createElement)(CloseIcon))
   );
@@ -81795,7 +81805,7 @@ function DetailsDrawer({ sessionId, startRenaming, startTab, hasStrip, roster, a
             cancelRename();
           }
         }
-      }) : (0, import_react104.createElement)("button", { type: "button", className: "bt-drawer-name", "aria-label": t("Rename {name}", { name: current2 }), title: t("Rename"), onClick: () => {
+      }) : teammate ? (0, import_react104.createElement)("span", { className: "bt-drawer-name" }, current2) : (0, import_react104.createElement)("button", { type: "button", className: "bt-drawer-name", "aria-label": t("Rename {name}", { name: current2 }), title: t("Rename"), onClick: () => {
         cancellingRename.current = false;
         setDraftName(room2 && !room2.named ? "" : current2);
         setEditing(true);

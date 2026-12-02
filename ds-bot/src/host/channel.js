@@ -1,4 +1,4 @@
-// Modified for uomure: no GitHub star count, so no repo-stars request; upload errors name uomure; uomure-* endpoints go to host/uomure; the request handler is rt.botHandle, for the uomure Gateway, and uomure-* endpoints learn who asks.
+// Modified for uomure: no GitHub star count, so no repo-stars request; upload errors name uomure; uomure-* endpoints go to host/uomure; the request handler is rt.botHandle, for the uomure Gateway, and uomure-* endpoints learn who asks; a message in a uomure room may name the thread it replies to.
 // Client channel: the team view the browser renders, and the POST /api/bot endpoints.
 import { randomUUID } from 'node:crypto'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -1319,6 +1319,7 @@ export function install(rt) {
           for (const id of ids) staged.delete(id)
           for (const id of fileIds) stagedFiles.delete(id)
           const requestId = typeof body.requestId === 'string' && body.requestId.trim() !== '' ? body.requestId.trim() : undefined
+          rt.uomure?.noteReply(requestId, body.threadId)
           const mode = body.mode === 'steer' ? 'steer' : 'queue'
           try {
             await rt.load()

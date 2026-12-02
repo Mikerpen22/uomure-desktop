@@ -51,12 +51,12 @@ test('a token is shown once, kept as a hash, opens a session, and stops when rev
   assert.ok(!file.includes(token.split('_').at(-1)), 'the secret is never written')
   if (process.platform !== 'win32') assert.equal(statSync(join(dir, 'people.json')).mode & 0o777, 0o600)
 
-  assert.deepEqual(await people.signIn(`${token.slice(0, -1)}A`, 'x'), { error: 'wrong' })
+  assert.deepEqual(await people.signIn(`${token.slice(0, -2)}xx`, 'x'), { error: 'wrong' })
   assert.deepEqual(await people.signIn('not a token', 'x'), { error: 'malformed' })
   const opened = await people.signIn(token, 'Ken\'s laptop')
   assert.equal(opened.person.name, 'Ken')
   assert.equal(people.sessionOf(opened.cookie).person.id, ken.id)
-  assert.equal(people.sessionOf(`${opened.cookie.slice(0, -1)}A`), undefined)
+  assert.equal(people.sessionOf(`${opened.cookie.slice(0, -2)}xx`), undefined)
   assert.equal(people.tokens()[0].lastUsedAt, now)
 
   // Sliding: a session used within 30 days lives on; one left alone expires.

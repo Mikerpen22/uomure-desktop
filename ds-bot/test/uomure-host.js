@@ -3,6 +3,7 @@
 // the real one.
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRuntime } from '../index.js'
@@ -84,4 +85,75 @@ export function start(t) {
     return { room, chief, writer: writer.id }
   }
   return { ctx, rt, call, emit, say, relay, answer, turns, nextTurn, team, sent, streamed }
+}
+
+// A POST to the Gateway as a teammate's window sends it.
+export function post(port, path, body, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port, method: 'POST', path, headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json', ...headers } }, (res) => {
+      let text = ''
+      res.on('data', (chunk) => { text += chunk })
+      res.on('end', () => resolve({ status: res.statusCode, cookie: res.headers['set-cookie']?.[0]?.split(';')[0], json: () => JSON.parse(text) }))
+    })
+    req.on('error', reject)
+    req.end(JSON.stringify(body))
+  })
+}
+
+// What DSH does with a prompt: the inbox insert (carrying the request id), then the event.
+export async function delivered(host, roomId, prompt, seq) {
+  const message = { id: `m${seq}`, messageId: `m${seq}`, source: { kind: 'user', rpcId: prompt.requestId }, content: prompt.content }
+  for (const listener of host.ctx.listeners.get('agent/inbox/inserted') ?? []) await listener({ agent: { id: roomId }, message })
+  await host.emit(roomId, { type: 'user/message', seq, data: { id: message.id, source: message.source, content: prompt.content } })
+}
+
+export function capturePrompts(ctx) {
+  const prompts = []
+  const prompt = ctx.sessionController.prompt
+  ctx.sessionController.prompt = async (options) => { prompts.push(options); return prompt(options) }
+  return prompts
+}
+
+// Answers every member turn that comes, from turn `from` on, until none comes for a while.
+export async function answerRest(host, from) {
+  for (let count = from; ; count += 1) {
+    const entry = await host.nextTurn(count, 1500)
+    if (entry === undefined) return
+    await host.answer(entry, 'Noted.')
+  }
+}
+
+// A firm on the real Host and Gateway: the Host owner Haruka, Rin in Finance and Ken in
+// Engineering, both signed in, and a uomure channel where Chief (the admin) is Engineering and
+// Writer is Finance. The channel's Session keeps what reaches it, as DSH does, so `room-chat`
+// pages it; `emit` and `delivered(firm, …)` add to it.
+export async function firmOf(t) {
+  const host = start(t)
+  const { rt, call, team } = host
+  const records = []
+  let room
+  host.ctx.sessionController.page = async ({ address }) => ({ events: [], records: address?.sessionId === room?.id ? records : [] })
+  const emit = async (sessionId, event) => {
+    if (sessionId === room?.id) records.push({ event: { time: Date.now(), ...event } })
+    await host.emit(sessionId, event)
+  }
+  t.after(() => rt.uomureEndpoint('team-set', { on: false }))
+  const made = await team('Deal')
+  room = made.room
+  await call('uomure-set', { roomId: room.id, on: true })
+  await call('uomure-limits', { roomId: room.id, botId: made.chief, role: 'Engineering' })
+  await call('uomure-limits', { roomId: room.id, botId: made.writer, role: 'Finance' })
+  const on = await call('uomure-team-set', { on: true, port: 0, owner: { name: 'Haruka', departments: ['Finance', 'Engineering'], limit: 200 } })
+  const port = on.team.port
+  const join = async (name, departments) => {
+    const person = (await call('uomure-person-add', { name, departments, limit: 100 })).people.find(p => p.name === name)
+    await call('uomure-person-channels', { personId: person.id, roomIds: [room.id] })
+    const { minted } = await call('uomure-token-mint', { personId: person.id })
+    const { cookie } = await post(port, '/uomure/session', { token: minted.token, device: 'test' })
+    const ask = async (endpoint, payload) => post(port, '/api/bot', { endpoint, payload }, { cookie })
+    return { ...person, cookie, ask }
+  }
+  const rin = await join('Rin', ['Finance'])
+  const ken = await join('Ken', ['Engineering'])
+  return { ...host, ...made, emit, haruka: on.people[0], rin, ken, port }
 }

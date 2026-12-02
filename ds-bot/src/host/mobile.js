@@ -1,3 +1,4 @@
+// Modified for uomure: a group chat's person messages name their message (by its id, or by its line in a round), so the uomure Gateway can show each person only what their departments allow.
 // The client API for windows that draw the team themselves, a phone app above all
 // (docs/plans/2026-10-24-mobile-api.md). On top of the calls the web client makes:
 // a versioned handshake, group chats as display items, notices that a client which
@@ -139,7 +140,7 @@ function replyItem(reply, id, extra = {}) {
   const who = { ...(reply.botId ? { botId: reply.botId } : {}), ...(reply.name ? { name: reply.name } : {}), ...(reply.color ? { color: reply.color } : {}) }
   const time = Number.isFinite(reply.time) ? reply.time : null
   const mentions = reply.mentionRefs === undefined ? {} : { mentionRefs: reply.mentionRefs }
-  if (reply.kind === 'user') return { id, kind: 'user', text: String(reply.text ?? ''), time, ...mentions, ...extra }
+  if (reply.kind === 'user') return { id, kind: 'user', text: String(reply.text ?? ''), time, ...mentions, ...roomMessageId(reply.roomSeq), ...extra }
   if (reply.kind === undefined) {
     const files = presentedFileRefs(reply.presented)
     return { id, kind: 'bot', ...who, text: String(reply.text ?? ''), time, ...mentions, ...roomMessageId(reply.roomSeq), ...(Number.isFinite(reply.duration) ? { duration: reply.duration } : {}), ...(reply.claims ? { claims: reply.claims } : {}), ...(reply.changes ? { changes: reply.changes } : {}), ...(files.length > 0 ? { files } : {}), ...extra }
@@ -178,6 +179,7 @@ export function roomItems(events, rowsOf = () => [], seedTurn, mentionRefsOf = (
         const fileRefs = fileBlocks.map(block => ({ attachmentId: block.attachment.attachmentId, name: block.attachment.name, bytes: block.attachment.bytes }))
         items.push({
           id: `${seq}`, kind: 'user', text: textOf(content),
+          ...(typeof event.data?.id === 'string' ? { messageId: event.data.id } : {}),
           ...mentions,
           ...(imageBlocks.length > 0 ? { images: imageBlocks.length, imageRefs } : {}),
           ...(fileBlocks.length > 0 ? { fileRefs } : {}),
