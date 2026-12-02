@@ -142,18 +142,19 @@ test('a Main Bot in another look or a photo reports no place', async () => {
 
 // The start window's school tows the real team into its row: the report names each teammate's
 // creature, in roster order, with or without a place for Chief.
-test('the report names the teammates\' creatures, leaving out the Main Bots and photos', async () => {
+test('the report names the teammates\' creatures, leaving out the Main Bots, photos and Chief\'s fish', async () => {
   const mate = (id, avatar) => ({ id, name: id, createdAt: 2, avatar })
-  const bots = [main, mate('ana', { shape: 'scroll' }), mate('cam', { shape: 'star', image: 'data:image/png;base64,AA' }), mate('second', { shape: 'gear' }), mate('bo', { shape: 'dolphin' })]
+  // `bo` wears Chief's fish: in a teammate's window, which marks no Main Bot, that is how Chief shows.
+  const bots = [main, mate('ana', { shape: 'scroll' }), mate('cam', { shape: 'star', image: 'data:image/png;base64,AA' }), mate('second', { shape: 'gear' }), mate('bo', { shape: 'dolphin' }), mate('di', { shape: 'flask' })]
   const team = { ...TEAM, mainBotIds: ['main', 'second'], bots, byId: Object.fromEntries(bots.map(bot => [bot.id, bot])) }
   const { calls, app } = readyCalls()
   mount(page(app).TeamSidebar)(sidebarProps(team))
   await setImmediate()
-  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [[{ roster: ['scroll', 'uo'] }]])
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [[{ roster: ['scroll', 'flask'] }]])
   const placed = readyCalls()
   mount(avatarPage(placed.app).TeamSidebar)(sidebarProps({ ...team, byId: { ...team.byId, main: whaleTeam.byId.main } }))
   await setImmediate()
-  assert.deepEqual(JSON.parse(JSON.stringify(placed.calls)), [[{ x: 98, y: 70, width: 60, height: 60, viewportWidth: 1280, viewportHeight: 800, roster: ['scroll', 'uo'] }]])
+  assert.deepEqual(JSON.parse(JSON.stringify(placed.calls)), [[{ x: 98, y: 70, width: 60, height: 60, viewportWidth: 1280, viewportHeight: 800, roster: ['scroll', 'flask'] }]])
 })
 
 test('in Agent mode the return button reports what the team sidebar would', async () => {

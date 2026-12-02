@@ -10,7 +10,7 @@ import { activityTime } from '../shared/conversation-order.js'
 import { orderedTeamEntries } from './sidebar-order.js'
 import { PlusIcon, SearchIcon, SidebarIcon, GaugeIcon, ClockIcon, GearIcon, PinMarkIcon, ConnectorIcon, PlugIcon, SwitchIcon, CloudDownloadIcon, SignInIcon, SignOutIcon, SlidersIcon, ChevronRightIcon, DotsIcon, FolderIcon } from './icons.js'
 import { lookOf, MAIN_LOOK } from './characters.js'
-import { creatureOf } from './cast.js'
+import { CHIEF_CREATURE, creatureOf } from './cast.js'
 import { botState, lastTurnFailed, latestTurnOf, BotMark, BotAvatar, RoomAvatar } from './mark.js'
 export { botPendingOf } from './mark.js'
 import { AgentBadge } from './agent-badge.js'
@@ -1435,10 +1435,12 @@ function useReportReady(drawn, roster) {
 }
 
 // The teammates as the column draws them: each Bot but the Main Bots, in roster order. A photo
-// has no creature to draw.
+// has no creature to draw. Chief's fish is left out too: the start window draws Chief above the
+// row, and a teammate's window (the Gateway's view) marks no Main Bot, only its fish.
 const teamCreatures = roster => (roster?.bots ?? [])
   .filter(bot => !isMainOf(roster, bot.id) && bot.id !== roster.mainBotId && !lookOf(bot).image)
   .map(bot => creatureOf(lookOf(bot).shape))
+  .filter(creature => creature !== CHIEF_CREATURE)
 
 function mainMarkOf(id) {
   if (typeof document === 'undefined') return null

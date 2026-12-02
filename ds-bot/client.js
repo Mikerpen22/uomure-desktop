@@ -57356,7 +57356,7 @@ function useReportReady(drawn, roster) {
     }).catch(quietly("app ready"));
   }, [drawn]);
 }
-var teamCreatures = (roster) => (roster?.bots ?? []).filter((bot) => !isMainOf(roster, bot.id) && bot.id !== roster.mainBotId && !lookOf(bot).image).map((bot) => creatureOf(lookOf(bot).shape));
+var teamCreatures = (roster) => (roster?.bots ?? []).filter((bot) => !isMainOf(roster, bot.id) && bot.id !== roster.mainBotId && !lookOf(bot).image).map((bot) => creatureOf(lookOf(bot).shape)).filter((creature) => creature !== CHIEF_CREATURE);
 function mainMarkOf(id) {
   if (typeof document === "undefined") return null;
   const key = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : id;
