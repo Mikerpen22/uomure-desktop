@@ -1,16 +1,14 @@
-// Modified for uomure: the start page's mascot is uomure's fish from assets/fish.svg.
-// Writes the generated blocks of the start page in src/start from the plugin's client modules
+// Modified for uomure: the start page draws uomure's school and cast from cast.js, and keeps no springs.
+// Writes the generated parts of the start page in src/start from the plugin's client modules
 // in ../ds-bot (read only, as scripts/icon.mjs does):
-// - start.html, between <!-- whale --> markers: uomure's fish from assets/fish.svg, cut at the
-//   narrow of the tail into two copies so the tail can move on its own. The clips are
-//   st-tail-cut and st-torso-cut; the colors are start.css's --fish-* variables.
+// - cast.js, the whole file: the school's fish and the cast, as data (cast() below).
 // - start.css, between /* tokens */ markers: the DeepSeek theme's light and dark colors.
-// - start.css, between /* springs */ markers: motion.js's springs as linear() curves.
-// - ../page-card.css, between the same two markers: the same colors and springs, scoped to the
-//   card that the team window shows in place of a message box, so that the page's own are kept.
+// - ../page-card.css, between /* tokens */ and /* springs */ markers: the same colors and
+//   motion.js's springs as linear() curves, scoped to the card that the team window shows in
+//   place of a message box, so that the page's own are kept.
 // Usage: node scripts/start-assets.mjs [--check]   (--check exits 1 when a block is stale and
 // writes nothing)
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { INKS } from '../../ds-bot/src/client/inks.js'
 import { allThemes, themeCss } from '../../ds-bot/src/client/themes.js'
 
@@ -24,42 +22,43 @@ const SPRINGS = ['shape', 'tap', 'pop', 'stretch', 'list']
 // The layer of the team window's card (preload.cjs).
 const CARD_SCOPE = '.dsb-card-layer'
 
-// The start page's fish, from assets/fish.svg, scaled up to fill the box the whale filled. Its
-// colors are the start page's --fish-* variables, so it follows the light and dark modes. The
-// eye takes the hooks whale.js moves: .bt-eye open, .bt-eye-happy arcs on the same spot, inside
-// #gaze, which follows the pointer. Two copies cut at the narrow of the tail, #tail and #torso,
-// let the tail beat on its own; #tail turns about the --fish pivot that start.css names.
-const FISH_SCALE = 1.18
-const FISH_CENTER = [49.75, 51.55]
-// The narrow of the tail, in the fish's own box: start.css's #tail transform-origin is this
-// point after FISH_SCALE (26.1px 49.9px).
-const FISH_PIVOT = [29.5, 51.5]
-const toBox = ([x, y]) => [50 + FISH_SCALE * (x - FISH_CENTER[0]), 50 + FISH_SCALE * (y - FISH_CENTER[1])]
-const num = n => Number(n.toFixed(2))
-
-function rig() {
-  const source = readFileSync(new URL('../../assets/fish.svg', page), 'utf8')
-  const eye = /<ellipse cx="([\d.-]+)" cy="([\d.-]+)" rx="([\d.-]+)" ry="([\d.-]+)" transform="rotate\(([\d.-]+) [^"]*\)"[^>]*\/>/u.exec(source)
-  if (eye === null) throw new Error('assets/fish.svg: expected one ellipse eye')
-  const body = source.replace(/^[\s\S]*?<svg[^>]*>/u, '').replace(/<\/svg>\s*$/u, '').replace(eye[0], '')
-    .replaceAll('fill="#ffffff"', 'fill="var(--fish-fill)"')
-    .replaceAll('"#1f1f1e"', '"var(--fish-ink)"')
-    .replace('fill-opacity="1"', 'fill-opacity="var(--fish-wash)"')
-  const [cx, cy] = toBox([Number(eye[1]), Number(eye[2])]).map(num)
-  const [w, h] = [2 * Number(eye[3]), 2 * Number(eye[4])].map(n => num(n * FISH_SCALE))
-  const at = `translate(${cx} ${cy}) rotate(${eye[5]})`
-  const eyes = `<g id="gaze" class="bt-gaze"><g id="eye-pair" class="bt-eyes" fill="var(--fish-ink)">`
-    + `<g transform="${at}"><rect class="bt-eye" x="${num(-w / 2)}" y="${num(-h / 2)}" width="${w}" height="${h}" rx="${num(w / 2)}"/></g>`
-    + `<g transform="${at}"><path class="bt-eye-happy" opacity="0" d="M${num(-w * 0.62)} ${num(h * 0.14)}Q0 ${num(-h * 0.42)} ${num(w * 0.62)} ${num(h * 0.14)}" fill="none" stroke="var(--fish-ink)" stroke-width="${num(w * 0.5)}" stroke-linecap="round"/></g></g></g>`
-  const scale = `translate(50 50) scale(${FISH_SCALE}) translate(${-FISH_CENTER[0]} ${-FISH_CENTER[1]})`
-  // The tail copy reaches past the cut under the torso, so a beat opens no gap.
-  const [pivotX] = toBox(FISH_PIVOT).map(num)
-  return `<svg class="whale-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs>`
-    + `<clipPath id="st-tail-cut" clipPathUnits="userSpaceOnUse"><path d="M-100 -100H${num(pivotX + 3)}V200H-100Z"/></clipPath>`
-    + `<clipPath id="st-torso-cut" clipPathUnits="userSpaceOnUse"><path d="M${num(pivotX - 0.5)} -100H200V200H${num(pivotX - 0.5)}Z"/></clipPath>`
-    + `<g id="fish-layers" transform="${scale}">${body}</g></defs>`
-    + '<g class="bt-b"><g id="tail"><use href="#fish-layers" clip-path="url(#st-tail-cut)"/></g>'
-    + `<g id="torso"><use href="#fish-layers" clip-path="url(#st-torso-cut)"/></g>${eyes}</g></svg>`
+// The start page's art as data, which start.js draws with createElementNS (the page sets no markup
+// from strings): the school's fish, the avatar engine's fish icon (assets/fish-glyph.svg), and every
+// creature of the cast in its first wobble at the regular stroke weight, from cast-art.js.
+const num = n => Number(Number(n).toFixed(2))
+const ELLIPSE = /<ellipse cx="([\d.-]+)" cy="([\d.-]+)" rx="([\d.-]+)" ry="([\d.-]+)"(?: transform="rotate\(([\d.-]+) [^"]*\)")?[^>]*\/>/gu
+const STROKE = /<path d="([^"]+)"[^>]*stroke-width="([\d.]+)"[^>]*\/>/gu
+function shapes(markup) {
+  const found = [...markup.matchAll(ELLIPSE)].map(([, cx, cy, rx, ry, tilt]) => [cx, cy, rx, ry, tilt ?? 0].map(num))
+    .concat([...markup.matchAll(STROKE)].map(([, d, width]) => [d, num(width)]))
+  if (found.length === 0) throw new Error(`cast-art.js: no eye in ${markup.slice(0, 60)}`)
+  return found
+}
+async function cast() {
+  const { CAST_ART, CAST_WIDTHS } = await import(new URL('cast-art.js', client).href)
+  const glyph = readFileSync(new URL('../../assets/fish-glyph.svg', page), 'utf8')
+  const box = /viewBox="0 0 ([\d.]+) /u.exec(glyph)?.[1]
+  const width = /stroke-width="([\d.]+)"/u.exec(glyph)?.[1]
+  const d = /<path d="([^"]+)"\/>/u.exec(glyph)?.[1]
+  const eye = /<circle cx="([\d.-]+)" cy="([\d.-]+)" r="([\d.]+)"/u.exec(glyph)
+  if (!box || !width || !d || !eye) throw new Error('assets/fish-glyph.svg: expected one path and one eye')
+  const fish = { box: Number(box), width: Number(width), d, eye: eye.slice(1).map(Number) }
+  const creatures = Object.fromEntries(Object.entries(CAST_ART).map(([id, art]) => {
+    const [first] = art.variants
+    const face = art.face === undefined ? undefined : shapes(art.face)[0].slice(0, 4)
+    return [id, { wash: art.wash, ...(face ? { face } : {}), fill: first.wash, outline: first.outline, details: first.details, eyes: Object.fromEntries(Object.entries(first.eyes.regular).map(([state, markup]) => [state, shapes(markup)])) }]
+  }))
+  return [
+    '// Generated by scripts/start-assets.mjs from ../ds-bot/src/client/cast-art.js and assets/fish-glyph.svg; do not edit.',
+    '// FISH: the school\'s fish in a box of FISH.box units, its stroke, and its eye [cx, cy, r].',
+    '// CAST: each creature in its first wobble in a 100-unit box: its wash color and wash, its ink',
+    '// outline and details (INK widths), the face Daruma paints over its wash [cx, cy, rx, ry], and its',
+    '// eyes in each state, each an ellipse [cx, cy, rx, ry, tilt] or a stroke [d, width].',
+    `export const FISH = ${JSON.stringify(fish)}`,
+    `export const INK = ${JSON.stringify(CAST_WIDTHS.regular)}`,
+    `export const CAST = ${JSON.stringify(creatures)}`,
+    '',
+  ].join('\n')
 }
 
 const rules = css => [...css.matchAll(/\{([^}]*)\}/gu)].map(([, body]) => new Map(body.split(';').filter(Boolean).map(item => item.split(/:(.*)/su).slice(0, 2))))
@@ -129,15 +128,15 @@ function between(text, open, close, block) {
 }
 
 const files = {
-  'start.html': html => between(html, '<!-- whale -->', '<!-- /whale -->', rig()),
-  'start.css': async css => between(between(css, '/* tokens */', '/* /tokens */', tokens()), '/* springs */', '/* /springs */', await springs()),
+  'cast.js': cast,
+  'start.css': css => between(css, '/* tokens */', '/* /tokens */', tokens()),
   '../page-card.css': async css => between(between(css, '/* tokens */', '/* /tokens */', tokens(CARD_SCOPE)), '/* springs */', '/* /springs */', await springs(CARD_SCOPE)),
 }
 const check = process.argv.includes('--check')
 const stale = []
 for (const [name, generate] of Object.entries(files)) {
   const file = new URL(name, page)
-  const text = readFileSync(file, 'utf8')
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
   const next = await generate(text)
   if (next === text) continue
   stale.push(name)

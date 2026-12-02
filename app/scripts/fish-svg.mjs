@@ -1,6 +1,7 @@
 // Writes uomure's ink + wash cast from uomure's avatar engine: assets/fish.svg at the regular
 // stroke weight and assets/fish-small.svg at the heavier weight the engine uses at 32 px and
-// below (the fish is Chief, the app icon and the start page's mascot), and
+// below (the fish is Chief, the app icon and the start page's mascot), assets/fish-glyph.svg,
+// the engine's small fish icon that the start page's school swims as, and
 // ../ds-bot/src/client/cast-art.js, every creature a Bot can wear as SVG markup for the team
 // window's marks. The engine is not part of this repository, so its folder is an argument.
 // Usage: node scripts/fish-svg.mjs <avatars folder holding sketch.mjs>, then npm run icon and
@@ -15,10 +16,13 @@ if (!folder) {
   process.exit(2)
 }
 const { CREATURE_IDS, eyes, EYE_STATES, parts, seedOf, svg } = await import(pathToFileURL(join(resolve(folder), 'sketch.mjs')).href)
+const { iconParts } = await import(pathToFileURL(join(resolve(folder), 'icons.mjs')).href)
 const assets = new URL('../assets/', import.meta.url)
 const fish = size => `${svg({ creature: 'uo', seed: seedOf('chief'), size, eyes: 'idle' })}\n`
 writeFileSync(new URL('fish.svg', assets), fish(96))
 writeFileSync(new URL('fish-small.svg', assets), fish(32))
+const glyph = iconParts('fish')
+writeFileSync(new URL('fish-glyph.svg', assets), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${glyph.box} ${glyph.box}" fill="none" stroke="#1f1f1e" stroke-width="${glyph.width}" stroke-linecap="round" stroke-linejoin="round">${glyph.strokes.map(stroke => `<path d="${stroke.d}"/>`).join('')}${glyph.dots.map(dot => `<circle cx="${dot.cx}" cy="${dot.cy}" r="${dot.r}" fill="#1f1f1e" stroke="none"/>`).join('')}</svg>\n`)
 
 // `vendor` stands for an external party, which no Bot is.
 const CREATURES = CREATURE_IDS.filter(id => id !== 'vendor')
@@ -89,4 +93,4 @@ export const SEED_CHECK = ${JSON.stringify(seedCheck)}
 export const CAST_ART = ${JSON.stringify(art)}
 `
 writeFileSync(new URL('../../ds-bot/src/client/cast-art.js', import.meta.url), module)
-console.log(`fish-svg: wrote assets/fish.svg, assets/fish-small.svg and ../ds-bot/src/client/cast-art.js (${CREATURES.length} creatures, ${(module.length / 1024).toFixed(0)} KB)`)
+console.log(`fish-svg: wrote assets/fish.svg, assets/fish-small.svg, assets/fish-glyph.svg and ../ds-bot/src/client/cast-art.js (${CREATURES.length} creatures, ${(module.length / 1024).toFixed(0)} KB)`)
