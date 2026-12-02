@@ -1,3 +1,4 @@
+// Modified for uomure: the picker offers uomure's cast.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
@@ -207,39 +208,29 @@ test('a field takes its class from the page it sits in, and defaults to the Sett
   assert.equal(InlineText({ label: 'Label', value: '', className: 'bt-drawer-role-input' }).props.className, 'bt-drawer-role-input')
 })
 
-test('CharacterGrid stays a flat 20-button grid for legacy and aliased Bot shapes', () => {
-  // Legacy render-only shapes do not append an extra 21st button to the picker.
-  for (const legacy of ['ring', 'gem', 'magnet']) {
-    const grid = walk(CharacterGrid({ look: { shape: legacy, color: 'blue' }, onShape() {}, onColor() {} }))
-    const buttons = grid.filter(node => node.props?.className === 'bt-shape')
-    assert.equal(buttons.length, 20, `${legacy} should not add a 21st picker button`)
-    assert.equal(grid.some(node => node.props?.className === 'bt-shape-row'), false)
-    assert.equal(buttons.some(node => node.props['aria-pressed']), false)
-  }
-  // Aliased shapes resolve through AvatarEditor and highlight their active target button.
+test('CharacterGrid offers the fifteen cast creatures and selects the one a stored DS Bot shape is drawn as', () => {
+  const pressedLabel = look => walk(CharacterGrid({ look, onShape() {} })).filter(node => node.props?.className === 'bt-shape' && node.props['aria-pressed']).map(node => node.props['aria-label'])
+  const buttons = walk(CharacterGrid({ look: { shape: 'ring' }, onShape() {} })).filter(node => node.props?.className === 'bt-shape')
+  assert.deepEqual(buttons.map(node => node.props['aria-label']), ['Fish', 'Daruma', 'Paper scroll', 'Bag', 'Shield', 'Helmet', 'Gear', 'Megaphone', 'Onigiri', 'Magnifier', 'Box', 'Monitor', 'House', 'Flask', 'Fan'])
+  // No color swatches: a creature wears its own wash.
+  assert.equal(walk(CharacterGrid({ look: { shape: 'ring' }, onShape() {} })).some(node => node.props?.className === 'bt-color'), false)
+  assert.deepEqual(pressedLabel({ shape: 'ring' }), ['Magnifier'])
+  assert.deepEqual(pressedLabel({ shape: 'whale' }), ['Fish'])
+  assert.deepEqual(pressedLabel({ shape: 'daruma' }), ['Daruma'])
+  // Aliased shapes resolve through AvatarEditor and select their creature.
   const editorNodes = walk(AvatarEditor({ bot: { id: 'old', name: 'Old', avatar: { shape: 'wave' }, color: 'red' }, actions: {}, run: v => v, onClose() {} }))
   const gridEl = editorNodes.find(node => node.type === CharacterGrid)
   assert.equal(gridEl.props.look.shape, 'octopus')
-  const buttons = walk(CharacterGrid(gridEl.props)).filter(node => node.props?.className === 'bt-shape')
-  assert.equal(buttons.length, 20)
-  const pressed = buttons.filter(node => node.props['aria-pressed'])
-  assert.equal(pressed.length, 1)
-  assert.equal(pressed[0].props['aria-label'], 'Octopus')
-
-  // Plugin-registered shapes overriding a retired legacy id still appear in the picker,
-  // and disappear again when unregistered.
+  assert.deepEqual(pressedLabel(gridEl.props.look), ['Gear'])
+  // A plugin's registered shape adds no button.
   const unregisterRing = registerShape('ring', {
     label: 'Custom Ring',
     body: paint => `<circle cx="50" cy="50" r="36" fill="${paint}"/>`,
     eyes: { at: [[40, 45], [60, 45]] },
   })
   try {
-    const withCustom = walk(CharacterGrid({ look: { shape: 'ring', color: 'blue' }, onShape() {}, onColor() {} })).filter(node => node.props?.className === 'bt-shape')
-    assert.equal(withCustom.length, 21)
-    assert.equal(withCustom.some(node => node.props['aria-label'] === 'Custom Ring' && node.props['aria-pressed']), true)
+    assert.equal(walk(CharacterGrid({ look: { shape: 'ring' }, onShape() {} })).filter(node => node.props?.className === 'bt-shape').length, 15)
   } finally {
     unregisterRing()
   }
-  const afterUnregister = walk(CharacterGrid({ look: { shape: 'ring', color: 'blue' }, onShape() {}, onColor() {} })).filter(node => node.props?.className === 'bt-shape')
-  assert.equal(afterUnregister.length, 20)
 })

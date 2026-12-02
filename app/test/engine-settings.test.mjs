@@ -1,4 +1,4 @@
-// Modified for uomure: the core bundle is named uomure.
+// Modified for uomure: the core bundle is named uomure, and its mark is Chief's fish.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -454,8 +454,8 @@ test('PluginsSettingsPage renders 3 clean sections, hides internal/banned subage
   assert.equal(findAll(dsBotRow, n => n.props?.['data-core-plugin'] !== undefined).length, 1)
   const coreTile = findAll(dsBotRow, n => n.props?.['data-core'] !== undefined)[0]
   assert.ok(coreTile, 'core ds-bot uses accented icon tile')
-  const whaleMark = findAll(coreTile, n => n.props?.['data-shape'] === 'whale')[0]
-  assert.ok(whaleMark, 'core ds-bot renders signature whale BotMark')
+  const whaleMark = findAll(coreTile, n => n.props?.['data-shape'] === 'uo')[0]
+  assert.ok(whaleMark, "core ds-bot renders Chief's fish BotMark")
   assert.equal(whaleMark.props.style?.width, 20)
   assert.equal(textOf(findAll(dsBotRow, n => n.props?.className === 'dsb-plug-name')[0]), 'uomure')
   assert.equal(textOf(findAll(dsBotRow, n => n.props?.className === 'dsb-plug-desc')[0]), 'Multi-Bot team chat, scheduled tasks, and group collaboration.')

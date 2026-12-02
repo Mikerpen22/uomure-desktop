@@ -1,4 +1,4 @@
-// Modified for uomure: the wash of uomure's fish mark on dark themes.
+// Modified for uomure: the wash of uomure's cast on dark themes, and the eyes of dozing marks.
 import { scaleCss } from './css-scale.js'
 import { INKS } from './inks.js'
 import { DEFAULT_MASK } from './characters.js'
@@ -25,8 +25,10 @@ ${Object.entries(INKS).map(([name, [light]]) => `body{--bt-ink-${name}:${light}}
 ${Object.entries(INKS).map(([name, [, dark]]) => `body[data-ds-dark-theme]{--bt-ink-${name}:${dark}}`).join('')}
 .bt-mark{display:inline-block;flex:none;position:relative;line-height:0}
 .bt-mark svg{width:100%;height:100%;overflow:visible}
-/* uomure's fish (fish-mark.js) keeps its blue wash light on a dark theme. */
-body[data-ds-dark-theme] .bt-mark{--bt-fish-wash:.34}
+/* uomure's cast (cast.js) keeps its wash light on a dark theme, and a dozing mark's eyes close. */
+body[data-ds-dark-theme] .bt-mark{--bt-cast-wash:.34}
+.bt-cast-asleep,body[data-bt-doze] .bt-cast-awake{display:none}
+body[data-bt-doze] .bt-cast-asleep{display:inline}
 .bt-mark-img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;box-shadow:inset 0 0 0 1px var(--bt-line)}
 /* The live layer (avatar/live.js): the character turned and drawn on a canvas that
    reaches past the mark, so hops and spins are not cut off. The flat art under it

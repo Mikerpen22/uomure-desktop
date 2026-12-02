@@ -1,8 +1,11 @@
+// Modified for uomure: a new Bot starts as the cast creature its name calls for, and Shuffle
+// picks among uomure's cast.
 import { createElement as h, useRef, useState } from 'react'
 import { BotMark } from './mark.js'
 import { CharacterGrid } from './bot-settings.js'
 import { AvatarLibraryPanel, avatarImage } from './avatar-library.js'
-import { DEFAULT_SHAPES, DEFAULT_COLORS } from './characters.js'
+import { DEFAULT_COLORS } from './characters.js'
+import { CAST_PICKER, CHIEF_CREATURE, startCreature } from './cast.js'
 import { ChevronLeftIcon, CloseIcon } from './icons.js'
 import { useEscape } from './overlay-hooks.js'
 import { createPayload, freshBotName, startModel } from './bot-draft.js'
@@ -16,7 +19,7 @@ import { nameProblem } from '../shared/mentions.js'
 
 const pick = list => list[Math.floor(Math.random() * list.length)]
 const randomLook = (avoid = {}) => {
-  const shapes = DEFAULT_SHAPES.filter(shape => shape !== avoid.shape)
+  const shapes = CAST_PICKER.filter(shape => shape !== CHIEF_CREATURE && shape !== avoid.shape)
   const colors = DEFAULT_COLORS.filter(color => color !== avoid.color)
   return { shape: pick(shapes), color: pick(colors) }
 }
@@ -24,7 +27,7 @@ const randomLook = (avoid = {}) => {
 // The new-Bot form: what it runs on, then look, name and model. Nothing exists until Create.
 // `inline` drops the pane's header for a form shown inside Settings.
 export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBack, onCreated, inline = false }) {
-  const [look, setLook] = useState(() => randomLook())
+  const [picked, setLook] = useState(() => randomLook())
   const [image, setImage] = useState(null)
   const [library, setLibrary] = useState(false)
   const [name, setName] = useState(start?.name ?? '')
@@ -49,6 +52,8 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
   useEscape(onBack)
   const fallbackName = freshBotName(roster, t('New Bot'))
   const finalName = name.trim() || fallbackName
+  // Until the user picks a look, the name chooses it: Finance is a daruma, Legal a scroll.
+  const look = ownLook ? picked : { ...picked, shape: startCreature({ name: finalName }) }
   const clash = roster.bots.some(bot => bot.name.toLowerCase() === finalName.toLowerCase())
   const problem = nameProblem(finalName)
   const blocked = busy || clash || Boolean(problem) || (local && chosen === '')
@@ -90,11 +95,10 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
     h('div', { className: 'bt-create-looks' },
       h(CharacterGrid, {
         look, hasPhoto: Boolean(image),
-        onShape: (shape) => { setImage(null); setOwnLook(true); setLook(current => ({ ...current, shape })) },
-        onColor: (color) => { setImage(null); setOwnLook(true); setLook(current => ({ ...current, color })) },
+        onShape: (shape) => { setImage(null); setOwnLook(true); setLook({ ...look, shape }) },
       }),
       h('div', { className: 'bt-actions bt-create-lookbar' },
-        h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => { setImage(null); setOwnLook(true); setLook(current => randomLook(current)) } }, t('Shuffle')),
+        h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => { setImage(null); setOwnLook(true); setLook(randomLook(look)) } }, t('Shuffle')),
         h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => fileRef.current?.click() }, image ? t('Replace photo') : t('Upload photo')),
         h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'aria-expanded': library, onClick: () => setLibrary(value => !value) }, t('Library')),
         image ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => setImage(null) }, t('Remove photo')) : null,

@@ -1,6 +1,8 @@
-// Modified for uomure: the Main Bot's whale has uomure's fish as its flat silhouette (fish-mark.js).
+// Modified for uomure: Bots wear uomure's cast (cast.js). A look may store a creature's id, a
+// Bot with no look of its own takes its title's creature, and masks and the picker ring use the
+// creature's silhouette.
 import { INKS, GRADIENTS, isHex, inkFill } from './inks.js'
-import { FISH_DEF, FISH_SHAPE } from './fish-mark.js'
+import { castDef, creatureOf, isCreature, roleCreature } from './cast.js'
 import { lruGet, lruSet } from './lru.js'
 
 // -------------------------------------------------------------------------
@@ -103,20 +105,20 @@ export function lookOf(bot) {
   const avatar = bot?.avatar ?? {}
   const stored = resolveShape(avatar.shape)
   return {
-    shape: hasShape(stored) ? stored : bot?.id ? defaultShape(String(bot.id)) : FALLBACK_SHAPE,
+    shape: hasShape(stored) ? stored : bot?.id ? roleCreature(bot) ?? defaultShape(String(bot.id)) : FALLBACK_SHAPE,
     image: avatar.image,
     color: colorOf(bot),
   }
 }
 
-export const hasShape = id => typeof id === 'string' && Object.hasOwn(SHAPES, resolveShape(id))
+export const hasShape = id => isCreature(id) || (typeof id === 'string' && Object.hasOwn(SHAPES, resolveShape(id)))
 export const shapeId = (id) => {
   const resolved = resolveShape(id)
   return typeof resolved === 'string' && Object.hasOwn(SHAPES, resolved) ? resolved : FALLBACK_SHAPE
 }
 export const shapeOf = id => SHAPES[shapeId(id)]
-// The silhouette as drawn: the whale's mark is uomure's fish, while its 3D model stays the whale's.
-export const flatShapeOf = id => (shapeId(id) === FISH_SHAPE ? FISH_DEF : shapeOf(id))
+// The silhouette as drawn: the creature of uomure's cast the shape stands for.
+export const flatShapeOf = id => castDef(creatureOf(resolveShape(id)))
 // `flat` draws the silhouette alone, for masks and selection rings.
 export function bodyOf(def, paint, flat = false) {
   if (def.path) return `<g fill-rule="evenodd"><path d="${def.path}" fill="${paint}"/>${flat ? '' : def.layers}</g>`
@@ -156,10 +158,10 @@ export function characterMarkup(shape, color) {
 const svgUrl = (inner, size) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">${inner}</svg>`)}")`
 export const maskCache = new Map()
 export function maskOf(shape) {
-  const resolved = shapeId(shape)
+  const resolved = creatureOf(resolveShape(shape))
   let mask = lruGet(maskCache, resolved)
   if (mask === undefined) {
-    const def = flatShapeOf(resolved)
+    const def = castDef(resolved)
     const body = `<g mask="url(#e)">${bodyOf(def, '#000', true)}</g>`
     mask = svgUrl(`<mask id="e" ${maskBox(def.size)}>${holes(def, def.eyes.map(eyeMarkup).join('').replaceAll('class="bt-eye"', 'fill="#000"'))}</mask>${def.wrap ? `<g transform="${def.wrap}">${body}</g>` : body}`, def.size)
     lruSet(maskCache, resolved, mask, MAX_MASK_CACHE)

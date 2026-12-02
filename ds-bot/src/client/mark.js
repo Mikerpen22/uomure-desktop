@@ -1,8 +1,9 @@
-// Modified for uomure: the Main Bot's whale is drawn as uomure's 2D fish (fish-mark.js).
+// Modified for uomure: every Bot's character is drawn as a creature of uomure's 2D ink + wash
+// cast (cast.js), whose eyes follow the mark's state; only photos keep the live layer.
 import { createElement as h, useEffect, useRef, useState } from 'react'
-import { fnv1a, lookOf, shapeId, shapeOf, MASK_ID, nextMarkSerial, characterMarkup } from './characters.js'
+import { fnv1a, lookOf, shapeId, shapeOf } from './characters.js'
 import { LiveMark } from './avatar/live.js'
-import { FISH_SHAPE, fishMarkup } from './fish-mark.js'
+import { castMarkup, creatureOf, variantOf, watchDoze } from './cast.js'
 import { MARK_STATES as STATES, avatarBadge, botState, isBrowserHandoff, isComputerHandoff, toolState } from './mark-states.js'
 import { memo } from './memo.js'
 import { currentPart, turnOutlineOf } from './text.js'
@@ -97,7 +98,7 @@ const PET_ZONE = ':is(.bt-row,.bt-tile)>:is(.bt-mark,.bt-cluster),.bt-pet-zone'
 // pointer), kept until the mark goes, so it plays its way back to rest instead of
 // jumping there when the state ends. Marks that follow the pointer share one listener
 // in the live clock (avatar/live.js).
-// `still`: a mark drawn in 2D only (uomure's fish), which never gets a live layer.
+// `still`: a mark drawn in 2D only (uomure's cast), which never gets a live layer.
 function useLive(ref, { look, image, size, state, live, gaze, pokeable, seed, still }) {
   const awake = useRef(false)
   if (live || gaze || pokeable || state !== 'idle') awake.current = true
@@ -131,6 +132,8 @@ const sameBotLook = (a, b) => a === b || (
   && a?.avatar?.shape === b?.avatar?.shape
   && a?.avatar?.color === b?.avatar?.color
   && a?.avatar?.image === b?.avatar?.image
+  && a?.role === b?.role
+  && a?.name === b?.name
 )
 
 // A mark moves for its state. `live` marks (sidebar, header, details) also come alive at
@@ -139,19 +142,20 @@ const sameBotLook = (a, b) => a === b || (
 export const BotMark = memo(function BotMark({ bot, look: given, size = 36, state = 'idle', live = false, gaze = false, pokeable = false, label }) {
   const look = given ?? lookOf(bot)
   const ref = useRef(null)
-  const maskId = useRef('')
-  if (maskId.current === '') maskId.current = `bt-mark-${nextMarkSerial()}`
   // A photo that does not load shows the character instead; a new photo is tried again.
   const [broken, setBroken] = useState('')
   const image = look.image && look.image !== broken ? look.image : undefined
   const markState = STATES.includes(state) ? state : 'idle'
-  const fish = !image && shapeId(look.shape) === FISH_SHAPE
-  const poke = pokeable && !fish
-  useLive(ref, { look, image, size, state: markState, live, gaze, pokeable, seed: fnv1a(String(bot?.id ?? look.shape)), still: fish })
+  const creature = image ? undefined : creatureOf(look.shape)
+  const poke = pokeable && image !== undefined
+  // A live mark at rest closes its eyes once nobody has touched the window for a while.
+  const doze = live && markState === 'idle'
+  useEffect(() => { if (doze) watchDoze() }, [doze])
+  useLive(ref, { look, image, size, state: markState, live, gaze, pokeable, seed: fnv1a(String(bot?.id ?? look.shape)), still: creature !== undefined })
   const common = {
     ref,
     className: 'bt-mark',
-    'data-shape': image ? 'image' : shapeId(look.shape),
+    'data-shape': image ? 'image' : creature,
     'data-state': markState,
     'data-live': live ? '' : undefined,
     'data-poke': poke ? '' : undefined,
@@ -162,9 +166,7 @@ export const BotMark = memo(function BotMark({ bot, look: given, size = 36, stat
     onClick: poke ? () => ref.current?.__btLive?.act(engine => engine.poke()) : undefined,
   }
   if (image) return h('span', common, h('img', { className: 'bt-mark-img', src: image, alt: '', draggable: false, onError: () => setBroken(image) }))
-  if (fish) return h('span', common, h('svg', { viewBox: '0 0 100 100', dangerouslySetInnerHTML: { __html: fishMarkup(markState, size) } }))
-  const box = shapeOf(look.shape).size
-  return h('span', common, h('svg', { viewBox: `0 0 ${box} ${box}`, dangerouslySetInnerHTML: { __html: characterMarkup(look.shape, look.color).replaceAll(MASK_ID, maskId.current) } }))
+  return h('span', common, h('svg', { viewBox: '0 0 100 100', dangerouslySetInnerHTML: { __html: castMarkup(creature, { variant: variantOf(bot?.id), state: markState, size, doze }) } }))
 }, (a, b) => sameBotLook(a.bot, b.bot)
   && sameLook(a.look, b.look)
   && a.size === b.size

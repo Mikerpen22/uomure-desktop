@@ -1,4 +1,4 @@
-// Modified for uomure: the live-layer test uses the star, since the whale is drawn as a 2D fish.
+// Modified for uomure: the live-layer test uses photos, since every character is drawn as a 2D cast creature.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -1647,7 +1647,7 @@ test('mark.js shares one pointer listener and one observer across marks, skips a
     useRef: init => ({ current: init === null ? mkNode() : init }),
   })
   for (let k = 0; k < 5; k += 1) {
-    exports.BotMark({ bot: { id: `b${k}`, name: `B${k}`, color: 'blue', avatar: { shape: 'star' } }, size: 36, gaze: true })
+    exports.BotMark({ bot: { id: `b${k}`, name: `B${k}`, color: 'blue', avatar: { shape: 'star', image: 'data:image/png;base64,AA==' } }, size: 36, gaze: true })
   }
   flushEffects()
 

@@ -1,3 +1,4 @@
+// Modified for uomure: the pointer-following mark is a photo, since characters are drawn flat.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -303,7 +304,8 @@ test('BotMark follows the pointer through its engine and lets go when interface 
     useEffect: (fn) => { effects.push(fn) },
   })
 
-  client.BotMark({ bot: { id: 'b1' }, look: { shape: 'orb', color: '#4f7' }, gaze: true })
+  // Photos are the marks with a live layer; characters are uomure's flat cast.
+  client.BotMark({ bot: { id: 'b1' }, look: { shape: 'orb', color: '#4f7', image: 'data:image/png;base64,AA==' }, gaze: true })
   const disposers = effects.map(fn => fn())
   const engine = node.__btLive.engine
   const move = (x, y) => {
