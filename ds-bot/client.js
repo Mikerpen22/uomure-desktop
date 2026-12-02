@@ -75742,6 +75742,10 @@ function badgeOf2(rows2) {
   for (const row of rows2 ?? []) if (row.unread === true || row.pending === true) count += 1;
   return count;
 }
+function teamStateOf(rows2) {
+  if ((rows2 ?? []).some((row) => row.pending === true)) return "waiting";
+  return (rows2 ?? []).some((row) => row.status?.running === true) ? "working" : "idle";
+}
 function notificationRows({ statuses, roster }) {
   const rows2 = [];
   const own = /* @__PURE__ */ new Map();
@@ -75821,6 +75825,7 @@ function NotificationWatcher({ useSessions, useSessionStatus, useRoster, actions
   const previous = (0, import_react88.useRef)(/* @__PURE__ */ new Map());
   const seeded = (0, import_react88.useRef)(false);
   const lastBadge = (0, import_react88.useRef)(null);
+  const lastTeamState = (0, import_react88.useRef)(null);
   (0, import_react88.useEffect)(() => {
     const shell = bridge();
     const off = shell?.onOpenSession?.((sessionId) => {
@@ -75857,6 +75862,11 @@ function NotificationWatcher({ useSessions, useSessionStatus, useRoster, actions
     if (badge !== lastBadge.current) {
       lastBadge.current = badge;
       bridge()?.setBadge?.(badge);
+    }
+    const teamState = teamStateOf(rows2);
+    if (teamState !== lastTeamState.current) {
+      lastTeamState.current = teamState;
+      bridge()?.setTeamState?.(teamState);
     }
   }, [statuses, viewing, roster]);
   return null;

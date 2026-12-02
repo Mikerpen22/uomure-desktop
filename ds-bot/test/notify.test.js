@@ -1,7 +1,7 @@
-// Modified for uomure: the notification fallback names uomure.
+// Modified for uomure: the notification fallback names uomure; the team's state for the tray.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { NOTIFY_KEY, badgeOf, noticeText, notificationRows, notifyKind, readNotifyPrefs, writeNotifyPrefs } from '../src/client/notify.js'
+import { NOTIFY_KEY, badgeOf, noticeText, notificationRows, notifyKind, readNotifyPrefs, teamStateOf, writeNotifyPrefs } from '../src/client/notify.js'
 
 // #1504: a window the user is not looking at says a Bot answered, or a card waits on
 // them. What may leave the app is the conversation's name and one line, never the message.
@@ -107,4 +107,14 @@ test('every kind the inbox lists makes a row wait, and a new item there notifies
   // A card the shell holds itself still counts.
   const held = notificationRows({ roster, statuses: new Map([['ops', { pendingInteraction: { id: 'i1' } }]]) })
   assert.equal(held[0].status.pendingInteraction, 'interaction:i1')
+})
+
+test('the tray hears the team: waiting on the user beats running, which beats idle', () => {
+  const roster = { bots: [{ id: 'mina', name: 'Mina' }, { id: 'theo', name: 'Theo' }], rooms: [{ id: 'finance', name: 'Finance' }], inbox: { items: [] } }
+  const rows = statuses => notificationRows({ statuses: new Map(Object.entries(statuses)), roster })
+  assert.equal(teamStateOf(rows({})), 'idle')
+  assert.equal(teamStateOf(rows({ mina: { running: false, completionUnread: true } })), 'idle', 'an unread reply is the badge, not the eyes')
+  assert.equal(teamStateOf(rows({ mina: { running: true }, finance: { running: false } })), 'working')
+  assert.equal(teamStateOf(rows({ mina: { running: true }, theo: { pendingInteraction: { id: 'card-1' } } })), 'waiting')
+  assert.equal(teamStateOf(notificationRows({ statuses: new Map(), roster: { ...roster, inbox: { items: [{ id: 'held-1', roomId: 'finance' }] } } })), 'waiting', 'an inbox item waits too')
 })

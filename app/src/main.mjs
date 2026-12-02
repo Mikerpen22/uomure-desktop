@@ -1,5 +1,6 @@
 // Modified for uomure: the window title is uomure, update checks run only against an explicit feed,
-// and in team mode (team-mode.mjs) the app joins a team's shared Host instead of starting its own.
+// in team mode (team-mode.mjs) the app joins a team's shared Host instead of starting its own, and
+// the tray's fish shows the team's state (IPC.teamState).
 // Electron main process: a small start window while the app's own DSH Host boots, then one window
 // for the Bot team. The team window loads the Host's loopback address as DSH Web does: DSH's
 // sign-in sends the page's origin as the address the browser comes back to, and accepts only a
@@ -32,6 +33,7 @@ import { locationsFile, readSavedLocations } from './locations.mjs'
 import { Pickers } from './picker-host.mjs'
 import { currentRootOf, driveOf, formatBytes, freeSpace, isEmptyTree, pickFrom, placeOf, rootOf, runningLow } from './place.mjs'
 import { createShell, SHELL_TEXT } from './shell.mjs'
+import { isTrayState, trayFilesOf } from './tray.mjs'
 import { readStartFrame, writeStartFrame } from './start-frame.mjs'
 import { explainOf, StartWindow } from './start-window.mjs'
 import { langOf } from './start/text.mjs'
@@ -72,7 +74,7 @@ const IPC = {
   appUpdateDownload: 'ds-bot:app-update-download', appUpdateAuto: 'ds-bot:app-update-auto',
   appUpdateChanged: 'ds-bot:app-update-changed',
   idleSeconds: 'ds-bot:idle-seconds', computer: 'ds-bot:computer', computerAction: 'ds-bot:computer-action', computerCursor: 'ds-bot:computer-cursor',
-  notify: 'ds-bot:notify', notifyStatus: 'ds-bot:notify-status', badge: 'ds-bot:badge', openSession: 'ds-bot:open-session',
+  notify: 'ds-bot:notify', notifyStatus: 'ds-bot:notify-status', badge: 'ds-bot:badge', openSession: 'ds-bot:open-session', teamState: 'ds-bot:team-state',
   syncShortcuts: 'ds-bot:sync-shortcuts', shortcut: 'ds-bot:shortcut',
   openInAppList: 'ds-bot:open-in-app-list', openInAppOpen: 'ds-bot:open-in-app-open',
   startDrag: 'ds-bot:start-drag', copyImage: 'ds-bot:copy-image', saveImage: 'ds-bot:save-image',
@@ -99,9 +101,6 @@ const iconFile = join(assets, process.platform === 'win32' ? 'icon.ico' : 'icon.
 // 1024x1024 RGBA image is about 4 MB, the property limit is about 256 KB. The 128 px
 // hicolor file is small enough, but on Windows and macOS the full size stays.
 const windowIcon = process.platform === 'linux' ? join(assets, 'icons', '128x128.png') : iconFile
-// The tray icon of this platform: Windows takes the .ico, macOS the template and its @2x,
-// Linux the plain png.
-const trayIconFile = () => join(assets, process.platform === 'win32' ? 'tray.ico' : process.platform === 'darwin' ? 'trayTemplate.png' : 'tray.png')
 // Windows 11 draws Mica behind the page and macOS its sidebar vibrancy; material.css lets it
 // through the sidebar.
 const material = materialOf(process.platform, release())
@@ -283,7 +282,7 @@ const shell = createShell({
   electron: { app, Menu, Tray, powerMonitor },
   platform: process.platform,
   messages: () => shellText(),
-  trayImage: () => trayImage(),
+  trayImage: state => trayImage(state),
   window: () => mainWindow,
   build: () => rebuildWindow(),
   reveal: (target) => {
@@ -1166,6 +1165,9 @@ function handleIpc() {
   ipcMain.on(IPC.badge, (event, count) => {
     if (!fromWindow(event)) return
     try { app.setBadgeCount(process.platform === 'darwin' || process.platform === 'linux' ? badgeCount(count) : 0) } catch { /* no dock here */ }
+  })
+  ipcMain.on(IPC.teamState, (event, state) => {
+    if (fromWindow(event) && isTrayState(state)) shell.setTrayState(state)
   })
   app.on('browser-window-focus', () => notifications.clear())
   const computerCursor = createComputerCursor({ BrowserWindow, screen, platform: process.platform, log: logs })
@@ -2307,14 +2309,15 @@ async function hostCookie() {
   }
 }
 
-// The mark of the tray: the file of this platform, and on macOS the template that follows the
-// colour of the menu bar.
-function trayImage() {
-  const file = trayIconFile()
+// The mark of the tray for the team's state: the file of this platform, and on macOS the template
+// that follows the colour of the menu bar.
+function trayImage(state) {
+  const files = trayFilesOf(process.platform, state)
+  const file = join(assets, files.file)
   const image = nativeImage.createFromPath(file)
   if (image.isEmpty()) throw new Error(`the tray icon ${file} could not be read`)
-  if (process.platform === 'darwin') {
-    const retina = nativeImage.createFromPath(join(assets, 'trayTemplate@2x.png'))
+  if (files.retina !== undefined) {
+    const retina = nativeImage.createFromPath(join(assets, files.retina))
     const size = retina.getSize()
     if (!retina.isEmpty() && size.width > image.getSize().width) {
       image.addRepresentation({ scaleFactor: 2, buffer: retina.toPNG(), width: size.width, height: size.height })

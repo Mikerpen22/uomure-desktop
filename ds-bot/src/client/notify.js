@@ -1,4 +1,4 @@
-// Modified for uomure: a notification without a title names uomure.
+// Modified for uomure: a notification without a title names uomure; teamStateOf gives the tray's fish its eyes.
 import { t } from './i18n.js'
 
 // Notifications for a window the user is not looking at (#1504): which events deserve
@@ -91,6 +91,16 @@ export function badgeOf(rows) {
   return count
 }
 
+/**
+ * The team's state for the tray's fish: `waiting` while anything waits on the user, else
+ * `working` while any conversation runs, else `idle`.
+ * @param {Array<{ pending?: boolean, status?: { running?: boolean } }>} rows
+ * @returns {'idle' | 'working' | 'waiting'}
+ */
+export function teamStateOf(rows) {
+  if ((rows ?? []).some(row => row.pending === true)) return 'waiting'
+  return (rows ?? []).some(row => row.status?.running === true) ? 'working' : 'idle'
+}
 
 /**
  * Each conversation's row for the notifications and the dock badge: its status, and what

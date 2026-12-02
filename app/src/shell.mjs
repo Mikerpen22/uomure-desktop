@@ -1,4 +1,4 @@
-// Modified for uomure: the tray and its dialogs name uomure.
+// Modified for uomure: the tray and its dialogs name uomure, and the tray's fish shows the team's state.
 // The window and the tray share one life: closing the window hides it, the tray is the way
 // back to it, and explicit Quit (from the tray, or macOS's application menu / ⌘Q) ends the app.
 // The app itself decides when a close really ends it: an update, a data move, a failed start
@@ -96,7 +96,7 @@ export const SHELL_TEXT = {
  *   electron: { app: any, Menu: any, Tray: any, powerMonitor: any },
  *   platform: string,
  *   messages: () => { tooltip: string, open: string, quit: string, notice: string, noticeConfirm: string, fallback: string, cancel: string },
- *   trayImage: () => any,
+ *   trayImage: (state: string) => any,
  *   window: () => any,
  *   build: () => any,
  *   reveal: (window: any) => void,
@@ -113,6 +113,7 @@ export function createShell(options) {
   const { app, powerMonitor } = electron
   // The tray is kept here, so that it stays alive as long as the app runs.
   let tray
+  let trayState = 'idle'
   let notice
   // The app is on its way out: the window may close for good.
   let quitting = false
@@ -190,7 +191,7 @@ export function createShell(options) {
 
   const buildTray = () => {
     try {
-      const image = options.trayImage()
+      const image = options.trayImage(trayState)
       tray = createTray({
         Tray: electron.Tray, Menu: electron.Menu, platform,
         image, tooltip: text().tooltip,
@@ -291,6 +292,12 @@ export function createShell(options) {
     dispose,
     /** The same computer-use entries the floating indicator carries. */
     setComputer: entries => { tray?.setComputer(entries) },
+    /** The team's state (TRAY_STATES in tray.mjs), which the tray's fish shows in its eyes. */
+    setTrayState(state) {
+      if (state === trayState) return
+      trayState = state
+      try { tray?.setImage(options.trayImage(state)) } catch (error) { log.warn(`uomure: the tray mark for ${state} could not be read: ${error instanceof Error ? error.message : String(error)}`) }
+    },
     hasTray: () => tray !== undefined,
     isQuitting: () => quitting,
     isHidden: (target) => hidden.has(target),

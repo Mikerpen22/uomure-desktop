@@ -1,11 +1,11 @@
-// Modified for uomure: user-visible text names uomure instead of DS Bot.
+// Modified for uomure: user-visible text names uomure instead of DS Bot, and the tray's fish hears the team's state.
 // The window that is not being looked at says so: a Bot replied, or a card waits on the
 // user (#1504). The switches live beside the window, the shell decides whether it is in
 // front, and a click brings the window forward and opens that conversation.
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { Switch } from './bot-settings.js'
 import { t } from './i18n.js'
-import { NOTIFY_KEY, badgeOf, noticeText, notificationRows, notifyKind, readNotifyPrefs, writeNotifyPrefs } from './notify.js'
+import { NOTIFY_KEY, badgeOf, noticeText, notificationRows, notifyKind, readNotifyPrefs, teamStateOf, writeNotifyPrefs } from './notify.js'
 
 const shellNotify = notice => Promise.resolve(bridge()?.notify?.(notice)).catch(() => {})
 const bridge = () => (typeof window === 'undefined' ? undefined : window.dsBotApp)
@@ -51,6 +51,7 @@ export function NotificationWatcher({ useSessions, useSessionStatus, useRoster, 
   const previous = useRef(new Map())
   const seeded = useRef(false)
   const lastBadge = useRef(null)
+  const lastTeamState = useRef(null)
   useEffect(() => {
     const shell = bridge()
     const off = shell?.onOpenSession?.((sessionId) => { actions.openSession?.(sessionId) })
@@ -84,6 +85,11 @@ export function NotificationWatcher({ useSessions, useSessionStatus, useRoster, 
     if (badge !== lastBadge.current) {
       lastBadge.current = badge
       bridge()?.setBadge?.(badge)
+    }
+    const teamState = teamStateOf(rows)
+    if (teamState !== lastTeamState.current) {
+      lastTeamState.current = teamState
+      bridge()?.setTeamState?.(teamState)
     }
   }, [statuses, viewing, roster])
   return null

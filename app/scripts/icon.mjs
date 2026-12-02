@@ -1,8 +1,9 @@
-// Modified for uomure: the icon, tray marks and Web app icons are uomure's fish (assets/fish.svg, fish-small.svg).
+// Modified for uomure: the icon, tray marks and Web app icons are uomure's fish (assets/fish.svg, fish-small.svg);
+// the tray has a mark for each of the team's states, the fish wearing Chief's eyes for it.
 // Draws the app icon from uomure's fish in assets/fish.svg and writes assets/icon.svg,
 // assets/icon.png (1024 px), assets/icon.ico (Windows, 16 to 256 px) and the tray marks:
 // assets/tray.ico (Windows), assets/tray.png (Linux), assets/trayTemplate.png with its
-// @2x (macOS), and the per-size PNGs in assets/icons/, which electron-builder installs
+// @2x (macOS), each with a -working and a -waiting twin (trayFilesOf in src/tray.mjs), and the per-size PNGs in assets/icons/, which electron-builder installs
 // into hicolor/<size>x<size>/apps/ for the Linux menu and taskbar, and the Web app's install icons
 // in ../ds-bot/assets/pwa (icon.svg, apple-touch-icon.png, icon-192.png, icon-512.png and
 // icon-maskable-512.png).
@@ -14,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mockKeychainArgs } from '../src/legacy.mjs'
+import { TRAY_STATES, trayFilesOf } from '../src/tray.mjs'
 
 const here = fileURLToPath(import.meta.url)
 const assets = join(dirname(here), '..', 'assets')
@@ -25,8 +27,9 @@ const HICOLOR_SIZES = [16, 24, 32, 48, 64, 96, 128, 256, 512]
 // The tray icon is small: the sizes a notification area shows, and one plain png for Linux.
 const TRAY_ICO_SIZES = [16, 20, 24, 32]
 const TRAY_PNG_SIZE = 24
-// macOS draws a template image itself, in the colour of the menu bar: the fish's ink lines in black.
-const TRAY_TEMPLATE_SIZES = [16, 32]
+// macOS draws a template image itself, in the colour of the menu bar: the fish's ink lines in black,
+// on a canvas wider than tall like other menu bar items, so the fish and its eyes read.
+const TRAY_TEMPLATE_SIZES = [[24, 16], [48, 32]]
 // The Web app's install icons: the Windows-style fuller tile, and the maskable one with the macOS
 // margin so a launcher's mask keeps the fish.
 const PWA_ICONS = [['apple-touch-icon.png', 180, 0.92], ['icon-192.png', 192, 0.92], ['icon-512.png', 512, 0.92], ['icon-maskable-512.png', 512, 0.805]]
@@ -38,11 +41,13 @@ const SMALL_BELOW = 64
 const inner = file => readFileSync(join(assets, file), 'utf8').replace(/^[\s\S]*?<svg[^>]*>/u, '').replace(/<\/svg>\s*$/u, '')
 const FISH_MARKUP = { regular: inner('fish.svg'), small: inner('fish-small.svg') }
 const fishAt = width => FISH_MARKUP[width < SMALL_BELOW ? 'small' : 'regular']
+// The tray's fish in each of the team's states, all at the small weight.
+const TRAY_FISH = { idle: FISH_MARKUP.small, working: inner('fish-small-working.svg'), waiting: inner('fish-small-waiting.svg') }
 // The template keeps only the ink: the body and its wash would fill solid in the menu bar.
 const inkOnly = markup => markup.replace(/<path[^>]*fill="#ffffff"[^>]*\/>/u, '').replace(/<path[^>]*transform="[^"]*"[^>]*\/>/u, '').replaceAll('#1f1f1e', '#000000')
-const place = (size, width, markup) => {
+const place = (size, width, markup, height = size) => {
   const scale = width / FISH.width
-  return `<g transform="translate(${(size / 2 - FISH.cx * scale).toFixed(2)} ${(size / 2 - FISH.cy * scale).toFixed(2)}) scale(${scale.toFixed(4)})">${markup}</g>`
+  return `<g transform="translate(${(size / 2 - FISH.cx * scale).toFixed(2)} ${(height / 2 - FISH.cy * scale).toFixed(2)}) scale(${scale.toFixed(4)})">${markup}</g>`
 }
 
 // A superellipse close to the system's rounded-square app tile.
@@ -78,11 +83,11 @@ ${place(size, fishWidth, fishAt(fishWidth))}
 
 // The tray mark: the fish alone, so that it still reads at the size of a tray icon. The macOS
 // template is its ink alone, because macOS paints it in the colour of the menu bar itself.
-function traySvg(size, template = false) {
-  const fishWidth = size * 0.94
-  const fish = template ? inkOnly(fishAt(0)) : fishAt(0)
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-${place(size, fishWidth, fish)}
+function traySvg(size, template = false, state = 'idle', width = size) {
+  const fishWidth = width * 0.94
+  const fish = template ? inkOnly(TRAY_FISH[state]) : TRAY_FISH[state]
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${size}" viewBox="0 0 ${width} ${size}">
+${place(width, fishWidth, fish, size)}
 </svg>
 `
 }
@@ -112,14 +117,14 @@ async function renderInElectron(jobs) {
   const { BrowserWindow } = await import('electron')
   const page = new BrowserWindow({ show: false })
   await page.loadURL('data:text/html,<!doctype html><title>icon</title>')
-  const draw = async (list) => Promise.all(list.map(async ({ svg, size }) => {
+  const draw = async (list) => Promise.all(list.map(async ({ svg, size, width = size }) => {
     const image = new Image()
     image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`
     await image.decode()
     const canvas = document.createElement('canvas')
-    canvas.width = size
+    canvas.width = width
     canvas.height = size
-    canvas.getContext('2d').drawImage(image, 0, 0, size, size)
+    canvas.getContext('2d').drawImage(image, 0, 0, width, size)
     return canvas.toDataURL('image/png').slice('data:image/png;base64,'.length)
   }))
   const pngs = await page.webContents.executeJavaScript(`(${draw.toString()})(${JSON.stringify(jobs)})`)
@@ -132,9 +137,11 @@ if (process.versions.electron) {
   const jobs = [
     { svg: iconSvg(0.805), size: 1024 },
     ...ICO_SIZES.map(size => ({ svg: iconSvg(0.92, size), size })),
-    ...TRAY_ICO_SIZES.map(size => ({ svg: traySvg(size), size })),
-    { svg: traySvg(TRAY_PNG_SIZE), size: TRAY_PNG_SIZE },
-    ...TRAY_TEMPLATE_SIZES.map(size => ({ svg: traySvg(size, true), size })),
+    ...TRAY_STATES.flatMap(state => [
+      ...TRAY_ICO_SIZES.map(size => ({ svg: traySvg(size, false, state), size })),
+      { svg: traySvg(TRAY_PNG_SIZE, false, state), size: TRAY_PNG_SIZE },
+      ...TRAY_TEMPLATE_SIZES.map(([width, size]) => ({ svg: traySvg(size, true, state, width), size, width })),
+    ]),
     ...hicolor,
     ...PWA_ICONS.map(([, size, plate]) => ({ svg: iconSvg(plate, size), size })),
   ]
@@ -150,10 +157,15 @@ if (process.versions.electron) {
     const tray = rest.slice(ICO_SIZES.length, rest.length - HICOLOR_SIZES.length - PWA_ICONS.length)
     writeFileSync(join(assets, 'icon.png'), large)
     writeFileSync(join(assets, 'icon.ico'), icoFile(ICO_SIZES.map((size, index) => ({ size, png: small[index] }))))
-    writeFileSync(join(assets, 'tray.ico'), icoFile(TRAY_ICO_SIZES.map((size, index) => ({ size, png: tray[index] }))))
-    writeFileSync(join(assets, 'tray.png'), tray[TRAY_ICO_SIZES.length])
-    writeFileSync(join(assets, 'trayTemplate.png'), tray[TRAY_ICO_SIZES.length + 1])
-    writeFileSync(join(assets, 'trayTemplate@2x.png'), tray[TRAY_ICO_SIZES.length + 2])
+    const perState = TRAY_ICO_SIZES.length + 1 + TRAY_TEMPLATE_SIZES.length
+    for (const [index, state] of TRAY_STATES.entries()) {
+      const marks = tray.slice(index * perState, (index + 1) * perState)
+      const files = { win32: trayFilesOf('win32', state), darwin: trayFilesOf('darwin', state), linux: trayFilesOf('linux', state) }
+      writeFileSync(join(assets, files.win32.file), icoFile(TRAY_ICO_SIZES.map((size, at) => ({ size, png: marks[at] }))))
+      writeFileSync(join(assets, files.linux.file), marks[TRAY_ICO_SIZES.length])
+      writeFileSync(join(assets, files.darwin.file), marks[TRAY_ICO_SIZES.length + 1])
+      writeFileSync(join(assets, files.darwin.retina), marks[TRAY_ICO_SIZES.length + 2])
+    }
     mkdirSync(join(assets, 'icons'), { recursive: true })
     for (const [index, size] of HICOLOR_SIZES.entries()) {
       writeFileSync(join(assets, 'icons', `${size}x${size}.png`), hicolorPngs[index])

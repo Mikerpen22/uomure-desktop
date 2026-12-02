@@ -1,8 +1,10 @@
 // The system tray: the icon, its menu and the way it goes away.
+// Modified for uomure: the mark follows the team's state, with a mark for every state on every platform.
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { describe, test } from 'node:test'
-import { createTray } from '../src/tray.mjs'
+import { existsSync } from 'node:fs'
+import { createTray, TRAY_STATES, trayFilesOf } from '../src/tray.mjs'
 
 function harness({ platform = 'win32' } = {}) {
   const trays = []
@@ -12,6 +14,7 @@ function harness({ platform = 'win32' } = {}) {
     constructor(image) { super(); this.image = image; trays.push(this) }
     setToolTip(value) { this.tooltip = value }
     setContextMenu(menu) { this.menu = menu; menus.push(menu) }
+    setImage(image) { this.image = image }
     destroy() { this.destroyed = true }
   }
   const calls = { open: 0, quit: 0 }
@@ -47,6 +50,26 @@ describe('the tray', () => {
     assert.equal(app.trays[0].listenerCount('click'), 0, 'the icon has no click of its own')
     app.menus[0][0].click()
     assert.equal(app.calls.open, 1)
+  })
+
+  test('the mark changes with the team, and a gone icon takes no new mark', () => {
+    const app = harness()
+    app.tray.setImage({ state: 'working' })
+    assert.deepEqual(app.trays[0].image, { state: 'working' })
+    app.tray.dispose()
+    app.tray.setImage({ state: 'waiting' })
+    assert.deepEqual(app.trays[0].image, { state: 'working' })
+  })
+
+  test('every platform has a mark for every state of the team', () => {
+    assert.deepEqual(trayFilesOf('darwin', 'idle'), { file: 'trayTemplate.png', retina: 'trayTemplate@2x.png' })
+    assert.deepEqual(trayFilesOf('win32', 'waiting'), { file: 'tray-waiting.ico' })
+    assert.deepEqual(trayFilesOf('linux', 'working'), { file: 'tray-working.png' })
+    for (const platform of ['darwin', 'win32', 'linux']) {
+      for (const state of TRAY_STATES) {
+        for (const file of Object.values(trayFilesOf(platform, state))) assert.ok(existsSync(new URL(`../assets/${file}`, import.meta.url)), `${file} is in assets`)
+      }
+    }
   })
 
   test('the icon goes away once', () => {

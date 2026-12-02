@@ -1,5 +1,6 @@
 // The window and the tray share one life: the close hides the window, the tray is the way
 // back to it, and only the app itself ends the app.
+// Modified for uomure: the tray's fish follows the team's state.
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -56,6 +57,7 @@ function harness({ platform = 'win32', trayFails = false, busy = false, ready = 
         on(event, handler) { (this.handlers[event] ??= []).push(handler) }
         setToolTip(value) { this.tooltip = value }
         setContextMenu(menu) { this.menu = menu; menus.push(menu) }
+        setImage(image) { this.image = image }
         destroy() { this.destroyed = true }
         click() { for (const handler of this.handlers.click ?? []) handler() }
       },
@@ -65,9 +67,9 @@ function harness({ platform = 'win32', trayFails = false, busy = false, ready = 
       tooltip: 'DS Bot', open: 'Open', quit: 'Quit', notice: 'The app goes on.', noticeConfirm: 'OK',
       fallback: 'The system tray is not available, so the app cannot stay in the background. Do you want to end it?', cancel: 'Cancel',
     }),
-    trayImage: () => {
+    trayImage: (state) => {
       if (trayFails) throw new Error('no system tray here')
-      return { empty: false }
+      return { empty: false, state }
     },
     window: () => window,
     build: () => {
@@ -171,6 +173,16 @@ describe('the window and the tray', () => {
     assert.equal(app.window().visible, true, 'the window is back')
     assert.equal(app.window().focused, 1, 'the window has the focus')
     assert.equal(app.calls.build, 0, 'the window was not built again')
+  })
+
+  test('the tray\'s fish follows the team\'s state', (t) => {
+    const app = harness()
+    t.after(app.cleanup)
+    assert.equal(app.trays[0].image.state, 'idle', 'the fish starts with its eyes open')
+    app.shell.setTrayState('working')
+    assert.equal(app.trays[0].image.state, 'working')
+    app.shell.setTrayState('waiting')
+    assert.equal(app.trays[0].image.state, 'waiting')
   })
 
   test('a window that is gone for good is built anew, and the app does not end', (t) => {

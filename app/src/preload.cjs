@@ -1,5 +1,5 @@
 // Modified for uomure: in team mode the page gets only the bridges that draw the window; ready() also
-// reports the creatures of the team.
+// reports the creatures of the team; setTeamState() gives the tray's fish the team's state.
 // Gives the page that the app's Host serves the app's own bridge, and the app's start page its
 // own, smaller one; each window's arguments name the one page that gets it. On Windows and
 // macOS it also marks the Host's page for the frameless window the way DSH Desktop's preload
@@ -15,7 +15,7 @@ const host = argument('ds-bot-origin')
 // uomure's team mode: the page is a team's shared Host, not this computer's. It gets only what
 // draws the window (the hand-off, notifications, shortcuts, the language), never files, the
 // browser, computer use, updates, the proxy or the data folder.
-const TEAM_KEPT = ['ready', 'onHandoff', 'notify', 'notifyStatus', 'setBadge', 'onOpenSession', 'syncShortcuts', 'onShortcut', 'systemLanguage', 'onSystemLanguage']
+const TEAM_KEPT = ['ready', 'onHandoff', 'notify', 'notifyStatus', 'setBadge', 'setTeamState', 'onOpenSession', 'syncShortcuts', 'onShortcut', 'systemLanguage', 'onSystemLanguage']
 const forPage = bridge => (argument('ds-bot-team') === '1' ? Object.fromEntries(TEAM_KEPT.map(key => [key, bridge[key]])) : bridge)
 if (startPage !== undefined) {
   if (location.href.split(/[?#]/u)[0] === startPage) {
@@ -70,6 +70,7 @@ if (startPage !== undefined) {
     },
     notifyStatus: () => ipcRenderer.invoke('ds-bot:notify-status'),
     setBadge: (count) => { ipcRenderer.send('ds-bot:badge', Number(count) || 0) },
+    setTeamState: (state) => { ipcRenderer.send('ds-bot:team-state', String(state)) },
     onOpenSession: (run) => {
       if (typeof run !== 'function') return
       ipcRenderer.removeAllListeners('ds-bot:open-session')
