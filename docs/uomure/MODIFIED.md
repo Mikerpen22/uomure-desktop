@@ -364,7 +364,6 @@ One uomure Host serves a team. The Host owner turns team mode on in Settings →
 | File | Change |
 | :--- | :--- |
 | `ds-bot/src/host/channel.js` | DS Bot's request handler is also `rt.botHandle`, for the Gateway; `uomure-*` endpoints learn whether the request is remote and from which person (one line each). |
-| `ds-bot/src/host/session-follow.js` | The follow handler is also `rt.sessionFollow`, for the Gateway (one line). |
 | `ds-bot/src/host/groups.js` | A round's row for a person's line names the person (`rowOf`); a round's opening line keeps its message id, as the other paths do, so the departments and the person it was sent with are found (one line each). |
 | `ds-bot/src/client/settings.js` | Team has a People page (one entry, one case). |
 | `ds-bot/src/client/cells.js` | A person's message in a channel names who sent it, beside the lock. |
@@ -408,6 +407,48 @@ One uomure Host serves a team. The Host owner turns team mode on in Settings →
 | `app/test/main-team-mode.test.mjs` | New: a joined app shows the Join card and starts no Host; the token goes to the Gateway once and is not kept; the team window's partition, arguments and permissions; team addresses. |
 | `app/test/ds-bot-copy.test.mjs` | New: the app's installed copy of ds-bot is this checkout's. A stale copy is why M3b's lock went missing in the desktop window: it filed locks under an old key. |
 | `app/test/start-page.test.mjs`, `start-window.test.mjs` | `join` is one of the start window's acts, on a card only. |
+
+## M4b, threads and per-person visibility
+
+A person's new message in a uomure channel starts a thread named after its line (`G<seq>`), and the thread is its protocol topic (`t:G<seq>`), so F1 pins up to three live threads in what a member reads. A reply names its thread and takes exactly that thread's departments, so it can never widen them; a member's lines belong to the thread of the turn it is answering, and a member's reply goes to the sidecar as one event per department. A room answers one thread at a time: a person's message on another thread waits for the running round instead of joining it. Each teammate sees their channels through the Gateway shaped for them: a message, a member's line, a round's row or a lens line sent to departments they are not in is a grey "Finance only" row with a lock, with no text, author, mentions or tokens, and a member's live text reaches them only on a thread they can read. Anything whose departments cannot be established is left out. A teammate's department selector lists only their own departments and the Host refuses any other, as the Gateway does. A teammate's window leaves out what only the Host owner can do. The Host owner's own window sees everything.
+
+### Hooks into DS Bot
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/host/groups.js` | A line's departments are found with its seq (`appendLine`); a round's row for a person's line keeps its seq (`rowOf`); a person's message on another thread neither drains into a running round (`waitingLines`, which takes the room at its two callers) nor joins one (`own`), and a round's posts on another thread go back to the room's later queue (`runRoundFrom`, two lines: the split and the requeue). One line each otherwise. |
+| `ds-bot/src/host/channel.js` | `send` tells `host/uomure` which thread a message replies to (one line). |
+| `ds-bot/src/host/mobile.js` | A channel's person messages carry their message id, or their seq in a round's rows, so the Gateway can find each one's departments (one field each). |
+| `ds-bot/src/host/session-follow.js` | Restored to DS Bot's: the Gateway no longer serves a channel's raw Session, which carries every message whole. |
+| `ds-bot/src/client/cells.js` | A hidden row, in the chat and in a round's rows, is the grey "Finance only" row (one case each). |
+| `ds-bot/src/client/details-drawer.js` | A teammate's details have no gear, "+", renaming, notice prompt, empty goal, memory or Stop. |
+| `ds-bot/src/client/settings.js` | A teammate's settings list only Shortcuts and About (`TEAMMATE_PAGES`). |
+| `ds-bot/src/client/sidebar.js` | A teammate has no New… and no Plugins. |
+| `app/ui/src/composer-area.js` | A teammate's composer has no "+". |
+| `ds-bot/client.js` | Rebuilt from `ds-bot/src/client` (`npm run build`); generated. |
+
+### Added for uomure
+
+| File | Purpose |
+| :--- | :--- |
+| `ds-bot/src/host/uomure/threads.js` | Threads: where a person's and a member's lines go, a reply's departments, and which of a round's posts wait for the next round. |
+| `ds-bot/src/host/uomure/sight.js` | What a person sees: `state`, `room-chat`, `group-rows`, `room-progress`, `uomure-room` and `session-mentions` shaped for them, and whether a member's live text reaches them. |
+| `ds-bot/src/host/uomure/context.js` | A line's topic is its thread's; a member's line sent to some departments is one event per department. |
+| `ds-bot/src/host/uomure/index.js` | Keeps each thread's departments and each person's own selector (`audiences`), places lines in threads, refuses a teammate's departments they are not in and the owner's settings, and gives the lens a reader. |
+| `ds-bot/src/host/uomure/lens.js` | A lens line a teammate cannot read is only its departments; what was kept out is quoted only when they could read it. |
+| `ds-bot/src/host/uomure/gateway/index.js`, `allowlist.js`, `view.js`, `team.js` | Every allowlisted answer goes through `sight.js`; `uomure-audience` takes only the person's departments; a channel's raw Session (`session-page`, `earlier`, the follow) is off the allowlist; a channel's preview is "Finance only" when its latest line is; a member's stream reaches a person only on a thread they can read. |
+| `ds-bot/src/client/uomure-audience.js` | `UomureHidden`, the grey row; a teammate's selector lists only their departments. |
+| `ds-bot/src/client/uomure-panel.js` | A hidden lens line is drawn with the lock; a teammate's panel has no switch, limits or unit. |
+
+### Tests
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/test/uomure-threads.test.js` | New: thread ids and topics, a message on another thread waiting for the running round, two threads pinned in what a member reads, and a reply keeping its root's departments. |
+| `ds-bot/test/uomure-sight.test.js` | New: every allowlisted endpoint has a shaped view; Ken (Engineering) sees a Finance thread only as "Finance only" in every answer, Rin (Finance) reads it whole and the owner sees everything; a forged Finance scope is refused at the Gateway and on the Host. |
+| `ds-bot/test/uomure-host.js` | `firmOf`: an owner, Rin and Ken signed in through the real Gateway, and a channel with a Finance and an Engineering member. |
+| `ds-bot/test/uomure-gateway.test.js`, `uomure-team.test.js` | The Gateway is set up with the shaping; a channel's raw Session answers 403. |
+| `ds-bot/test/uomure-people.test.js` | A forged token or cookie always differs from the real one (its last base64url character could decode to the same bytes). |
 
 ## Files added by uomure
 
