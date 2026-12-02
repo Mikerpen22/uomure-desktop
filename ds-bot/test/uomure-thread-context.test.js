@@ -72,6 +72,20 @@ test('a compiled context keeps only rows whose every event the thread may read',
   assert.deepEqual([view.included, view.omitted], [2, 3])
 })
 
+test('a round answers the thread of the lines it opened with, not an older line from its start', () => {
+  const room = { id: 'r', uomure: { threads: { G1: { scope: [] }, G2: { scope: ['Finance'] } } } }
+  const threads = createThreads({ settingsOf: known => known.uomure, isOn: () => true })
+  // A member's late reply on everyone's thread opens the round; a Finance message logged
+  // after it waits for a later round.
+  const lines = [
+    { seq: 10, botId: 'ann', text: 'The dates are fine.', threadId: 'G1', turn: 'x1' },
+    { seq: 11, text: 'Finance only', threadId: 'G2', scope: ['Finance'] },
+  ]
+  assert.equal(threads.roundThread(room, { startSeq: 10, opening: [10] }, lines), 'G1')
+  assert.equal(threads.roundThread(room, { startSeq: 10, opening: [11] }, lines), 'G2')
+  assert.equal(threads.roundThread(room, { startSeq: 10, opening: [] }, lines), undefined)
+})
+
 test("a member's line goes to the thread of the turn that wrote it, and only while each request since read nothing that thread's readers may not", () => {
   const room = { id: 'r', uomure: { threads: { G1: { scope: [] }, G2: { scope: ['Finance'] } } } }
   const threads = createThreads({ settingsOf: known => known.uomure, isOn: () => true })
@@ -185,6 +199,23 @@ test('once a channel has had a department-only line, its members lose the tools 
   const second = await nextTurn(3)
   assert.doesNotMatch(second.message.content[0].text, /<group_goal/)
   assert.deepEqual(await ask(second), ['read_group_chat', 'request_commit'])
+  // A model that takes its tools as updates reads them from its Agent, not the request: the
+  // others are restricted there, their guidance goes, and a call is refused besides.
+  const denied = []
+  const agent = {
+    id: second.sessionId,
+    session: { id: second.sessionId },
+    ctx: { tools: { register: () => () => {}, restrict: ({ deny }) => { denied.push(...deny); return () => {} } }, on: () => () => {}, effect: execute => execute() },
+  }
+  ctx.tools.schemas = () => ['bash', 'write', 'web_fetch', 'read_group_chat'].map(name => ({ name }))
+  const assemble = ctx.listeners.get('system-prompt/assemble').find(item => item.name === 'scopeTeamTools')
+  const assembled = await assemble({}, { agent }, async () => ({ sections: [{ name: 'tool:bash' }, { name: 'tool:read_group_chat' }], contexts: [], variables: {} }))
+  assert.deepEqual(denied.sort(), ['bash', 'write'])
+  assert.deepEqual(assembled.sections.map(section => section.name), ['tool:read_group_chat'])
+  const refusal = name => ctx.guards.map(check => check({ name, agent: { id: second.sessionId } })).find(reason => reason !== undefined)
+  assert.match(refusal('bash'), /closed in this group/)
+  assert.match(refusal('list_bots'), /closed in this group/, 'list_bots says what each Bot works on, on any thread')
+  assert.equal(refusal('read_group_chat'), undefined)
   await answer(second, 'Noted.')
   await finance
 })

@@ -7,7 +7,8 @@
 // takes the thread host/uomure places it in, a round answers one thread, and a person's
 // message on another thread waits for the next round instead of joining the running one.
 // A member's line names the turn (exchange id) that wrote it, so host/uomure places a late
-// reply in that turn's thread; host/uomure may leave the goal out of a member's turn.
+// reply in that turn's thread; host/uomure may leave the goal out of a member's turn. A round
+// keeps the seqs of the lines it opened with, whose thread it answers.
 // Group chats: the room ledger, members' group Sessions, 3-way message protocol
 // (`visible` / `invite` / `call`), SQLite-backed Bot-to-Bot delegations (`room_work`
 // + `calls` + `waits`), group report-back, and group tools (`group_relay`,
@@ -4260,6 +4261,7 @@ export function install(rt) {
       roomId: room.id,
       members: room.members,
       startSeq,
+      opening: posts.map(post => (typeof post.logged === 'number' ? post.logged : post._afterSeq - 1)).filter(Number.isInteger),
       goalRevision: room.goal?.revision,
       ...(hasUserPost ? { userMessage: true } : {}),
       ...(kickoff ? { kickoff: true } : {}),
@@ -4877,7 +4879,7 @@ export function install(rt) {
       const { room, error } = rt.pickRoom(args.group, self)
       if (error) return error
       ensureRoomLog(room)
-      if (rt.uomure?.isOn(room)) return rt.uomure.readGroupChat(room, self, args)
+      if (rt.uomure?.isOn(room)) return rt.uomure.readGroupChat(room, self, args, exec.agent?.id)
       if (args.seq !== undefined) {
         const seq = Number(args.seq)
         const line = room.log.find(entry => entry.seq === seq)

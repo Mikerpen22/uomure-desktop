@@ -131,6 +131,12 @@ test('a message sent to Finance reaches only Finance: its context, who wakes, re
   // On the Finance thread the Finance member reads it.
   assert.match(await readChat(rt, first.sessionId, { group: room.name }), /User \(to Finance only\): CAPEX-HOLD-88M is active/)
   assert.match(await readChat(rt, first.sessionId, { group: room.name, seq: 1 }), /CAPEX-HOLD-88M/)
+  // From any other Session of the same member (its own chat, another group), only lines for
+  // everyone: what it writes there is not the Finance thread's.
+  const elsewhere = rt.chatOf(writer)
+  assert.ok(elsewhere !== undefined && elsewhere !== first.sessionId)
+  assert.doesNotMatch(await readChat(rt, elsewhere, { group: room.name }), /CAPEX/)
+  assert.doesNotMatch(await readChat(rt, elsewhere, { group: room.name, seq: 1 }), /CAPEX-HOLD/)
 
   await call('uomure-audience', { roomId: room.id, departments: [] })
   await say(room.id, 'Plan the Q4 PO')
@@ -152,6 +158,37 @@ test('a message sent to Finance reaches only Finance: its context, who wakes, re
   assert.match(await readChat(rt, chiefTurn.sessionId, { group: room.name, seq: 1 }), /has no message 1/)
   // On everyone's thread, not even the Finance member reads it: what it writes there is everyone's.
   assert.doesNotMatch(await readChat(rt, first.sessionId, { group: room.name }), /CAPEX/)
+  // A post from the member's own chat carries no turn of the room, whatever its last turn
+  // there answered: it may hold what the chat read, so it stays sealed.
+  const posted = await rt.teamTools.find(tool => tool.name === 'post_to_group').execute({ group: room.name, message: 'Outside note', intent: 'notice' }, { agent: { id: elsewhere } })
+  assert.doesNotMatch(posted, /^(Only|Write|Nobody|No group)/)
+  const outside = (await rt.groupLinesAfter(room.id, 0)).find(line => line.text === 'Outside note')
+  assert.equal(outside.threadId, undefined)
+  assert.doesNotMatch(await readChat(rt, chiefTurn.sessionId, { group: room.name }), /Outside note/)
+})
+
+test('a message sent to Finance keeps Finance when the Host restarts before it is logged', needsPython, async (t) => {
+  const first = start(t)
+  const { room, writer } = await first.team('Restart')
+  await first.call('uomure-set', { roomId: room.id, on: true })
+  await first.call('uomure-limits', { roomId: room.id, botId: writer, role: 'Finance' })
+  await first.call('uomure-audience', { roomId: room.id, departments: ['Finance'] })
+  // It reaches the room's Session; the selector then changes, and the Host stops.
+  const message = { id: 'm9', messageId: 'm9', source: { kind: 'user' }, content: [{ type: 'text', text: SECRET }] }
+  for (const listener of first.ctx.listeners.get('agent/inbox/inserted') ?? []) await listener({ agent: { id: room.id }, message })
+  await first.call('uomure-audience', { roomId: room.id, departments: [] })
+  await first.ctx.dispose()
+  // The next Host logs it.
+  const second = start(t, { home: first.home })
+  await second.rt.load()
+  await second.emit(room.id, { type: 'user/message', data: message })
+  const running = second.relay(room.id)
+  const turn = await second.nextTurn(1)
+  assert.equal(ownerOf(second.rt, turn), writer, 'only the Finance member wakes')
+  await second.answer(turn, 'Noted.')
+  await running
+  const line = (await second.rt.groupLinesAfter(room.id, 0)).find(item => item.messageId === 'm9')
+  assert.deepEqual(line.scope, ['Finance'])
 })
 
 test('a Finance message sent during a running round wakes no one outside Finance, and a department no member holds keeps it from everyone', needsPython, async (t) => {

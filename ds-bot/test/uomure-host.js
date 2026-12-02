@@ -12,8 +12,8 @@ import { createRuntime } from '../index.js'
 import { fakeContext } from './fake-ctx.js'
 import { afterRound } from './relay-rows.js'
 
-export function start(t) {
-  const home = mkdtempSync(join(tmpdir(), 'uomure-context-'))
+// `home` starts a Host on another's state, as a restart does.
+export function start(t, { home = mkdtempSync(join(tmpdir(), 'uomure-context-')) } = {}) {
   const ctx = fakeContext()
   const sent = []
   const streamed = []
@@ -110,7 +110,7 @@ export function start(t) {
     const room = await call('create-room', { name, members: [chief, writer.id] })
     return { room, chief, writer: writer.id }
   }
-  return { ctx, rt, call, emit, say, relay, answer, request, histories, inboxOf, turns, nextTurn, team, sent, streamed }
+  return { ctx, rt, home, call, emit, say, relay, answer, request, histories, inboxOf, turns, nextTurn, team, sent, streamed }
 }
 
 // A POST to the Gateway as a teammate's window sends it.

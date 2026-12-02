@@ -1,4 +1,5 @@
-// Modified for uomure: text the models read names uomure instead of DS Bot; request_commit is offered only in uomure rooms.
+// Modified for uomure: text the models read names uomure instead of DS Bot; request_commit is offered only in uomure rooms;
+// a member's Session in a closed uomure room is offered only the tools uomure leaves it.
 // Team tools: the roster, bot-to-bot delegations & notes, group chat settings and posts,
 // and question/view cards. Backed by `rt.coordDb` + `rt.kickScheduler()` + D1/D4 adapter.
 import { randomUUID } from 'node:crypto'
@@ -2464,6 +2465,35 @@ export function install(rt) {
       maskingTaskGlobals.delete(agent)
     }
   }
+  // Added for uomure (M4c): a member's Session in a closed uomure room keeps only the tools
+  // rt.uomure.keptTools names. The harness offers a model the Agent's tools, not the
+  // request's list, so the others are restricted on the Agent. Scoped team tools cannot be
+  // restricted here; hiddenTeamToolsFor drops them. uomure's guard refuses any call besides.
+  const maskingClosed = new WeakSet()
+  const maskClosedTools = (agent, held) => {
+    if (maskingClosed.has(agent) || typeof agent.ctx?.tools?.restrict !== 'function') return
+    const kept = rt.uomure?.keptTools(agent.session?.id)
+    const before = held.closedDenied ?? new Set()
+    if (kept === undefined && before.size === 0) return
+    maskingClosed.add(agent)
+    try {
+      const served = new Set([...(kept === undefined ? [] : toolSchemasOf(ctx, agent) ?? []).map(schema => schema.name), ...before])
+      const deny = kept === undefined ? [] : [...served].filter(name => !kept.has(name) && held.added?.has(name) !== true)
+      if (deny.length === before.size && deny.every(name => before.has(name))) return
+      for (const lift of held.closedLifts ?? []) { try { lift() } catch { /* already lifted */ } }
+      held.closedLifts = []
+      held.closedDenied = new Set()
+      for (const name of deny) {
+        try {
+          const lift = agent.ctx.tools.restrict({ deny: [name] })
+          if (typeof lift === 'function') held.closedLifts.push(lift)
+          held.closedDenied.add(name)
+        } catch { /* a tool in the Agent's own scope cannot be restricted by an inherited deny */ }
+      }
+    } finally {
+      maskingClosed.delete(agent)
+    }
+  }
   let reapplyDepth = 0
   let toolsChangedDuringReapply = false
   const reapplyToolMasks = () => {
@@ -2482,6 +2512,7 @@ export function install(rt) {
           } catch (error) { rt.warn('ds-bot: hidden tool mask failed: %s', error) }
         }
         try { maskTaskGlobalTools(held.agent, held) } catch (error) { rt.warn('ds-bot: task tool mask failed: %s', error) }
+        try { maskClosedTools(held.agent, held) } catch (error) { rt.warn('uomure: closed tool mask failed: %s', error) }
         try { maskConnectorTools(held.agent, held) } catch (error) { rt.warn('ds-bot: connector mask failed: %s', error) }
         try { maskPluginTools(held.agent, held) } catch (error) { rt.warn('ds-bot: plugin mask failed: %s', error) }
       }
@@ -2597,6 +2628,7 @@ export function install(rt) {
       }
     }
     maskTaskGlobalTools(agent, held)
+    maskClosedTools(agent, held)
     maskConnectorTools(agent, held)
     maskPluginTools(agent, held)
   }
@@ -2651,13 +2683,15 @@ export function install(rt) {
     const bridged = localCli ? new Set([...rt.teamTools.map(def => def.name), 'approve_agent_action']) : undefined
     const scopedTools = scoped.get(id)?.added
     const hasBridgedTool = name => bridged?.has(name) && !hidden.has(name) && scopedTools?.has(name) === true
-    const dropTool = tool => hidden.has(tool?.name)
+    const kept = rt.uomure?.keptTools(id)
+    const closed = name => kept !== undefined && !kept.has(name)
+    const dropTool = tool => hidden.has(tool?.name) || closed(tool?.name)
     const dropSection = (section) => {
       const name = section?.name
       if (HIDDEN_SECTIONS.has(name)) return true
       if (typeof name === 'string' && name.startsWith('tool:')) {
         const toolName = name.slice(5)
-        return hidden.has(toolName) || (bridged !== undefined && !bridged.has(toolName))
+        return hidden.has(toolName) || closed(toolName) || (bridged !== undefined && !bridged.has(toolName))
       }
       // Plugins can contribute tool instructions outside the tool: namespace.
       // Local CLIs need only DS Bot context and prose for bridged tools.

@@ -110,11 +110,13 @@ export function createThreads({ settingsOf, isOn }) {
   const liveTurn = (room, botId) => (requests.get(`${room.id}:${botId}`) ?? []).at(-1)?.exchange
 
   // The thread a running round answers: its first person's line, else its first placed
-  // member's line, among the lines from the round's start. Fixed at the round's first turn.
+  // member's line, among the lines the round opened with. Not the lines from its start: a
+  // held line it opens with can be older than another thread's. Fixed at its first turn.
   function roundThread(room, round, lines) {
     if (round === undefined || round === null || typeof round !== 'object') return undefined
     if (rounds.has(round)) return rounds.get(round)
-    const own = lines.filter(line => line.kind === undefined && typeof line.threadId === 'string' && line.seq >= (round.startSeq ?? Infinity))
+    const opening = new Set(round.opening ?? [])
+    const own = lines.filter(line => line.kind === undefined && typeof line.threadId === 'string' && opening.has(line.seq))
     const threadId = (own.find(line => line.botId === undefined) ?? own.find(isPlaced))?.threadId
     rounds.set(round, threadId)
     return threadId

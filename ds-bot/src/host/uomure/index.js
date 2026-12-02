@@ -65,11 +65,12 @@ const RECORD_EVENT = /^[CS](\d+)$/
 // only these tools. Every other tool can carry text from one thread to the next (files, the
 // shell, schedules, memory, subagents, its own Session's history, todos and goals,
 // connectors) or reach the Host owner's own things, and a tool added later stays out until
-// it is listed here.
+// it is listed here. list_bots is out: it says what each Bot is working on, on any thread.
 const TEAM_MEMBER_TOOLS = new Set([
-  'request_commit', 'delegate_work', 'ask_back', 'answer_work', 'cancel_work', 'post_to_group', 'read_group_chat', 'list_bots',
+  'request_commit', 'delegate_work', 'ask_back', 'answer_work', 'cancel_work', 'post_to_group', 'read_group_chat',
   'web_search', 'web_fetch',
 ])
+const CLOSED_TOOL = name => `Tool "${name}" is closed in this group: it could carry one thread's lines to another.`
 // A room's latest messages whose departments and sender its chat shows.
 const SENT_KEPT = 256
 // Messages whose departments and sender are remembered until they are logged and who they
@@ -394,10 +395,12 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   // The departments a person's message goes to, before and as DS Bot logs it: a reply's
   // thread's, else those its sender's selector showed when the message reached the room's
   // Session, else those it shows now. A department no member holds any more stays: the
-  // message then reaches nobody, never everyone.
+  // message then reaches nobody, never everyone. The room keeps what the selector showed,
+  // so a restart before the message is logged does not send it to whatever it shows then.
+  const arrivedTo = (room, messageId) => sent.get(messageId) ?? settingsOf(room).arrivals?.[messageId]
   function placeOf(room, post) {
     const sender = senders.get(post.messageId)
-    return threads.placeOf(room, post.messageId, sent.get(post.messageId) ?? audienceOf(room, sender), readsAs(sender))
+    return threads.placeOf(room, post.messageId, arrivedTo(room, post.messageId) ?? audienceOf(room, sender), readsAs(sender))
   }
   // In team mode a person's line names its person: the one who sent it through the Gateway,
   // else the Host owner. Its `who` is their name, which every window and member reads.
@@ -419,7 +422,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     if (!isOn(room) || line.kind !== undefined) return {}
     if (line.botId !== undefined) return threads.placeMember(room, line.botId, line.turn)
     const sender = senders.get(line.messageId)
-    return threads.placePerson(room, line, seq, sent.get(line.messageId) ?? audienceOf(room, sender), readsAs(sender))
+    return threads.placePerson(room, line, seq, arrivedTo(room, line.messageId) ?? audienceOf(room, sender), readsAs(sender))
   }
   // The departments that ever had a department-only line in the room (see sealedFrom), and
   // the first such line (see isPlaced); true when either is new.
@@ -438,6 +441,15 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   // Whether a member's tools that keep text beyond its thread are closed in the room: once a
   // department-only line was written there, or while teammates may read it.
   const closes = room => team.on() || settingsOf(room).privateFrom !== undefined
+  // The tools a member's own Session keeps in a uomure room that closes; undefined in any
+  // other Session. A model that takes its tools as updates in its history reads them from its
+  // Agent, not the request's list, so tools.js restricts the others there too, and a call is
+  // refused whatever list it came from.
+  const keptTools = (id) => {
+    const room = rt.roomOf(rt.groupOwners?.get(id)?.roomId)
+    return isOn(room) && closes(room) ? TEAM_MEMBER_TOOLS : undefined
+  }
+  const closesTool = (id, name) => keptTools(id)?.has(name) === false
   function scopeLine(room, line, seq) {
     const { threadId, scope = [] } = placeLine(room, line, seq)
     notePrivate(room, [{ seq, scope }])
@@ -451,7 +463,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     if (scoped.personId !== undefined && scoped.personId !== UNKNOWN_PERSON && isOn(room)) remember(room, 'sentBy', key, scoped.who)
     return scoped
   }
-  const noteSent = ({ agent, message } = {}) => {
+  const noteSent = async ({ agent, message } = {}) => {
     const room = rt.roomOf(agent?.id ?? agent?.session?.id)
     if (message?.source?.kind !== 'user' || room === undefined) return
     const ids = new Set([message.id, message.messageId].filter(key => typeof key === 'string'))
@@ -463,6 +475,8 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     const audience = audienceOf(room, person)
     for (const id of ids) sent.set(id, audience)
     while (sent.size > SENDERS_KEPT) sent.delete(sent.keys().next().value)
+    const kept = Object.entries(settingsOf(room).arrivals ?? {}).slice(-(SENT_KEPT - ids.size))
+    await save(room, { arrivals: Object.fromEntries([...kept, ...[...ids].map(id => [id, audience])]) })
   }
 
   // A member's turn prompt: DS Bot's prompt with the protocol's compiled context in place of
@@ -537,7 +551,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     const history = roomHistory(own.messages, room.id, rawOf(sessionId))
     tokens.set(`${room.id}:${owner.botId}`, { uomure: history.uomure, without: history.without })
     const llm = serviceOf(rt.ctx, 'llm')
-    const tools = closes(room) && Array.isArray(options.tools) ? options.tools.filter(tool => TEAM_MEMBER_TOOLS.has(tool?.name)) : options.tools
+    const tools = Array.isArray(options.tools) && options.tools.some(tool => closesTool(sessionId, tool?.name)) ? options.tools.filter(tool => !closesTool(sessionId, tool?.name)) : options.tools
     if ((history.messages === options.messages && tools === options.tools) || llm === undefined) return next()
     const fresh = [...history.messages]
     rewritten.add(fresh)
@@ -622,13 +636,15 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   }
 
   rt.addTeamTool?.(defineTool({ name: COMMIT_TOOL, description: COMMIT_DESCRIPTION, parameters: COMMIT_PARAMETERS, output, execute: requestCommit }))
+  rt.ctx?.tools?.guard?.(exec => (closesTool(exec.agent?.id, exec.name) ? CLOSED_TOOL(exec.name) : undefined))
 
-  // A member's tool that posts in its uomure room (post_to_group, delegate_work's call) runs
-  // inside a model request: its line belongs to that request's turn.
+  // delegate_work's call line belongs to the turn that made it, which placeMember finds in
+  // the room only when the calling Session is the member's own there. Any other post, such as
+  // post_to_group's from outside the room, has no turn and stays sealed.
   const postToRoom = rt.postToRoom
   if (typeof postToRoom === 'function') {
-    rt.postToRoom = (room, sender, text, extra = {}, ...rest) => postToRoom(room, sender, text, isOn(room) && extra.turn === undefined && sender?.id !== undefined
-      ? { ...extra, ...(threads.liveTurn(room, sender.id) === undefined ? {} : { turn: threads.liveTurn(room, sender.id) }) }
+    rt.postToRoom = (room, sender, text, extra = {}, ...rest) => postToRoom(room, sender, text, isOn(room) && extra.turn === undefined && extra.externalPost !== true && typeof extra.callerExchangeId === 'string'
+      ? { ...extra, turn: extra.callerExchangeId }
       : extra, ...rest)
   }
 
@@ -788,7 +804,13 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
         rt.warn('uomure: closing withdrawn commit approvals failed: %s', error?.message ?? error)
       }
     },
-    hiddenTools: id => (offersCommit(id) ? [] : [COMMIT_TOOL]),
+    // tools.js: the team tools a member's Session is not offered, and the tools it keeps where
+    // its room closes. scopeKey changes with either, so the Session's team tools follow.
+    hiddenTools: id => [
+      ...(offersCommit(id) ? [] : [COMMIT_TOOL]),
+      ...(keptTools(id) === undefined ? [] : rt.teamTools.map(def => def.name).filter(name => !TEAM_MEMBER_TOOLS.has(name))),
+    ],
+    keptTools,
     // groups.js: the thread and departments a line goes to and the person it is from, kept on its record.
     scopeLine,
     // groups.js: whether a person's message joins the running round (only on its thread),
@@ -800,17 +822,20 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
       : threads.placeMember(room, post.botId, post.turn).threadId)),
     // channel.js: the thread a message replies to, by its request id.
     noteReply: (requestId, threadId) => threads.noteAsked(requestId, threadId),
-    // read_group_chat in a uomure room, for the Bot `readerId`: only lines every reader of the
-    // thread its model is answering may read.
-    readGroupChat: async (room, readerId, args) => {
+    // read_group_chat in a uomure room, for the Bot `readerId` in the Session `sessionId`: only
+    // lines every reader of the thread its model is answering in the room may read. From any
+    // other Session, only lines for everyone.
+    readGroupChat: async (room, readerId, args, sessionId) => {
       await knowPrivate(room)
       const members = membersOf(room)
       const reader = members.find(bot => bot.id === readerId)
-      const audience = threads.liveScope(room, readerId) ?? []
+      const owner = rt.groupOwners?.get(sessionId)
+      const own = owner?.roomId === room.id && owner?.botId === readerId
+      const audience = (own ? threads.liveScope(room, readerId) : undefined) ?? []
       const inView = line => placedIn(room)(line) && covers(audience, scopeOfLine(line))
       return readGroupChat(rt, { room, role: reader === undefined ? undefined : roleOf(room, reader), inView, speakers: speakersFor(room), nameOf, owner: ownerOf() }, args)
     },
-    scopeKey: id => (offersCommit(id) ? ':uomure' : ''),
+    scopeKey: id => `${offersCommit(id) ? ':uomure' : ''}${keptTools(id) === undefined ? '' : ':closed'}`,
     view: viewOf,
     // Every queued call has run: for checks.
     settled: () => Promise.all([...queues.values()]),
