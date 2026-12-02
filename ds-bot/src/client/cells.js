@@ -1,5 +1,6 @@
 // Modified for uomure: user-visible text names uomure instead of DS Bot; a round's row for a
-// message sent to some departments shows uomure's lock; a Bot's name is in the text's ink.
+// message sent to some departments shows uomure's lock; a Bot's name is in the text's ink; in team
+// mode a person's message names who sent it.
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MarkdownText, writeClipboard } from './dsh-primitives.js'
@@ -31,7 +32,7 @@ import { noHover, useViewport, viewBottom } from './motion.js'
 import { BtwCardView } from './btw.js'
 import { partIndexOf, withBtwRows } from './btw-model.js'
 import { EarlierUserAttachments, PresentedFiles, ViaTag } from './user-message.js'
-import { UomureLock, sentScopeOf } from './uomure-audience.js'
+import { UomureLock, sentByOf, sentScopeOf } from './uomure-audience.js'
 import { botReactionIdentity, firstPendingLegacyKey, postReactionIdentity, readReactionsFor } from './reaction-key.js'
 import { layoutOf, thinkingShown } from './themes.js'
 import { ESCAPE_PRIORITY, useEscape } from './overlay-hooks.js'
@@ -875,7 +876,8 @@ function EarlierUser({ row, sessionId, roster, actions, renderUserAttachments, r
   const showBubble = Boolean(body || code !== undefined || (!hasRich && (row.images || fileNames)))
   // A round's row carries its departments; a room's own message is found by its event number.
   const scope = row.scope ?? sentScopeOf(roster, row.sessionId ?? sessionId, row.id)?.split('\u0000')
-  const hasMeta = row.via !== undefined || scope !== undefined || (showTime && Number.isFinite(row.time))
+  const by = row.personId === undefined ? sentByOf(roster, row.sessionId ?? sessionId, row.id) : row.name
+  const hasMeta = row.via !== undefined || scope !== undefined || by !== undefined || (showTime && Number.isFinite(row.time))
   return h('div', { className: 'bt-urow', ...messageAnchor(row.sessionId, row.turn, 'prompt') },
     attachments,
     showBubble ? h('div', { className: 'bt-ububble', 'data-folded': folded || undefined, 'data-text-interaction-source': body || code !== undefined ? '' : undefined },
@@ -884,6 +886,7 @@ function EarlierUser({ row, sessionId, roster, actions, renderUserAttachments, r
       !hasRich && row.images ? h('span', { className: 'bt-uimages', 'data-text-interaction-exclude': '' }, row.images === 1 ? t('1 image') : t('{count} images', { count: row.images })) : null,
       fileNames ? h('span', { className: 'bt-uimages', 'data-text-interaction-exclude': '' }, fileNames) : null) : null,
     hasMeta ? h('div', { className: 'bt-utime', title: Number.isFinite(row.time) ? clockLabel(row.time) : undefined },
+      by !== undefined ? h('span', { className: 'bt-usender' }, by) : null,
       row.via !== undefined ? h(ViaTag, { via: row.via }) : null,
       scope !== undefined ? h(UomureLock, { scope }) : null,
       Number.isFinite(row.time) ? messageClock(row.time) : null) : null)

@@ -1,5 +1,5 @@
 // Modified for uomure: the wash of uomure's cast on dark themes, the eyes of dozing marks, and
-// group sender names in the secondary text ink.
+// group sender names in the secondary text ink, and the person who sent a message in team mode.
 import { scaleCss } from './css-scale.js'
 import { INKS } from './inks.js'
 import { DEFAULT_MASK } from './characters.js'
@@ -1874,6 +1874,7 @@ body[data-bt-room] .bt-voice{display:none!important}
 .bt-ububble p{margin:0;line-height:inherit}
 .bt-uimages{display:block;font-size:12px;opacity:.7}
 .bt-utime{margin-top:-4px;font-size:11px;line-height:14px;color:var(--bt-ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.bt-usender{margin-right:6px;color:var(--bt-ink-2);font-weight:500}
 .bt-earlier .bt-event{margin:4px 0}
 .bt-agent-activity{display:flex;flex-direction:column;gap:2px;margin:4px 0 6px;max-width:100%}
 .bt-agent-acts .bt-agent-activity{margin:6px 0 0;white-space:normal;max-height:140px}

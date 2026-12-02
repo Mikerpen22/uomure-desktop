@@ -2,7 +2,8 @@
 // selector picks the departments (the roles members hold, set in the uomure panel); the
 // choice stays until changed, and the Host takes it onto each message as the message
 // arrives. A message sent to some departments carries a quiet lock naming them, in the
-// person's chat and in a round's rows. The copy is English until uomure's interface is
+// person's chat and in a round's rows. In team mode the message also names its person.
+// The copy is English until uomure's interface is
 // localized (M5).
 import { createElement as h, Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -31,6 +32,12 @@ export const UomureLock = ({ scope }) => h('span', { className: 'bt-uvia', title
 export const sentScopeOf = (roster, sessionId, seq) => {
   const room = roster?.roomsById?.[sessionId]
   return isUomureRoom(room) ? room.uomure?.sentTo?.[`${sessionId}:${seq}`]?.join('\u0000') : undefined
+}
+
+// In team mode, who sent a person's message: the Host files their name the same way.
+export const sentByOf = (roster, sessionId, seq) => {
+  const room = roster?.roomsById?.[sessionId]
+  return isUomureRoom(room) ? room.uomure?.sentBy?.[`${sessionId}:${seq}`] : undefined
 }
 
 // The selector beside the composer's "+", in uomure rooms whose members have roles.

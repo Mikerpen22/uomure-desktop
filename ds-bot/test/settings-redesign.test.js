@@ -1,4 +1,4 @@
-// Modified for uomure: expects the uomure name.
+// Modified for uomure: expects the uomure name, and uomure's People page under Team.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -287,6 +287,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
       ['deepseek-services', 'Models', 'DeepSeek services'],
       ['bots', 'Team', 'Bots'],
       ['groups', 'Team', 'Group chats'],
+      ['people', 'Team', 'People'],
       ['schedules', 'Team', 'Scheduled tasks'],
       ['connectors', 'Connect', 'Connectors'],
       ['im', 'Connect', 'IM'],
@@ -313,7 +314,7 @@ test('SettingsDialog opens on Overview, lists 10 nav groups, and switches discre
 
     // Team renders Bots, Group chats, and Scheduled tasks stacked without duplicate outer headings on Groups/Schedules.
     const teamParts = findAll(renderPage('bots'), n => n.props?.className === 'bt-set-part')
-    assert.deepEqual(teamParts.map(n => n.props['data-part']), ['bots', 'groups', 'schedules'])
+    assert.deepEqual(teamParts.map(n => n.props['data-part']), ['bots', 'groups', 'people', 'schedules'])
     for (const part of teamParts) {
       assert.equal(findAll(part, n => n.props?.className === 'bt-part-head').length, 0, `part "${part.props['data-part']}" uses its own heading without duplicate outer title`)
     }
