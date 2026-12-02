@@ -1,12 +1,13 @@
 // Added for uomure: a group's uomure switch and, while it is on, the commit gate: the
 // protocol's digest, what was committed, kept out or is waiting for a person, each
-// member's role and limit, and how many lines claiming another sender were dropped. A
+// member's creature, role and limit, and how many lines claiming another sender were dropped. A
 // member's name opens its lens: what it read on its latest turn, what was kept out of it,
 // and how much room context its model received next to what DS Bot alone would have sent.
 // The panel's copy is English until uomure's interface is localized (M5).
 import { createElement as h, useEffect, useState } from 'react'
 import { call } from './api.js'
 import { Switch } from './bot-settings.js'
+import { BotMark } from './mark.js'
 
 const POLL_MS = 2000
 const LIMIT_WIDTH = { width: 64, flex: 'none', minWidth: 0 }
@@ -45,7 +46,7 @@ function SavedInput({ value, label, placeholder, type = 'text', style, disabled,
   })
 }
 
-export function UomurePanel({ room, readOnly = false }) {
+export function UomurePanel({ room, roster, readOnly = false }) {
   const [view, setView] = useState(null)
   const [error, setError] = useState('')
   const [lensOf, setLensOf] = useState(null)
@@ -76,6 +77,7 @@ export function UomurePanel({ room, readOnly = false }) {
     lines.map(line => h('div', { key: line, className: 'bt-kv' }, h('span', null, line))),
     on && view.dropped > 0 ? h('div', { className: 'bt-kv' }, h('span', null, `Dropped ${view.dropped} ${view.dropped === 1 ? 'line' : 'lines'} claiming another sender.`)) : null,
     on ? view.bots.map(bot => [h('div', { key: bot.id, className: 'bt-kv', style: { alignItems: 'center', marginTop: 6 } },
+      h(BotMark, { bot: roster?.byId?.[bot.id] ?? bot, size: 20 }),
       h('button', { type: 'button', style: NAME, 'aria-expanded': lensOf === bot.id, title: `What ${bot.name} read`, onClick: () => setLensOf(lensOf === bot.id ? null : bot.id) }, bot.name),
       h(SavedInput, { value: bot.role, label: `${bot.name}'s role`, placeholder: 'No role', style: ROLE_WIDTH, disabled: readOnly, onSave: role => send('uomure-limits', { botId: bot.id, role }) }),
       h(SavedInput, {

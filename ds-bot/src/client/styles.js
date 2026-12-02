@@ -1,4 +1,5 @@
-// Modified for uomure: the wash of uomure's cast on dark themes, and the eyes of dozing marks.
+// Modified for uomure: the wash of uomure's cast on dark themes, the eyes of dozing marks, and
+// group sender names in the secondary text ink.
 import { scaleCss } from './css-scale.js'
 import { INKS } from './inks.js'
 import { DEFAULT_MASK } from './characters.js'
@@ -199,7 +200,7 @@ body:not([data-bt-layout=flat]) .bt-group-msg[data-chain-next]>.bt-astack>.bt-ms
 button.bt-lead{border:0;background:none;padding:0;cursor:pointer}
 /* Rows without the avatar start where the bubble beside it starts: 22px avatar + 8px gap. */
 .bt-astack[data-lead]>.bt-msg:not(:last-child)>.bt-msg-line,.bt-astack[data-lead] .bt-reacts{margin-left:30px}
-.bt-group-name{font-size:12px;line-height:16px;font-weight:500;margin-left:42px}
+.bt-group-name{font-size:12px;line-height:16px;font-weight:500;color:var(--bt-ink-2);margin-left:42px}
 .bt-group-name:has(>.bt-lead){display:flex;align-items:center;margin:0 0 2px;font-size:13px;line-height:22px;font-weight:600;color:var(--bt-ink)}
 .bt-group-name>.bt-lead{margin:0 8px 0 0}
 .bt-group-time,.bt-group-took{margin-left:6px;font-size:11px;line-height:16px;font-weight:400;color:var(--bt-ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}

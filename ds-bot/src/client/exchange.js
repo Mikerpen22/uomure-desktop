@@ -1,7 +1,7 @@
+// Modified for uomure: a Bot's name is in the text's ink; its creature carries who it is.
 import { createElement as h, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { inkText } from './inks.js'
 import { dayLabel } from './text.js'
-import { colorOf, BotMark } from './mark.js'
+import { BotMark } from './mark.js'
 import { Bubbles } from './cells.js'
 import { stripLongNote } from './fold.js'
 import { useEscape } from './overlay-hooks.js'
@@ -97,7 +97,7 @@ export function ExchangeDialog({ pair, paneLeft, roster, actions, useWork }) {
                 return h(Fragment, { key: entry.id },
                   showDay ? h('time', { className: 'bt-time' }, dayLabel(entry.time)) : null,
                   h('div', { className: 'bt-group-msg' },
-                    h('span', { className: 'bt-group-name', style: flat ? undefined : { color: inkText(colorOf(bot)) } },
+                    h('span', { className: 'bt-group-name' },
                       flat ? lead : null,
                       bot.name,
                       entry.workRef ? h('span', { className: 'bt-tag', style: { marginLeft: '6px' } }, `#${entry.workRef}`) : null,

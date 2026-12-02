@@ -1,6 +1,6 @@
+// Modified for uomure: a task owner's name is in the text's ink; its creature carries who it is.
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
-import { BotAvatar, BotMark, colorOf } from './mark.js'
-import { inkText } from './inks.js'
+import { BotAvatar, BotMark } from './mark.js'
 import { CheckIcon, ChevronDownIcon } from './icons.js'
 import { useEscape } from './overlay-hooks.js'
 import { SPRING_SHAPE, SPRING_TAP, spring, useMorph } from './motion.js'
@@ -138,7 +138,7 @@ function TaskRow({ task, working }) {
       task.bot ? h(BotAvatar, { bot: task.bot, size: 20, state: live ? 'working' : 'idle' }) : null,
       returned ? h('span', { className: 'bt-goal-tdone', 'aria-hidden': true }, h(CheckIcon)) : null),
     h('span', { className: 'bt-goal-ttext' },
-      h('span', { className: 'bt-goal-tname', style: task.bot ? { color: inkText(colorOf(task.bot)) } : undefined }, task.bot?.name ?? t('a Bot')),
+      h('span', { className: 'bt-goal-tname' }, task.bot?.name ?? t('a Bot')),
       ' ', task.task))
 }
 

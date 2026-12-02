@@ -2,8 +2,7 @@
 // Host puts the summary, the amount and why it was held on separate lines of the reason.
 // English until uomure's interface is localized (M5).
 import { createElement as h, useState } from 'react'
-import { BotMark, colorOf } from './mark.js'
-import { inkText } from './inks.js'
+import { BotMark } from './mark.js'
 import { Elapsed } from './cells.js'
 import { resolveApprovalReason } from './approval-helpers.js'
 
@@ -25,7 +24,7 @@ export function UomureCommitCard({ approval, bot, actions, readOnly = false }) {
   return h('div', { className: 'bt-mw-card', role: 'group', 'aria-label': title },
     h('div', { className: 'bt-mw-head' },
       h(BotMark, { bot, size: 18, state: 'alert' }),
-      h('span', { className: 'bt-mw-who', style: { color: inkText(colorOf(bot)) } }, title),
+      h('span', { className: 'bt-mw-who' }, title),
       typeof approval.at === 'number' ? h(Elapsed, { at: approval.at, className: 'bt-mw-time' }) : null),
     h('div', { className: 'bt-mw-text' }, summary),
     amount ? h('div', { className: 'bt-mw-tool' }, amount) : null,

@@ -34968,7 +34968,7 @@ body:not([data-bt-layout=flat]) .bt-group-msg[data-chain-next]>.bt-astack>.bt-ms
 button.bt-lead{border:0;background:none;padding:0;cursor:pointer}
 /* Rows without the avatar start where the bubble beside it starts: 22px avatar + 8px gap. */
 .bt-astack[data-lead]>.bt-msg:not(:last-child)>.bt-msg-line,.bt-astack[data-lead] .bt-reacts{margin-left:30px}
-.bt-group-name{font-size:12px;line-height:16px;font-weight:500;margin-left:42px}
+.bt-group-name{font-size:12px;line-height:16px;font-weight:500;color:var(--bt-ink-2);margin-left:42px}
 .bt-group-name:has(>.bt-lead){display:flex;align-items:center;margin:0 0 2px;font-size:13px;line-height:22px;font-weight:600;color:var(--bt-ink)}
 .bt-group-name>.bt-lead{margin:0 8px 0 0}
 .bt-group-time,.bt-group-took{margin-left:6px;font-size:11px;line-height:16px;font-weight:400;color:var(--bt-ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -38398,7 +38398,7 @@ function TaskRow({ task, working }) {
     (0, import_react7.createElement)(
       "span",
       { className: "bt-goal-ttext" },
-      (0, import_react7.createElement)("span", { className: "bt-goal-tname", style: task.bot ? { color: inkText(colorOf(task.bot)) } : void 0 }, task.bot?.name ?? t("a Bot")),
+      (0, import_react7.createElement)("span", { className: "bt-goal-tname" }, task.bot?.name ?? t("a Bot")),
       " ",
       task.task
     )
@@ -52596,7 +52596,7 @@ function GroupMessage({ bot, text, texts: texts2 = [text], files = [], openFile,
     { ref, className: "bt-group-msg", "data-bot-id": safeBot.id, ...messageAnchor(anchorSessionId, turn, "response", messageId) },
     (0, import_react44.createElement)(
       "span",
-      { className: "bt-group-name", style: flat ? void 0 : { color: inkText(colorOf(safeBot)) } },
+      { className: "bt-group-name" },
       flat ? lead : null,
       safeBot.name,
       room2?.admin === safeBot.id ? (0, import_react44.createElement)("span", { className: "bt-group-role" }, t("Admin")) : null,
@@ -54408,7 +54408,7 @@ function UomureCommitCard({ approval, bot, actions, readOnly = false }) {
       "div",
       { className: "bt-mw-head" },
       (0, import_react46.createElement)(BotMark, { bot, size: 18, state: "alert" }),
-      (0, import_react46.createElement)("span", { className: "bt-mw-who", style: { color: inkText(colorOf(bot)) } }, title),
+      (0, import_react46.createElement)("span", { className: "bt-mw-who" }, title),
       typeof approval.at === "number" ? (0, import_react46.createElement)(Elapsed, { at: approval.at, className: "bt-mw-time" }) : null
     ),
     (0, import_react46.createElement)("div", { className: "bt-mw-text" }, summary),
@@ -54555,7 +54555,7 @@ var cardHead = (bot, at2, label) => (0, import_react47.createElement)(
   "div",
   { className: "bt-mw-head" },
   (0, import_react47.createElement)(BotMark, { bot, size: 18, state: "alert" }),
-  (0, import_react47.createElement)("span", { className: "bt-mw-who", style: { color: inkText(colorOf(bot)) } }, bot.name),
+  (0, import_react47.createElement)("span", { className: "bt-mw-who" }, bot.name),
   label ? (0, import_react47.createElement)("span", { className: "bt-mw-tool" }, label) : null,
   typeof at2 === "number" ? (0, import_react47.createElement)(Elapsed, { at: at2, className: "bt-mw-time" }) : null
 );
@@ -54753,7 +54753,7 @@ var MEMBER_CSS = `
 .bt-member-cards{display:flex;flex-direction:column;gap:6px;padding:2px 8px 8px 50px}
 .bt-mw-card{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:12px;background:var(--bt-hover);font-size:12px;line-height:17px;color:var(--bt-ink-2);animation:bt-rise .2s ease-out backwards}
 .bt-mw-head{display:flex;align-items:center;gap:6px;min-width:0}
-.bt-mw-who{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt-mw-who{font-weight:600;color:var(--bt-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt-mw-time{flex:none;margin-left:auto;font-size:11px;line-height:16px;color:var(--bt-ink-3);font-variant-numeric:tabular-nums}
 .bt-mw-tool{font-weight:600;color:var(--bt-ink)}
 .bt-mw-text{color:var(--bt-ink);overflow-wrap:anywhere}
@@ -72148,6 +72148,7 @@ var SHORTCUTS_PAGE_CSS = `
 var import_react83 = require("react");
 var HEAT_WEEKS = 53;
 var TOP_SERIES = 7;
+var BOT_SHADES = [100, 62, 84, 48, 72, 40, 56];
 var RING_R = 42;
 var RING = 2 * Math.PI * RING_R;
 var rangeLabel = (id) => ({ "24h": t("24 hours"), "7d": t("7 days"), "30d": t("30 days"), "12w": t("12 weeks"), "12m": t("12 months") })[id];
@@ -72262,8 +72263,7 @@ function ownerFace(owner, roster) {
       kind: "bot",
       name,
       sub: owner.deleted ? t("Deleted") : role.toLowerCase() === name.toLowerCase() ? "" : role,
-      paint: paintCss(colorOf(bot)),
-      stops: GRADIENTS[colorOf(bot)],
+      paint: "var(--bt-ink)",
       glyph: (size) => (0, import_react83.createElement)(BotAvatar, { bot, size, badge: false, live: false })
     };
   }
@@ -72973,7 +72973,7 @@ function UsagePage({ roster, actions, focusId }) {
     } else {
       if (by === "bot") {
         const bots = ranked2(all2.owners).filter(([at2]) => isBot2(at2));
-        series2 = bots.slice(0, TOP_SERIES).map(([at2]) => ({ key: `o${at2}`, name: faces2[at2].name, paint: faces2[at2].paint, pick: { kind: "owner", key: view.owners[at2].key } }));
+        series2 = bots.slice(0, TOP_SERIES).map(([at2], rank) => ({ key: `o${at2}`, name: faces2[at2].name, paint: `color-mix(in srgb, var(--bt-ink) ${BOT_SHADES[rank]}%, var(--bt-card))`, pick: { kind: "owner", key: view.owners[at2].key } }));
         if (bots.length > TOP_SERIES) series2.push({ key: "more", name: t("More Bots"), paint: "var(--bt-us-more)" });
         if (ranked2(all2.owners).some(([at2]) => !isBot2(at2))) series2.push({ key: "rest", name: t("Other"), paint: "var(--bt-us-rest)" });
       } else {
@@ -79799,7 +79799,7 @@ function ExchangeDialog({ pair, paneLeft, roster, actions, useWork }) {
                 { className: "bt-group-msg" },
                 (0, import_react98.createElement)(
                   "span",
-                  { className: "bt-group-name", style: flat ? void 0 : { color: inkText(colorOf(bot)) } },
+                  { className: "bt-group-name" },
                   flat ? lead : null,
                   bot.name,
                   entry.workRef ? (0, import_react98.createElement)("span", { className: "bt-tag", style: { marginLeft: "6px" } }, `#${entry.workRef}`) : null,
@@ -81089,7 +81089,7 @@ function SavedInput({ value, label, placeholder, type = "text", style, disabled,
     }
   });
 }
-function UomurePanel({ room: room2, readOnly = false }) {
+function UomurePanel({ room: room2, roster, readOnly = false }) {
   const [view, setView] = (0, import_react102.useState)(null);
   const [error, setError] = (0, import_react102.useState)("");
   const [lensOf, setLensOf] = (0, import_react102.useState)(null);
@@ -81141,6 +81141,7 @@ function UomurePanel({ room: room2, readOnly = false }) {
       (0, import_react102.createElement)(
         "div",
         { key: bot.id, className: "bt-kv", style: { alignItems: "center", marginTop: 6 } },
+        (0, import_react102.createElement)(BotMark, { bot: roster?.byId?.[bot.id] ?? bot, size: 20 }),
         (0, import_react102.createElement)("button", { type: "button", style: NAME, "aria-expanded": lensOf === bot.id, title: `What ${bot.name} read`, onClick: () => setLensOf(lensOf === bot.id ? null : bot.id) }, bot.name),
         (0, import_react102.createElement)(SavedInput, { value: bot.role, label: `${bot.name}'s role`, placeholder: "No role", style: ROLE_WIDTH, disabled: readOnly, onSave: (role) => send("uomure-limits", { botId: bot.id, role }) }),
         (0, import_react102.createElement)(SavedInput, {
@@ -81393,7 +81394,7 @@ function GroupOverview({ room: room2, roster, actions, usage, useWork, useComput
         actions
       })))
     ),
-    (0, import_react103.createElement)(UomurePanel, { key: "uomure", room: room2, readOnly: Boolean(roster.readOnly) }),
+    (0, import_react103.createElement)(UomurePanel, { key: "uomure", room: room2, roster, readOnly: Boolean(roster.readOnly) }),
     (0, import_react103.createElement)("div", { key: "tasks" }, (0, import_react103.createElement)(TaskBoard, { room: room2, roster, actions })),
     (0, import_react103.createElement)(
       "div",

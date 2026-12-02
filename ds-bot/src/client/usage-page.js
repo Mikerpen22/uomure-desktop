@@ -1,6 +1,7 @@
+// Modified for uomure: Bots are drawn in one ink, not in their stored colors.
 import { createElement as h, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { colorOf, MAIN_LOOK } from './characters.js'
-import { GRADIENTS, INKS, isHex, paintCss } from './inks.js'
+import { MAIN_LOOK } from './characters.js'
+import { INKS, isHex } from './inks.js'
 import { BotAvatar, BotMark, RoomAvatar } from './mark.js'
 import { FishLogo } from './dsh-primitives.js'
 import { CalendarIcon, ChatsIcon, ChevronLeftIcon, ChevronRightIcon, PaletteIcon } from './icons.js'
@@ -22,6 +23,10 @@ import { DelayedLoading } from './delayed-loading.js'
 
 const HEAT_WEEKS = 53
 const TOP_SERIES = 7
+// Bots stack in one ink at fixed strengths by rank, not in their stored colors: a creature
+// already says who a Bot is, and color in uomure means status. Neighbours alternate light and
+// dark so adjacent segments stay apart.
+const BOT_SHADES = [100, 62, 84, 48, 72, 40, 56]
 const RING_R = 42
 const RING = 2 * Math.PI * RING_R
 
@@ -144,7 +149,7 @@ function ownerFace(owner, roster) {
     const role = bot.role?.trim() ?? ''
     return {
       kind: 'bot', name, sub: owner.deleted ? t('Deleted') : role.toLowerCase() === name.toLowerCase() ? '' : role,
-      paint: paintCss(colorOf(bot)), stops: GRADIENTS[colorOf(bot)], glyph: size => h(BotAvatar, { bot, size, badge: false, live: false }),
+      paint: 'var(--bt-ink)', glyph: size => h(BotAvatar, { bot, size, badge: false, live: false }),
     }
   }
   if (owner.kind === 'room') {
@@ -757,7 +762,7 @@ export function UsagePage({ roster, actions, focusId }) {
     } else {
       if (by === 'bot') {
         const bots = ranked(all.owners).filter(([at]) => isBot(at))
-        series = bots.slice(0, TOP_SERIES).map(([at]) => ({ key: `o${at}`, name: faces[at].name, paint: faces[at].paint, pick: { kind: 'owner', key: view.owners[at].key } }))
+        series = bots.slice(0, TOP_SERIES).map(([at], rank) => ({ key: `o${at}`, name: faces[at].name, paint: `color-mix(in srgb, var(--bt-ink) ${BOT_SHADES[rank]}%, var(--bt-card))`, pick: { kind: 'owner', key: view.owners[at].key } }))
         if (bots.length > TOP_SERIES) series.push({ key: 'more', name: t('More Bots'), paint: 'var(--bt-us-more)' })
         if (ranked(all.owners).some(([at]) => !isBot(at))) series.push({ key: 'rest', name: t('Other'), paint: 'var(--bt-us-rest)' })
       } else {

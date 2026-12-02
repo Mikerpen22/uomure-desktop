@@ -1,7 +1,7 @@
-// Modified for uomure: a commit the uomure gate held gets its own approval card.
+// Modified for uomure: a commit the uomure gate held gets its own approval card; a Bot's name
+// is in the text's ink.
 import { createElement as h, Fragment, useLayoutEffect, useRef, useState } from 'react'
-import { BotMark, colorOf, toolState } from './mark.js'
-import { inkText } from './inks.js'
+import { BotMark, toolState } from './mark.js'
 import { ChevronDownIcon } from './icons.js'
 import { Elapsed, Shimmer, workPhrase } from './cells.js'
 import { SPRING_SHAPE, SPRING_TAP, spring, useLinger } from './motion.js'
@@ -162,7 +162,7 @@ const stateLine = (className, at, ...what) => h('span', { className },
 
 const cardHead = (bot, at, label) => h('div', { className: 'bt-mw-head' },
   h(BotMark, { bot, size: 18, state: 'alert' }),
-  h('span', { className: 'bt-mw-who', style: { color: inkText(colorOf(bot)) } }, bot.name),
+  h('span', { className: 'bt-mw-who' }, bot.name),
   label ? h('span', { className: 'bt-mw-tool' }, label) : null,
   typeof at === 'number' ? h(Elapsed, { at, className: 'bt-mw-time' }) : null)
 
@@ -359,7 +359,7 @@ export const MEMBER_CSS = `
 .bt-member-cards{display:flex;flex-direction:column;gap:6px;padding:2px 8px 8px 50px}
 .bt-mw-card{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:12px;background:var(--bt-hover);font-size:12px;line-height:17px;color:var(--bt-ink-2);animation:bt-rise .2s ease-out backwards}
 .bt-mw-head{display:flex;align-items:center;gap:6px;min-width:0}
-.bt-mw-who{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt-mw-who{font-weight:600;color:var(--bt-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt-mw-time{flex:none;margin-left:auto;font-size:11px;line-height:16px;color:var(--bt-ink-3);font-variant-numeric:tabular-nums}
 .bt-mw-tool{font-weight:600;color:var(--bt-ink)}
 .bt-mw-text{color:var(--bt-ink);overflow-wrap:anywhere}

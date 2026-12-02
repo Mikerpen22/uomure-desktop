@@ -328,6 +328,33 @@ Every Bot is drawn as a creature of uomure's hand-inked ink + wash cast instead 
 | `app/test/engine-settings.test.mjs` | The core bundle's mark is Chief's fish (`data-shape` `uo`). |
 | `ds-bot/test/cast.test.js` | New: the shape id table is total and deterministic and the whale is Chief's fish, every creature's art is complete, seedOf matches the engine's, titles and names pick their creatures, and stored looks are kept. |
 
+## Monochrome names
+
+A creature says who a Bot is, and in uomure color only means something (the accent for what can be pressed, green, amber and red for status). So a Bot's name is drawn in the ink of the text around it, never in its stored color, which stays saved unchanged. The uomure panel shows each member's creature.
+
+### Hooks into DS Bot
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/client/cells.js`, `exchange.js`, `styles.js` | A group sender's name above its message is in the secondary ink (`--bt-ink-2`), like the time beside it. |
+| `ds-bot/src/client/bot-tasks.js`, `member-status.js` | The owner of a background task and the Bot on a member's status or approval card are in the primary ink, like the tool name beside them. |
+| `ds-bot/src/client/goal.js` | A goal task's owner is in the ink of the sentence it starts. |
+| `ds-bot/src/client/usage-page.js` | A Bot's bars, ring, heat map and row are in the ink. In the By Bot chart, whose stacked segments need telling apart, the Bots take a fixed ramp of ink strengths by rank (`BOT_SHADES`), alternating light and dark; the legend and the tooltip name them. Models keep their colors, which the user picks. |
+| `ds-bot/src/client/details-drawer.js` | Passes the roster to the uomure panel (one prop). |
+| `ds-bot/client.js` | Rebuilt from `ds-bot/src/client` (`npm run build`); generated. |
+
+### Added for uomure
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/client/uomure-commit-card.js` | The Bot asking to commit is in the primary ink. |
+| `ds-bot/src/client/uomure-panel.js` | Each member row starts with the member's creature. |
+| `ds-bot/test/bot-name-ink.test.js` | New: a tool approval card and a held commit card name their Bot without the Bot's color. |
+
+### Dark sidebar
+
+The sidebar in dark mode needed no change: on macOS it is transparent over the window's vibrancy, which follows the app's theme. A page screenshot taken over the debugging port does not include the vibrancy, so the sidebar can look light grey there, and so can a dark theme forced by emulating `prefers-color-scheme` while macOS is light. The window itself is dark with the details drawer open or closed; this code is DS Bot's, unchanged.
+
 ## Files added by uomure
 
 | File | Purpose |

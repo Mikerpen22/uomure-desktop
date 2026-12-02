@@ -1,7 +1,7 @@
+// Modified for uomure: a task owner's name is in the text's ink; its creature carries who it is.
 import { createElement as h, Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MarkdownText } from './dsh-primitives.js'
-import { BotMark, colorOf } from './mark.js'
-import { inkText } from './inks.js'
+import { BotMark } from './mark.js'
 import { Elapsed } from './cells.js'
 import { ArrowUpIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from './icons.js'
 import { SPRING_TAP, spring, useMorph } from './motion.js'
@@ -315,7 +315,7 @@ export function TaskIslandPanel({ bot, room, roster, approvals = [], focusTaskId
         h('div', { className: 'bt-btask-head' },
           h('div', { className: 'bt-btask-meta' },
             h('span', { className: 'bt-task-dot bt-btask-dot', 'data-status': statusKey, 'aria-hidden': true }),
-            room !== undefined && ownerBot ? h('span', { className: 'bt-btask-who', style: { color: inkText(colorOf(ownerBot)) } }, ownerBot.name) : null,
+            room !== undefined && ownerBot ? h('span', { className: 'bt-btask-who' }, ownerBot.name) : null,
             h('span', { className: 'bt-btask-status', 'data-status': statusKey }, taskStatusLabel(statusKey)),
             task && taskActive && typeof task.startedAt === 'number'
               ? h(Elapsed, { at: task.startedAt, className: 'bt-btask-time' })
@@ -732,7 +732,7 @@ export const TASKS_CSS = `
 .bt-btask-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
 .bt-btask-meta{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px;line-height:16px;color:var(--bt-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt-btask-dot{width:6px;height:6px;box-shadow:none!important}
-.bt-btask-who{font-weight:600}
+.bt-btask-who{font-weight:600;color:var(--bt-ink)}
 .bt-btask-status{font-weight:500}
 .bt-btask-status[data-status=running]{color:var(--bt-accent)}
 .bt-btask-status[data-status=waiting_approval]{color:var(--bt-warn)}
