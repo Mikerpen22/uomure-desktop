@@ -144,5 +144,6 @@ test('admin endpoints answer only the Host owner, and every change is in the aud
   assert.deepEqual(lines.map(line => JSON.parse(line).action), [
     'team-on', 'person-add', 'person-add', 'channel-join', 'token-mint', 'sign-in', 'token-mint', 'sign-in', 'token-revoke', 'person-edit',
   ])
-  assert.ok(!lines.join('\n').includes(minted.token.split('_').at(-1)), 'no secret in the audit log')
+  // The secret is everything after `uom_<id>_`: it may hold `_` itself.
+  assert.ok(!lines.join('\n').includes(minted.token.slice('uom_00000000_'.length)), 'no secret in the audit log')
 })
