@@ -520,6 +520,66 @@ The start window draws a school of forty ink fish round Chief in place of DS Bot
 | `app/test/window-bounds.test.mjs` | The fake start windows can show, since the hand-off now outlasts the paint wait. |
 | `ds-bot/test/app-ready.test.js` | The report names the teammates' creatures; the hand-off adds no bounce. |
 
+## Ink, the approved style through the app
+
+The team window, the tray and the notifications follow uomure's approved ink style. Every icon is drawn in the avatar engine's hand at one stroke weight. The tray's fish wears Chief's eyes for the whole team. A department is its creature wherever it is named, and a role is a word. An empty, loading or failed view is a creature's eyes and a line, and Chief leads every toast. No mark is drawn below 16 px. Motion is eased, never a spring that overshoots.
+
+### Hooks into DS Bot
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/client/icons.js` | Every icon comes from the ink set (`ink-icon-art.js`) at the size it had; `inkIcon` and `inkSvg` draw one by name. |
+| `ds-bot/src/client/browser-pane.js`, `connectors.js`, `cookie-import-ui.js`, `feedback.js`, `header.js`, `inbox.js`, `model-menu.js`, `permission-picker.js`, `plugins-page.js`, `queue-dock.js`, `reload-recovery.js`, `secret-card.js` | Inline glyphs are ink icons. |
+| `app/ui/src/classic-controls.js`, `file-preview.js`, `right-panel.js` | Inline glyphs are ink icons. |
+| `app/scripts/icon.mjs` | Draws a tray mark per team state on every platform; the macOS template is 24 × 16 pt so the fish's eye reads in the menu bar. |
+| `app/scripts/fish-svg.mjs` | Also writes the small fish with working eyes (glancing back toward the tail) and with waiting eyes. |
+| `app/src/tray.mjs` | `TRAY_STATES`, `trayFilesOf` (a state's mark per platform) and `setImage`. |
+| `app/src/shell.mjs` | `setTrayState` swaps the tray's mark when the team's state changes. |
+| `app/src/main.mjs` | `ds-bot:team-state` sets the tray's state once it is checked; a notification takes its image through `noticeIcon`. |
+| `app/src/preload.cjs` | `setTeamState()`; `notify()` passes on the teammate's image. |
+| `app/src/notifications.mjs` | `noticeIcon` accepts only a PNG data URL the page drew, up to 256 kB; a notification shows it as its image. |
+| `ds-bot/src/client/notify.js` | `teamStateOf` (a pending row wins, then a running one, else idle) and `noticeCast` (the Bot, or a group's admin, with eyes for a question or a finished reply). |
+| `ds-bot/src/client/notifications.js` | Reports the team's state to the tray, and draws the speaking teammate as a 128 px PNG for its notification. |
+| `ds-bot/src/client/cast.js` | `departmentCreature` and `CAST_FLOOR` (16 px). |
+| `ds-bot/src/client/mark.js` | `DepartmentMark` (nothing below 16 px) and `ChiefMark` (hook-free, for error fallbacks). A group avatar too small for two 16 px faces shows its lead creature. |
+| `ds-bot/src/client/uomure-audience.js` | The department selector, its trigger and a message's lock draw each department's creature. |
+| `ds-bot/src/client/uomure-people.js` | A person's departments carry their creatures; Admin and Host owner are words in the hint line. |
+| `ds-bot/src/client/settings.js`, `sidebar.js`, `details-drawer.js`, `group-settings.js` | A role is a word in the secondary ink, not a tag. The sidebar's boot failure shows Chief's blocked eyes. |
+| `ds-bot/src/client/composer.js`, `bot-tasks.js` | The @ menu and the task list draw their Bots at 16 px. |
+| `ds-bot/src/client/styles.js` | `.bt-role`, `.bt-dept`, `.bt-dept-line`, `.bt-uscope` and `.bt-ink-state`; a group's admin is a word. |
+| `ds-bot/src/client/inbox.js` | An empty inbox is Chief's done eyes and a line on where approvals and questions land. |
+| `ds-bot/src/client/opening.js` | The cover's creature works while a conversation opens and is blocked when it cannot; Chief stands in for a group chat. |
+| `ds-bot/src/client/feedback.js` | Chief leads the toast: blocked eyes and Details for a failure, open eyes and no Details for a notice. The toast eases in without overshoot. |
+| `ds-bot/src/client/team-core/actions.js` | A reported error's toast is marked `failed`. |
+| `ds-bot/src/client/locales/zh.js`, `ja.js`, `ko.js`, `es.js`, `fr.js`, `de.js` | "Approvals and questions land here." |
+| `app/ui/src/app.js`, `app/ui/src/app.css` | The connection banner carries Chief's eyes instead of a dot; setting up the Main Bot is Chief at work. |
+| `app/ui/src/error-boundary.js` | A failed view leads with Chief's blocked eyes instead of a red dot. |
+| `app/assets/trayTemplate.png`, `trayTemplate@2x.png` | Regenerated at 24 × 16 pt. |
+| `ds-bot/client.js` | Rebuilt from `ds-bot/src/client` (`npm run build`); generated. |
+
+### Added for uomure
+
+| File | Purpose |
+| :--- | :--- |
+| `app/scripts/ink-icons.mjs` | Writes `ink-icon-art.js` from the avatar engine's folder, given as an argument: the engine's icons, the design kit's extra set, and the client's earlier glyphs redrawn with the engine's construction. |
+| `ds-bot/src/client/ink-icon-art.js` | Every icon the team window draws, as inked strokes and dots on a 24 box; generated. |
+| `ds-bot/src/client/ink-state.js` | `InkState`: a creature with the eyes of a state, a line, at most one line on what to do, and at most one action. |
+| `app/assets/fish-small-working.svg`, `fish-small-waiting.svg`, `tray-working.*`, `tray-waiting.*`, `trayTemplate-working*.png`, `trayTemplate-waiting*.png` | The tray's marks for a working team and for one that waits on you. |
+
+### Tests
+
+| File | Change |
+| :--- | :--- |
+| `app/test/tray.test.mjs` | The mark follows the team's state; every platform has a mark for every state. |
+| `app/test/shell.test.mjs` | The tray's fish follows the team's state. |
+| `app/test/notifications.test.mjs` | The speaking teammate is the image, and only a PNG data URL the page drew gets through. |
+| `ds-bot/test/notify.test.js` | The tray's state from the rows; who leads a notification and with what eyes. |
+| `ds-bot/test/bot-mark.test.js` | A department is its creature and nothing below 16 px; a small group avatar is its lead creature. |
+| `ds-bot/test/uomure-departments.test.js` | New: a lock names its departments, each beside its creature. |
+| `ds-bot/test/ink-state.test.js` | New: a state view leads with Chief's eyes; a toast's eyes and Details follow whether it reports a failure. |
+| `ds-bot/test/side-panel.test.js`, `frontend-audit-regressions.test.js` | The plus and the key icon are drawn in the ink set. |
+| `app/test/team-browser.test.mjs` | The stub for `mark.js` also stands in `BotMark` and `ChiefMark`. |
+
 ## Files added by uomure
 
 | File | Purpose |
