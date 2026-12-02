@@ -29828,13 +29828,13 @@ var RoomAvatar = memo(function RoomAvatar2({ room: room2, roster, size = 36, row
   const face = row ? clusterFace(size) : Math.round(size * 2 / 3);
   const step = row ? Math.round(face * 0.75) : size - face;
   const ring = face * 0.46 + face / 16;
-  const hole = `radial-gradient(circle at ${step + face / 2}px ${face / 2}px,transparent ${ring}px,#000 ${ring + 0.5}px)`;
+  const hole = `radial-gradient(circle at ${face / 2 - step}px ${face / 2}px,transparent ${ring}px,#000 ${ring + 0.5}px)`;
   return (0, import_react.createElement)(
     "span",
     { className: "bt-cluster", style: row ? { height: size } : { width: size, height: size } },
     shown.map((bot, index) => {
       const style = { width: face, height: face, marginLeft: index === 0 ? 0 : step - face };
-      if (index < shown.length - 1) Object.assign(style, { WebkitMaskImage: hole, maskImage: hole });
+      if (index > 0) Object.assign(style, { WebkitMaskImage: hole, maskImage: hole });
       return (0, import_react.createElement)("span", { key: bot?.id ?? "you", style }, bot ? (0, import_react.createElement)(BotMark, { bot, size: face }) : (0, import_react.createElement)("span", { className: "bt-cluster-you", style: { width: face * 0.92, height: face * 0.92, margin: face * 0.04 } }));
     }),
     row && people.length > shown.length ? (0, import_react.createElement)("span", { className: "bt-cluster-more", style: { fontSize: Math.max(10, Math.round(face * 0.46)) } }, `+${people.length - shown.length}`) : null
@@ -54330,7 +54330,7 @@ function ActivityIndicator({ sessionId, away = false, useRoster, useSessionStatu
     (0, import_react45.createElement)(
       "span",
       { className: "bt-typing-mark", "aria-hidden": true },
-      bot ? (0, import_react45.createElement)(BotMark, { bot, size: 28, state: markState.current, live: true, pokeable: true }) : (0, import_react45.createElement)(RoomAvatar, { room: room2, roster, size: 28, row: true })
+      bot ? (0, import_react45.createElement)(BotMark, { bot, size: 28, state: markState.current, live: true, pokeable: true }) : (0, import_react45.createElement)(RoomAvatar, { room: room2, roster, size: 28 })
     ),
     (0, import_react45.createElement)("span", { className: "bt-typing-text", "aria-hidden": true }, ...textContent)
   ), host);

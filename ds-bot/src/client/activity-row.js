@@ -1,4 +1,3 @@
-// Modified for uomure: the thinking row shows a group's avatar as a row.
 import { createElement as h, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BotMark, RoomAvatar } from './mark.js'
@@ -305,6 +304,6 @@ export function ActivityIndicator({ sessionId, away = false, useRoster, useSessi
     'data-exiting': exiting ? '' : undefined,
   },
     h('span', { className: 'bt-typing-mark', 'aria-hidden': true },
-      bot ? h(BotMark, { bot, size: 28, state: markState.current, live: true, pokeable: true }) : h(RoomAvatar, { room, roster, size: 28, row: true })),
+      bot ? h(BotMark, { bot, size: 28, state: markState.current, live: true, pokeable: true }) : h(RoomAvatar, { room, roster, size: 28 })),
     h('span', { className: 'bt-typing-text', 'aria-hidden': true }, ...textContent)), host)
 }

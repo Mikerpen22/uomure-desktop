@@ -71,6 +71,9 @@ test('a group avatar fits its size square with at most two overlapping character
     assert.deepEqual(faces.map(face => face.props.key), ['a', 'b'])
     const [first, second] = faces.map(face => face.props.style)
     assert.equal(first.width + second.marginLeft + second.width, size)
+    // The leading face stays whole: the second cuts its ring around the first face's centre.
+    assert.equal(first.maskImage, undefined)
+    assert.match(second.maskImage, new RegExp(`circle at ${first.width / 2 - (first.width + second.marginLeft)}px `))
   }
   // A group with one Bot left shows it beside the user.
   assert.deepEqual(RoomAvatar({ room: { id: 'r', members: ['a'] }, roster }).children.filter(Boolean).map(face => face.props.key), ['a', 'you'])
@@ -91,9 +94,9 @@ test('a group avatar row lines up to three characters and a count of the rest', 
   assert.deepEqual({ ...five.node.props.style }, { height: 36 })
   assert.deepEqual(five.faces.map(face => face.props.key), ['a', 'b', 'c'])
   assert.equal(five.count, '+2')
-  // Each face overlaps the one before it and cuts a ring for the next, so the last one is whole.
+  // Each face overlaps the one before it and cuts a ring around it, so the first one is whole.
   assert.deepEqual(five.faces.map(face => face.props.style.marginLeft < 0), [false, true, true])
-  assert.deepEqual(five.faces.map(face => Boolean(face.props.style.maskImage)), [true, true, false])
+  assert.deepEqual(five.faces.map(face => Boolean(face.props.style.maskImage)), [false, true, true])
   // A face keeps two thirds of a large frame, so the row stays short.
   assert.equal(row(ids, { size: 64 }).faces[0].props.style.width, 43)
 

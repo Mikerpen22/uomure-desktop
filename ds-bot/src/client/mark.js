@@ -284,13 +284,14 @@ export const RoomAvatar = memo(function RoomAvatar({ room, roster, size = 36, ro
   const shown = people.slice(0, row ? ROW_SEATS : FIT_SEATS)
   const face = row ? clusterFace(size) : Math.round(size * 2 / 3)
   const step = row ? Math.round(face * 0.75) : size - face
-  // Each face cuts a ring around the next one out of itself, so the row reads on any background.
+  // Each face after the first cuts a ring around the one before it out of itself, so the leading
+  // face, usually the admin, stays whole and the overlap reads on any background.
   const ring = face * 0.46 + face / 16
-  const hole = `radial-gradient(circle at ${step + face / 2}px ${face / 2}px,transparent ${ring}px,#000 ${ring + 0.5}px)`
+  const hole = `radial-gradient(circle at ${face / 2 - step}px ${face / 2}px,transparent ${ring}px,#000 ${ring + 0.5}px)`
   return h('span', { className: 'bt-cluster', style: row ? { height: size } : { width: size, height: size } },
     shown.map((bot, index) => {
       const style = { width: face, height: face, marginLeft: index === 0 ? 0 : step - face }
-      if (index < shown.length - 1) Object.assign(style, { WebkitMaskImage: hole, maskImage: hole })
+      if (index > 0) Object.assign(style, { WebkitMaskImage: hole, maskImage: hole })
       return h('span', { key: bot?.id ?? 'you', style }, bot
         ? h(BotMark, { bot, size: face })
         : h('span', { className: 'bt-cluster-you', style: { width: face * 0.92, height: face * 0.92, margin: face * 0.04 } }))
