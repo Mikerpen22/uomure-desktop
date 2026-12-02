@@ -1,3 +1,4 @@
+// Modified for uomure: inbox cards and reply rows round on the shared corner scale.
 // The inbox: one place for everything across Bots and group chats that waits on the
 // user. The host derives the list (src/host/inbox.js) and every surface reads it: the
 // sidebar trigger beside New…, this page, the sidebar's marks and the notifications.
@@ -443,7 +444,7 @@ export function InboxPane({ paneLeft, modal, roster, actions, useSessions, useWo
                     onClick: () => setWho(current => (current === id ? 'all' : id)),
                   },
                   sourceBot ? h(BotAvatar, { bot: sourceBot, size: 16, badge: false, live: false })
-                    : sourceRoom ? h(RoomAvatar, { room: sourceRoom, roster, size: 16 }) : null,
+                    : sourceRoom ? h(RoomAvatar, { room: sourceRoom, roster, size: 16, row: true }) : null,
                   h('span', null, nameOf(id)))
                 }))
             : null)),
@@ -518,7 +519,7 @@ export const INBOX_CSS = `
 .bt-ib-dot[data-group=suggest]{background:var(--bt-accent)}
 .bt-ib-sec-n{color:var(--bt-ink-3);font-weight:500;font-variant-numeric:tabular-nums}
 .bt-ib-list{display:flex;flex-direction:column;gap:10px}
-.bt-ib-row{border-radius:12px;background:var(--bt-card);border:1px solid var(--bt-line);box-sizing:border-box;transition:border-color .12s ease,opacity .16s ease}
+.bt-ib-row{border-radius:var(--bt-radius-card);background:var(--bt-card);border:1px solid var(--bt-line);box-sizing:border-box;transition:border-color .12s ease,opacity .16s ease}
 .bt-ib-row:hover:not([data-gone]){border-color:var(--bt-line-2)}
 .bt-ib-row[data-gone]{opacity:.52}
 .bt-ib-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:38px;padding:7px 12px 7px 14px;border-bottom:1px solid var(--bt-line);box-sizing:border-box}
@@ -544,7 +545,7 @@ export const INBOX_CSS = `
 .bt-ib-btn{flex:none;height:30px;padding:0 14px;font-size:13px;font-weight:500}
 .bt-ib-gone-summary{padding:10px 16px 12px;font-size:13px;line-height:18px;color:var(--bt-ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-ib-replies{display:flex;flex-direction:column;gap:4px}
-.bt-ib-reply-row{width:100%;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:transparent;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s ease}
+.bt-ib-reply-row{width:100%;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--bt-radius-field);background:transparent;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .12s ease}
 .bt-ib-reply-row:hover{background:var(--bt-hover)}
 .bt-ib-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .bt-ib-reply-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}

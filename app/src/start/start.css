@@ -5,6 +5,8 @@
 :root{color-scheme:light dark;--bt-main:#fcfcfc;--bt-card:#ffffff;--bt-ink:#141414;--bt-ink-2:rgba(20,20,20,0.6);--bt-line:rgba(20,20,20,0.08);--bt-line-2:rgba(20,20,20,0.15);--bt-hover:rgba(119,119,119,.09);--bt-accent:#4d6bfe;--bt-accent-ink:#ffffff;--bt-ink-deepseek:#4D6BFE;--bt-green:#00c972;--bt-danger:#e02135}
 @media (prefers-color-scheme:dark){:root{--bt-main:#141414;--bt-card:#1f1f1f;--bt-ink:#f2f2f2;--bt-ink-2:rgba(242,242,242,0.6);--bt-line:rgba(242,242,242,0.08);--bt-line-2:rgba(242,242,242,0.15);--bt-hover:rgba(160,160,160,.12);--bt-accent:#4d6bfe;--bt-accent-ink:#ffffff;--bt-ink-deepseek:#6A84FF}}
 /* /tokens */
+/* Added for uomure: the corners of ds-bot's shared scale (styles.js); this page loads none of its sheets. */
+:root{--bt-radius-field:12px;--bt-radius-card:16px}
 :root{--font:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--mono:ui-monospace,Consolas,monospace;--u:1.12px}
 /* springs */
 /* Generated from ds-bot/src/client/motion.js by scripts/start-assets.mjs; do not edit. */
@@ -185,7 +187,7 @@ html[data-sheet=none] .sheet{pointer-events:none}
 .dim{color:var(--bt-ink-2)}
 /* uomure's Join card */
 .join-form{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-.join-field{height:34px;box-sizing:border-box;padding:0 10px;border:1px solid var(--bt-line-2);border-radius:8px;background:var(--bt-card);color:var(--bt-ink);font:inherit;font-size:14px}
+.join-field{height:34px;box-sizing:border-box;padding:0 10px;border:1px solid var(--bt-line-2);border-radius:var(--bt-radius-field);background:var(--bt-card);color:var(--bt-ink);font:inherit;font-size:14px}
 .join-field:focus{outline:2px solid var(--bt-accent);outline-offset:1px}
 .join-field::placeholder{color:var(--bt-ink-2)}
 .ink{color:var(--bt-ink)}
@@ -214,14 +216,14 @@ html[data-sheet=none] .sheet{pointer-events:none}
 .extra-row{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
 .model-row{display:flex;gap:8px;align-items:baseline}
 .models{list-style:none}
-.models .btn{width:100%;justify-content:flex-start;border-radius:8px;background:none;height:30px;font-size:13px}
+.models .btn{width:100%;justify-content:flex-start;border-radius:var(--bt-radius-field);background:none;height:30px;font-size:13px}
 .models .btn:hover{background:var(--bt-hover)}
 .opts{display:flex;gap:20px;font-size:13px;line-height:18px}
 .opts label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .opts input{margin:0;width:14px;height:14px;accent-color:var(--bt-accent)}
 .bar{height:4px;border-radius:2px;background:var(--bt-hover);overflow:hidden}
 .bar-fill{display:block;height:100%;background:var(--bt-accent);transform-origin:0 50%;scale:0 1}
-.banner{border-radius:12px;background:var(--bt-hover);padding:12px 14px}
+.banner{border-radius:var(--bt-radius-card);background:var(--bt-hover);padding:12px 14px}
 .card-scroll>.banner{margin-top:10px}
 .banner+.card-actions{margin-top:10px}
 .banner-row{display:flex;align-items:center;gap:12px}
@@ -231,7 +233,7 @@ html[data-sheet=none] .sheet{pointer-events:none}
 .banner-down .bar{margin-top:6px}
 .banner-fail{display:flex;align-items:center;gap:8px}
 .banner-fail .danger{margin-right:auto}
-.log{margin-top:12px;border-radius:8px;background:var(--bt-hover);height:168px;overflow:auto;-webkit-user-select:text;user-select:text}
+.log{margin-top:12px;border-radius:var(--bt-radius-field);background:var(--bt-hover);height:168px;overflow:auto;-webkit-user-select:text;user-select:text}
 .log pre{margin:0;padding:10px 12px;font:13px/18px var(--mono);color:var(--bt-ink-2);white-space:pre-wrap;word-break:break-all}
 
 /* buttons: .bt-send (primary), .bt-soft, .bt-soft-sm and a text link, ui-standard 10.1 */
