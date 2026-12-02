@@ -1,6 +1,7 @@
 // Modified for uomure: every Bot's character is drawn as a creature of uomure's 2D ink + wash
 // cast (cast.js), whose eyes follow the mark's state; only photos keep the live layer. A group
-// avatar is a short overlapping row of up to three creatures and a count, not a 2×2 grid.
+// avatar is two overlapping creatures in its square, or a short row of up to three and a count,
+// not a 2×2 grid.
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { fnv1a, lookOf, shapeId, shapeOf } from './characters.js'
 import { LiveMark } from './avatar/live.js'
@@ -237,14 +238,17 @@ export const BotAvatar = memo(function BotAvatar({ bot, size, state = 'idle', ma
   && a.gaze === b.gaze
   && a.pokeable === b.pokeable, 'BotAvatar')
 
-// A group avatar lines up to three members' characters in a short overlapping row and counts the
-// rest, so each character stays readable at sidebar size, where a 2×2 grid shrank it to a quarter.
-const CLUSTER_SEATS = 3
-// A face fills the frame's height up to 24 px, then two thirds of it, so the row stays short.
+// A group avatar fits its size × size square by default, so it lines up with single Bots' marks:
+// two characters overlap so the pair spans the square. `row` lines up to three in a short
+// overlapping row and counts the rest, where nothing lines up beside it. Neither shrinks a
+// character to a quarter, as a 2×2 grid did.
+const FIT_SEATS = 2
+const ROW_SEATS = 3
+// In a row, a face fills the frame's height up to 24 px, then two thirds of it, so the row stays short.
 const clusterFace = size => Math.max(Math.min(size, 24), Math.round(size * 2 / 3))
 
 function sameRoomAvatar(a, b) {
-  if (a.size !== b.size || a.seats !== b.seats || a.room?.id !== b.room?.id || a.room?.avatar?.image !== b.room?.avatar?.image) return false
+  if (a.size !== b.size || a.row !== b.row || a.room?.id !== b.room?.id || a.room?.avatar?.image !== b.room?.avatar?.image) return false
   const am = a.room?.members ?? []
   const bm = b.room?.members ?? []
   const aById = a.roster?.byId
@@ -261,14 +265,14 @@ function sameRoomAvatar(a, b) {
     const bDone = bi >= bm.length
     if (aDone !== bDone) return false
     if (aDone) return true
-    if (visible < CLUSTER_SEATS && !sameBotLook(aBot, bBot)) return false
+    if (visible < (a.row ? ROW_SEATS : FIT_SEATS) && !sameBotLook(aBot, bBot)) return false
     visible += 1
     ai += 1
     bi += 1
   }
 }
 
-export const RoomAvatar = memo(function RoomAvatar({ room, roster, size = 36, seats = CLUSTER_SEATS }) {
+export const RoomAvatar = memo(function RoomAvatar({ room, roster, size = 36, row = false }) {
   const [broken, setBroken] = useState('')
   const image = room.avatar?.image
   if (image && image !== broken) return h('span', { className: 'bt-mark', style: { width: size, height: size }, 'aria-hidden': true },
@@ -277,13 +281,13 @@ export const RoomAvatar = memo(function RoomAvatar({ room, roster, size = 36, se
   // A group with one Bot left shows the user beside it.
   const people = members.length === 1 ? [members[0], null] : members
   if (people.length === 0) return h(BotMark, { size })
-  const shown = people.slice(0, seats)
-  const face = clusterFace(size)
-  const step = Math.round(face * 0.75)
+  const shown = people.slice(0, row ? ROW_SEATS : FIT_SEATS)
+  const face = row ? clusterFace(size) : Math.round(size * 2 / 3)
+  const step = row ? Math.round(face * 0.75) : size - face
   // Each face cuts a ring around the next one out of itself, so the row reads on any background.
   const ring = face * 0.46 + face / 16
   const hole = `radial-gradient(circle at ${step + face / 2}px ${face / 2}px,transparent ${ring}px,#000 ${ring + 0.5}px)`
-  return h('span', { className: 'bt-cluster', style: { height: size } },
+  return h('span', { className: 'bt-cluster', style: row ? { height: size } : { width: size, height: size } },
     shown.map((bot, index) => {
       const style = { width: face, height: face, marginLeft: index === 0 ? 0 : step - face }
       if (index < shown.length - 1) Object.assign(style, { WebkitMaskImage: hole, maskImage: hole })
@@ -291,5 +295,5 @@ export const RoomAvatar = memo(function RoomAvatar({ room, roster, size = 36, se
         ? h(BotMark, { bot, size: face })
         : h('span', { className: 'bt-cluster-you', style: { width: face * 0.92, height: face * 0.92, margin: face * 0.04 } }))
     }),
-    people.length > shown.length ? h('span', { className: 'bt-cluster-more', style: { fontSize: Math.max(10, Math.round(face * 0.46)) } }, `+${people.length - shown.length}`) : null)
+    row && people.length > shown.length ? h('span', { className: 'bt-cluster-more', style: { fontSize: Math.max(10, Math.round(face * 0.46)) } }, `+${people.length - shown.length}`) : null)
 }, sameRoomAvatar, 'RoomAvatar')

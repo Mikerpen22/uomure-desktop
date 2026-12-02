@@ -444,7 +444,7 @@ export function InboxPane({ paneLeft, modal, roster, actions, useSessions, useWo
                     onClick: () => setWho(current => (current === id ? 'all' : id)),
                   },
                   sourceBot ? h(BotAvatar, { bot: sourceBot, size: 16, badge: false, live: false })
-                    : sourceRoom ? h(RoomAvatar, { room: sourceRoom, roster, size: 16 }) : null,
+                    : sourceRoom ? h(RoomAvatar, { room: sourceRoom, roster, size: 16, row: true }) : null,
                   h('span', null, nameOf(id)))
                 }))
             : null)),

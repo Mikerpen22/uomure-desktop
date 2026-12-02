@@ -362,8 +362,8 @@ One spacing scale and one corner scale for every main surface, described in `doc
 | File | Change |
 | :--- | :--- |
 | `ds-bot/src/client/styles.js` | Defines the scale (`--bt-space-*`, `--bt-inset`, `--bt-radius-*`). Rows, tiles, bubbles, inputs, menus, popovers, settings, segmented controls and dialogs take their corners from it. The sidebar, the drawer and settings take their insets from it. Sidebar rows sit one inset from both edges whether or not the scrollbar shows. The group avatar is a row instead of a grid. |
-| `ds-bot/src/client/mark.js` | A group avatar is a short overlapping row of up to three characters and a count of the rest, not a 2×2 grid. |
-| `ds-bot/src/client/sidebar.js` | The collapsed rail shows a group's avatar at 36 px with two faces. |
+| `ds-bot/src/client/mark.js` | A group avatar is not a 2×2 grid. By default it fits its square with two overlapping characters; with `row` it is a short overlapping row of up to three characters and a count of the rest. |
+| `ds-bot/src/client/header.js`, `activity-row.js`, `cells.js`, `inbox.js`, `schedules.js`, `app/ui/src/session-chat.js` | The header pill, the thinking row, a group named inline in the chat, the inbox's filter pills and the scheduled-task headings show a group as a row. |
 | `ds-bot/src/client/feedback.js` | The toast takes the card corner. |
 | `ds-bot/src/client/member-status.js` | Member rows take the field corner. The approval card takes the card corner, and its padding comes from the scale. |
 | `ds-bot/src/client/user-message.js` | Your message bubble, files and images take the card corner, and a mention takes the pill. |
@@ -371,8 +371,8 @@ One spacing scale and one corner scale for every main surface, described in `doc
 | `ds-bot/src/client/model-menu.js` | The model picker's trigger takes the field corner. |
 | `app/ui/src/app.css` | The chat column and the composer sit one inset from both edges. A composer that grows to several lines keeps its corner. |
 | `app/src/start/start.css` | Repeats the field and card corners. Model buttons, the banner and the log take them. |
-| `ds-bot/test/bot-mark.test.js` | Adds a test of the group avatar row. |
-| `ds-bot/test/perf-client.test.js` | The avatar comparator test changes the third member, which is the last visible face. |
+| `ds-bot/test/bot-mark.test.js` | Adds tests of the group avatar's fitted square and its row. |
+| `ds-bot/test/perf-client.test.js` | The avatar comparator test covers both layouts: a fitted avatar shows two faces, a row three. |
 | `ds-bot/test/settings-redesign.test.js` | A settings card takes the card corner. |
 | `ds-bot/test/frontend-audit-regressions.test.js` | No longer lists `--bt-stack-size`, which belonged to the retired grid. |
 | `ds-bot/client.js` | Rebuilt from `ds-bot/src/client` (`npm run build`); generated. |

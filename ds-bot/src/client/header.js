@@ -1,3 +1,4 @@
+// Modified for uomure: the title pill shows a group's avatar as a row.
 import { createElement as h, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { currentPart, latestMemoryChange } from './text.js'
@@ -167,7 +168,7 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
     onClick: () => (away ? selectView('chat') : memoryNotice ? actions.openMemory(changed) : actions.toggleDetails(sessionId)),
   },
     bot ? h(BotAvatar, { bot, size: 24, state: botMarkState, badge: false })
-      : room ? h(RoomAvatar, { room, roster, size: 24 }) : null,
+      : room ? h(RoomAvatar, { room, roster, size: 24, row: true }) : null,
     goalShown
       ? h('span', { className: 'bt-pill-swap' },
         h('span', { className: 'bt-pill-goal' }, h('span', { className: 'bt-pill-ico', 'aria-hidden': true }, h(GoalIcon)), h('span', { className: 'bt-pill-title' }, view.title)),

@@ -775,7 +775,7 @@ const SessionEventRow = memo(function SessionEventRow({ row, selfId, roster, act
       const room = roster.roomsById?.[row.roomId]
       return h('div', { className: 'bt-event' },
         h('span', null, t('Replies from')),
-        room ? h('button', { type: 'button', onClick: () => actions.openSession(room.id) }, h(RoomAvatar, { room, roster, size: 16 }), room.name) : h('span', null, t('a group chat')))
+        room ? h('button', { type: 'button', onClick: () => actions.openSession(room.id) }, h(RoomAvatar, { room, roster, size: 16, row: true }), room.name) : h('span', null, t('a group chat')))
     }
     case 'request':
     case 'reply':

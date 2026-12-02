@@ -29786,10 +29786,11 @@ var BotAvatar = memo(function BotAvatar2({ bot, size, state = "idle", main, admi
     badgeKind === "main" ? (0, import_react.createElement)("span", { className: "bt-badge bt-badge-main", "aria-label": t("Main Bot"), role: "img" }, (0, import_react.createElement)(MainStar)) : null
   );
 }, (a, b2) => sameBotLook(a.bot, b2.bot) && a.size === b2.size && a.state === b2.state && a.main === b2.main && a.admin === b2.admin && a.badge === b2.badge && a.live === b2.live && a.gaze === b2.gaze && a.pokeable === b2.pokeable, "BotAvatar");
-var CLUSTER_SEATS = 3;
+var FIT_SEATS = 2;
+var ROW_SEATS = 3;
 var clusterFace = (size) => Math.max(Math.min(size, 24), Math.round(size * 2 / 3));
 function sameRoomAvatar(a, b2) {
-  if (a.size !== b2.size || a.seats !== b2.seats || a.room?.id !== b2.room?.id || a.room?.avatar?.image !== b2.room?.avatar?.image) return false;
+  if (a.size !== b2.size || a.row !== b2.row || a.room?.id !== b2.room?.id || a.room?.avatar?.image !== b2.room?.avatar?.image) return false;
   const am = a.room?.members ?? [];
   const bm = b2.room?.members ?? [];
   const aById = a.roster?.byId;
@@ -29806,13 +29807,13 @@ function sameRoomAvatar(a, b2) {
     const bDone = bi >= bm.length;
     if (aDone !== bDone) return false;
     if (aDone) return true;
-    if (visible < CLUSTER_SEATS && !sameBotLook(aBot, bBot)) return false;
+    if (visible < (a.row ? ROW_SEATS : FIT_SEATS) && !sameBotLook(aBot, bBot)) return false;
     visible += 1;
     ai += 1;
     bi += 1;
   }
 }
-var RoomAvatar = memo(function RoomAvatar2({ room: room2, roster, size = 36, seats = CLUSTER_SEATS }) {
+var RoomAvatar = memo(function RoomAvatar2({ room: room2, roster, size = 36, row = false }) {
   const [broken, setBroken] = (0, import_react.useState)("");
   const image = room2.avatar?.image;
   if (image && image !== broken) return (0, import_react.createElement)(
@@ -29823,20 +29824,20 @@ var RoomAvatar = memo(function RoomAvatar2({ room: room2, roster, size = 36, sea
   const members = room2.members.map((id) => roster.byId[id]).filter(Boolean);
   const people = members.length === 1 ? [members[0], null] : members;
   if (people.length === 0) return (0, import_react.createElement)(BotMark, { size });
-  const shown = people.slice(0, seats);
-  const face = clusterFace(size);
-  const step = Math.round(face * 0.75);
+  const shown = people.slice(0, row ? ROW_SEATS : FIT_SEATS);
+  const face = row ? clusterFace(size) : Math.round(size * 2 / 3);
+  const step = row ? Math.round(face * 0.75) : size - face;
   const ring = face * 0.46 + face / 16;
   const hole = `radial-gradient(circle at ${step + face / 2}px ${face / 2}px,transparent ${ring}px,#000 ${ring + 0.5}px)`;
   return (0, import_react.createElement)(
     "span",
-    { className: "bt-cluster", style: { height: size } },
+    { className: "bt-cluster", style: row ? { height: size } : { width: size, height: size } },
     shown.map((bot, index) => {
       const style = { width: face, height: face, marginLeft: index === 0 ? 0 : step - face };
       if (index < shown.length - 1) Object.assign(style, { WebkitMaskImage: hole, maskImage: hole });
       return (0, import_react.createElement)("span", { key: bot?.id ?? "you", style }, bot ? (0, import_react.createElement)(BotMark, { bot, size: face }) : (0, import_react.createElement)("span", { className: "bt-cluster-you", style: { width: face * 0.92, height: face * 0.92, margin: face * 0.04 } }));
     }),
-    people.length > shown.length ? (0, import_react.createElement)("span", { className: "bt-cluster-more", style: { fontSize: Math.max(10, Math.round(face * 0.46)) } }, `+${people.length - shown.length}`) : null
+    row && people.length > shown.length ? (0, import_react.createElement)("span", { className: "bt-cluster-more", style: { fontSize: Math.max(10, Math.round(face * 0.46)) } }, `+${people.length - shown.length}`) : null
   );
 }, sameRoomAvatar, "RoomAvatar");
 
@@ -46263,7 +46264,7 @@ function SchedulesPage({ roster, actions, start }) {
   };
   const byChat = [
     ...roster.bots.map((bot) => [bot.id, (0, import_react29.createElement)(BotAvatar, { bot, size: 18, badge: false, live: false }), bot.name, view.tasks.filter((task) => task.botId === bot.id)]),
-    ...roster.rooms.map((room2) => [room2.id, (0, import_react29.createElement)(RoomAvatar, { room: room2, roster, size: 18 }), room2.name, view.tasks.filter((task) => task.botId === void 0 && task.roomId === room2.id)])
+    ...roster.rooms.map((room2) => [room2.id, (0, import_react29.createElement)(RoomAvatar, { room: room2, roster, size: 18, row: true }), room2.name, view.tasks.filter((task) => task.botId === void 0 && task.roomId === room2.id)])
   ].filter(([id, , , tasks]) => tasks.length > 0 && (owner === null || id === owner));
   const addBar = adding ? null : (0, import_react29.createElement)(
     "div",
@@ -52602,7 +52603,7 @@ function GroupEvent({ prefix, room: room2, name, roster, actions }) {
     "div",
     { className: "bt-event" },
     (0, import_react44.createElement)("span", null, prefix),
-    room2 ? (0, import_react44.createElement)("button", { type: "button", onClick: () => actions.openSession(room2.id) }, (0, import_react44.createElement)(RoomAvatar, { room: room2, roster, size: 16 }), room2.name) : name ? (0, import_react44.createElement)("span", null, name) : null
+    room2 ? (0, import_react44.createElement)("button", { type: "button", onClick: () => actions.openSession(room2.id) }, (0, import_react44.createElement)(RoomAvatar, { room: room2, roster, size: 16, row: true }), room2.name) : name ? (0, import_react44.createElement)("span", null, name) : null
   );
 }
 var MEMORY_SAVED = /^(Saved to|Updated in|Removed from) /;
@@ -54329,7 +54330,7 @@ function ActivityIndicator({ sessionId, away = false, useRoster, useSessionStatu
     (0, import_react45.createElement)(
       "span",
       { className: "bt-typing-mark", "aria-hidden": true },
-      bot ? (0, import_react45.createElement)(BotMark, { bot, size: 28, state: markState.current, live: true, pokeable: true }) : (0, import_react45.createElement)(RoomAvatar, { room: room2, roster, size: 28 })
+      bot ? (0, import_react45.createElement)(BotMark, { bot, size: 28, state: markState.current, live: true, pokeable: true }) : (0, import_react45.createElement)(RoomAvatar, { room: room2, roster, size: 28, row: true })
     ),
     (0, import_react45.createElement)("span", { className: "bt-typing-text", "aria-hidden": true }, ...textContent)
   ), host);
@@ -55737,7 +55738,7 @@ function InboxPane({ paneLeft, modal, roster, actions, useSessions, useWork, use
                   "aria-pressed": who === id,
                   onClick: () => setWho((current2) => current2 === id ? "all" : id)
                 },
-                sourceBot ? (0, import_react50.createElement)(BotAvatar, { bot: sourceBot, size: 16, badge: false, live: false }) : sourceRoom ? (0, import_react50.createElement)(RoomAvatar, { room: sourceRoom, roster, size: 16 }) : null,
+                sourceBot ? (0, import_react50.createElement)(BotAvatar, { bot: sourceBot, size: 16, badge: false, live: false }) : sourceRoom ? (0, import_react50.createElement)(RoomAvatar, { room: sourceRoom, roster, size: 16, row: true }) : null,
                 (0, import_react50.createElement)("span", null, nameOf2(id))
               );
             })
@@ -56042,8 +56043,7 @@ var RoomRow = memo(function RoomRow2({ room: room2, roster, actions, useSessions
         actions.openMenu({ kind: "room", id, x: event.clientX, y: event.clientY });
       }
     },
-    // The rail's 56 px cell holds two faces and the count.
-    (0, import_react52.createElement)(RoomAvatar, { room: room2, roster, size: 36, seats: wide ? void 0 : 2 }),
+    (0, import_react52.createElement)(RoomAvatar, { room: room2, roster, size: wide ? 36 : 44 }),
     pinned && !wide ? (0, import_react52.createElement)(PinMark) : null,
     wide ? (0, import_react52.createElement)(
       "span",
@@ -76957,7 +76957,7 @@ function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSe
       title: away ? name : void 0,
       onClick: () => away ? selectView("chat") : memoryNotice ? actions.openMemory(changed) : actions.toggleDetails(sessionId)
     },
-    bot ? (0, import_react89.createElement)(BotAvatar, { bot, size: 24, state: botMarkState, badge: false }) : room2 ? (0, import_react89.createElement)(RoomAvatar, { room: room2, roster, size: 24 }) : null,
+    bot ? (0, import_react89.createElement)(BotAvatar, { bot, size: 24, state: botMarkState, badge: false }) : room2 ? (0, import_react89.createElement)(RoomAvatar, { room: room2, roster, size: 24, row: true }) : null,
     goalShown ? (0, import_react89.createElement)(
       "span",
       { className: "bt-pill-swap" },

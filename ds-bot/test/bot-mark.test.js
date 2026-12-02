@@ -61,11 +61,26 @@ test('a group photo replaces its collage at all sizes and a broken photo falls b
   assert.equal(RoomAvatar({ room: { ...room, avatar: { image: `${image}AA` } }, roster }).children[0].type, 'img')
 })
 
-test('a group avatar is a short overlapping row of up to three characters and a count of the rest', () => {
+test('a group avatar fits its size square with at most two overlapping characters and no count', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  const roster = { byId: Object.fromEntries(ids.map(id => [id, { id }])) }
+  for (const size of [22, 36, 64]) {
+    const node = RoomAvatar({ room: { id: 'r', members: ids }, roster, size })
+    assert.deepEqual({ ...node.props.style }, { width: size, height: size })
+    const faces = node.children.filter(Boolean)
+    assert.deepEqual(faces.map(face => face.props.key), ['a', 'b'])
+    const [first, second] = faces.map(face => face.props.style)
+    assert.equal(first.width + second.marginLeft + second.width, size)
+  }
+  // A group with one Bot left shows it beside the user.
+  assert.deepEqual(RoomAvatar({ room: { id: 'r', members: ['a'] }, roster }).children.filter(Boolean).map(face => face.props.key), ['a', 'you'])
+})
+
+test('a group avatar row lines up to three characters and a count of the rest', () => {
   const ids = ['a', 'b', 'c', 'd', 'e']
   const roster = { byId: Object.fromEntries(ids.map(id => [id, { id }])) }
   const row = (members, props = {}) => {
-    const node = RoomAvatar({ room: { id: 'r', members }, roster, size: 36, ...props })
+    const node = RoomAvatar({ room: { id: 'r', members }, roster, size: 36, row: true, ...props })
     const faces = node.children.filter(child => child?.type === 'span' && child.props.className !== 'bt-cluster-more')
     const count = node.children.find(child => child?.props?.className === 'bt-cluster-more')
     return { node, faces, count: count?.children.join('') }
@@ -73,7 +88,7 @@ test('a group avatar is a short overlapping row of up to three characters and a 
 
   const five = row(ids)
   assert.equal(five.node.props.className, 'bt-cluster')
-  assert.equal(five.node.props.style.height, 36)
+  assert.deepEqual({ ...five.node.props.style }, { height: 36 })
   assert.deepEqual(five.faces.map(face => face.props.key), ['a', 'b', 'c'])
   assert.equal(five.count, '+2')
   // Each face overlaps the one before it and cuts a ring for the next, so the last one is whole.
@@ -85,7 +100,6 @@ test('a group avatar is a short overlapping row of up to three characters and a 
   const two = row(['a', 'b'])
   assert.equal(two.faces.length, 2)
   assert.equal(two.count, undefined)
-  assert.equal(row(ids, { seats: 2 }).count, '+3')
 })
 
 test('a Bot that waits for work it handed on has a mark of its own, behind a running turn and a question', () => {
