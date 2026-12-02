@@ -409,6 +409,28 @@ One uomure Host serves a team. The Host owner turns team mode on in Settings →
 | `app/test/ds-bot-copy.test.mjs` | New: the app's installed copy of ds-bot is this checkout's. A stale copy is why M3b's lock went missing in the desktop window: it filed locks under an old key. |
 | `app/test/start-page.test.mjs`, `start-window.test.mjs` | `join` is one of the start window's acts, on a card only. |
 
+## Spacing and corners
+
+One spacing scale and one corner scale for every main surface, described in `docs/uomure/LAYOUT.md`. Only spacing, corners and the group avatar changed; colors and layout are DS Bot's.
+
+| File | Change |
+| :--- | :--- |
+| `ds-bot/src/client/styles.js` | Defines the scale (`--bt-space-*`, `--bt-inset`, `--bt-radius-*`). Rows, tiles, bubbles, inputs, menus, popovers, settings, segmented controls and dialogs take their corners from it. The sidebar, the drawer and settings take their insets from it. Sidebar rows sit one inset from both edges whether or not the scrollbar shows. The group avatar is a row instead of a grid. |
+| `ds-bot/src/client/mark.js` | A group avatar is not a 2×2 grid. By default it fits its square with two overlapping characters; with `row` it is a short overlapping row of up to three characters and a count of the rest. |
+| `ds-bot/src/client/header.js`, `cells.js`, `inbox.js`, `schedules.js`, `app/ui/src/session-chat.js` | The header pill, a group named inline in the chat, the inbox's filter pills and the scheduled-task headings show a group as a row. |
+| `ds-bot/src/client/feedback.js` | The toast takes the card corner. |
+| `ds-bot/src/client/member-status.js` | Member rows take the field corner. The approval card takes the card corner, and its padding comes from the scale. |
+| `ds-bot/src/client/user-message.js` | Your message bubble, files and images take the card corner, and a mention takes the pill. |
+| `ds-bot/src/client/inbox.js` | Inbox cards take the card corner, and reply rows take the field corner. |
+| `ds-bot/src/client/model-menu.js` | The model picker's trigger takes the field corner. |
+| `app/ui/src/app.css` | The chat column and the composer sit one inset from both edges. A composer that grows to several lines keeps its corner. |
+| `app/src/start/start.css` | Repeats the field and card corners. Model buttons, the banner and the log take them. |
+| `ds-bot/test/bot-mark.test.js` | Adds tests of the group avatar's fitted square and its row. |
+| `ds-bot/test/perf-client.test.js` | The avatar comparator test covers both layouts: a fitted avatar shows two faces, a row three. |
+| `ds-bot/test/settings-redesign.test.js` | A settings card takes the card corner. |
+| `ds-bot/test/frontend-audit-regressions.test.js` | No longer lists `--bt-stack-size`, which belonged to the retired grid. |
+| `ds-bot/client.js` | Rebuilt from `ds-bot/src/client` (`npm run build`); generated. |
+
 ## Files added by uomure
 
 | File | Purpose |
@@ -419,3 +441,6 @@ One uomure Host serves a team. The Host owner turns team mode on in Settings →
 | `ds-bot/src/client/cast.js` | DS Bot shape ids to creatures, titles and names to creatures, the wobble a Bot id picks, mark states to eye states, a creature's markup and silhouette, and the doze watch. |
 | `app/test/uomure-no-updates.test.mjs` | A packaged start with no update feed never checks for updates. |
 | `docs/uomure/PLAN.md`, `docs/uomure/MODIFIED.md` | The fork's plan and this list. |
+| `docs/uomure/LAYOUT.md` | The spacing and corner scales, and the reason for each value. |
+| `ds-bot/test/layout-scale.test.js` | The scale is defined once and its corners nest. The main surfaces take their corners and insets from it, and sidebar rows sit one inset from both edges. |
+| `app/test/layout-scale.test.mjs` | The chat column and the composer sit one inset from both edges, and the start window's copy of the corners matches the scale. |

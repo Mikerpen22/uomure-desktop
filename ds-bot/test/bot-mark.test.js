@@ -61,6 +61,51 @@ test('a group photo replaces its collage at all sizes and a broken photo falls b
   assert.equal(RoomAvatar({ room: { ...room, avatar: { image: `${image}AA` } }, roster }).children[0].type, 'img')
 })
 
+test('a group avatar fits its size square with at most two overlapping characters and no count', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  const roster = { byId: Object.fromEntries(ids.map(id => [id, { id }])) }
+  for (const [size, width] of [[22, 13], [36, 22], [64, 38]]) {
+    const node = RoomAvatar({ room: { id: 'r', members: ids }, roster, size })
+    assert.deepEqual({ ...node.props.style }, { width: size, height: size })
+    const faces = node.children.filter(Boolean)
+    assert.deepEqual(faces.map(face => face.props.key), ['a', 'b'])
+    const [first, second] = faces.map(face => face.props.style)
+    assert.deepEqual([first.width, second.width], [width, width])
+    assert.equal(first.width + second.marginLeft + second.width, size)
+    // The leading face stays whole: the second cuts its ring around the first face's centre.
+    assert.equal(first.maskImage, undefined)
+    assert.match(second.maskImage, new RegExp(`circle at ${first.width / 2 - (first.width + second.marginLeft)}px `))
+  }
+  // A group with one Bot left shows it beside the user.
+  assert.deepEqual(RoomAvatar({ room: { id: 'r', members: ['a'] }, roster }).children.filter(Boolean).map(face => face.props.key), ['a', 'you'])
+})
+
+test('a group avatar row lines up to three characters and a count of the rest', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  const roster = { byId: Object.fromEntries(ids.map(id => [id, { id }])) }
+  const row = (members, props = {}) => {
+    const node = RoomAvatar({ room: { id: 'r', members }, roster, size: 36, row: true, ...props })
+    const faces = node.children.filter(child => child?.type === 'span' && child.props.className !== 'bt-cluster-more')
+    const count = node.children.find(child => child?.props?.className === 'bt-cluster-more')
+    return { node, faces, count: count?.children.join('') }
+  }
+
+  const five = row(ids)
+  assert.equal(five.node.props.className, 'bt-cluster')
+  assert.deepEqual({ ...five.node.props.style }, { height: 36 })
+  assert.deepEqual(five.faces.map(face => face.props.key), ['a', 'b', 'c'])
+  assert.equal(five.count, '+2')
+  // Each face overlaps the one before it and cuts a ring around it, so the first one is whole.
+  assert.deepEqual(five.faces.map(face => face.props.style.marginLeft < 0), [false, true, true])
+  assert.deepEqual(five.faces.map(face => Boolean(face.props.style.maskImage)), [false, true, true])
+  // A face keeps two thirds of a large frame, so the row stays short.
+  assert.equal(row(ids, { size: 64 }).faces[0].props.style.width, 43)
+
+  const two = row(['a', 'b'])
+  assert.equal(two.faces.length, 2)
+  assert.equal(two.count, undefined)
+})
+
 test('a Bot that waits for work it handed on has a mark of its own, behind a running turn and a question', () => {
   assert.equal(botState(false, 'waiting', false), 'waiting')
   // A turn of its own runs: the turn shows, not the wait.

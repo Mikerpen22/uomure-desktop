@@ -694,7 +694,7 @@ export function GroupMessage({ bot, text, texts = [text], files = [], openFile, 
 function GroupEvent({ prefix, room, name, roster, actions }) {
   return h('div', { className: 'bt-event' },
     h('span', null, prefix),
-    room ? h('button', { type: 'button', onClick: () => actions.openSession(room.id) }, h(RoomAvatar, { room, roster, size: 16 }), room.name)
+    room ? h('button', { type: 'button', onClick: () => actions.openSession(room.id) }, h(RoomAvatar, { room, roster, size: 16, row: true }), room.name)
       : name ? h('span', null, name) : null)
 }
 
