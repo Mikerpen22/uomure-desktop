@@ -1,4 +1,4 @@
-// Modified for uomure: the live-layer test uses photos, since every character is drawn as a 2D cast creature.
+// Modified for uomure: the live-layer test uses photos, since every character is drawn as a 2D cast creature, and a group avatar shows three faces.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -1674,8 +1674,8 @@ test('mark.js shares one pointer listener and one observer across marks, skips a
   const mkBot = (id, color) => ({ id, color, avatar: { shape: 'whale' } })
   const room = { id: 'r1', members: ['ghost', 'b1', 'b2', 'b3', 'b4', 'b5'], avatar: { image: 'https://broken.test/a.png' } }
   const byIdA = { b1: mkBot('b1', 'red'), b2: mkBot('b2', 'blue'), b3: mkBot('b3', 'green'), b4: mkBot('b4', 'pink'), b5: mkBot('b5', 'gray') }
-  const byIdB = { ...byIdA, b4: mkBot('b4', 'gold') }
-  // b4 is the 4th resolved member (index 4 because 'ghost' is filtered out) AND room has an image URL that may fall back!
+  const byIdB = { ...byIdA, b3: mkBot('b3', 'gold') }
+  // b3 is the 3rd and last visible face ('ghost' is filtered out) AND room has an image URL that may fall back!
   assert.equal(cmp({ room, roster: { byId: byIdA }, size: 36 }, { room, roster: { byId: byIdB }, size: 36 }), false)
   // Removing b5 changes total resolved count (+N overflow badge!).
   const byIdC = { b1: byIdA.b1, b2: byIdA.b2, b3: byIdA.b3, b4: byIdA.b4 }

@@ -29786,19 +29786,10 @@ var BotAvatar = memo(function BotAvatar2({ bot, size, state = "idle", main, admi
     badgeKind === "main" ? (0, import_react.createElement)("span", { className: "bt-badge bt-badge-main", "aria-label": t("Main Bot"), role: "img" }, (0, import_react.createElement)(MainStar)) : null
   );
 }, (a, b2) => sameBotLook(a.bot, b2.bot) && a.size === b2.size && a.state === b2.state && a.main === b2.main && a.admin === b2.admin && a.badge === b2.badge && a.live === b2.live && a.gaze === b2.gaze && a.pokeable === b2.pokeable, "BotAvatar");
-function clusterSeats(count, frame3) {
-  if (count === 1) return [[0, 0, frame3]];
-  if (count === 2) return [[0, 0, frame3 * 2 / 3], [frame3 / 3, frame3 / 3, frame3 * 2 / 3]];
-  if (count === 3) {
-    const size = frame3 * 5 / 9;
-    const rest = frame3 - size;
-    return [[rest / 2, 0, size], [0, rest, size], [rest, rest, size]];
-  }
-  const half = frame3 / 2;
-  return [[0, 0, half], [half, 0, half], [0, half, half], [half, half, half]];
-}
+var CLUSTER_SEATS = 3;
+var clusterFace = (size) => Math.max(Math.min(size, 24), Math.round(size * 2 / 3));
 function sameRoomAvatar(a, b2) {
-  if (a.size !== b2.size || a.room?.id !== b2.room?.id || a.room?.avatar?.image !== b2.room?.avatar?.image) return false;
+  if (a.size !== b2.size || a.seats !== b2.seats || a.room?.id !== b2.room?.id || a.room?.avatar?.image !== b2.room?.avatar?.image) return false;
   const am = a.room?.members ?? [];
   const bm = b2.room?.members ?? [];
   const aById = a.roster?.byId;
@@ -29815,13 +29806,13 @@ function sameRoomAvatar(a, b2) {
     const bDone = bi >= bm.length;
     if (aDone !== bDone) return false;
     if (aDone) return true;
-    if (visible < 4 && !sameBotLook(aBot, bBot)) return false;
+    if (visible < CLUSTER_SEATS && !sameBotLook(aBot, bBot)) return false;
     visible += 1;
     ai += 1;
     bi += 1;
   }
 }
-var RoomAvatar = memo(function RoomAvatar2({ room: room2, roster, size = 36 }) {
+var RoomAvatar = memo(function RoomAvatar2({ room: room2, roster, size = 36, seats = CLUSTER_SEATS }) {
   const [broken, setBroken] = (0, import_react.useState)("");
   const image = room2.avatar?.image;
   if (image && image !== broken) return (0, import_react.createElement)(
@@ -29831,33 +29822,21 @@ var RoomAvatar = memo(function RoomAvatar2({ room: room2, roster, size = 36 }) {
   );
   const members = room2.members.map((id) => roster.byId[id]).filter(Boolean);
   const people = members.length === 1 ? [members[0], null] : members;
-  const seat = (bot, seatSize, key) => bot ? (0, import_react.createElement)(BotMark, { key, bot, size: seatSize }) : (0, import_react.createElement)("span", { key, className: "bt-cluster-you", style: { width: seatSize * 0.92, height: seatSize * 0.92, margin: seatSize * 0.04 } });
   if (people.length === 0) return (0, import_react.createElement)(BotMark, { size });
-  if (size <= 20 && people.length > 1) {
-    return (0, import_react.createElement)(
-      "span",
-      { className: "bt-stack", style: { "--bt-stack-size": `${size}px` } },
-      people.slice(0, 3).map((bot, index) => seat(bot, size, bot?.id ?? `you-${index}`)),
-      people.length > 3 ? (0, import_react.createElement)("span", { className: "bt-stack-more" }, `+${people.length - 3}`) : null
-    );
-  }
-  const seats = clusterSeats(Math.min(people.length, 4), size);
-  const overflow = people.length > 4 ? people.length - 3 : 0;
-  const gap = size / 14;
-  const rings = seats.map(([x, y, s]) => ({ cx: x + s / 2, cy: y + s / 2, r: s * 0.48 + gap }));
+  const shown = people.slice(0, seats);
+  const face = clusterFace(size);
+  const step = Math.round(face * 0.75);
+  const ring = face * 0.46 + face / 16;
+  const hole = `radial-gradient(circle at ${step + face / 2}px ${face / 2}px,transparent ${ring}px,#000 ${ring + 0.5}px)`;
   return (0, import_react.createElement)(
     "span",
-    { className: "bt-cluster", style: { width: size, height: size } },
-    seats.map(([x, y, s], index) => {
-      const holes2 = rings.slice(index + 1).filter((ring) => Math.hypot(ring.cx - x - s / 2, ring.cy - y - s / 2) < ring.r + s * 0.46).map((ring) => `radial-gradient(circle at ${ring.cx - x}px ${ring.cy - y}px,transparent ${ring.r}px,#000 ${ring.r + 0.5}px)`);
-      const style = { left: x, top: y, width: s, height: s };
-      if (holes2.length > 0) Object.assign(style, { WebkitMaskImage: holes2.join(","), maskImage: holes2.join(","), WebkitMaskComposite: "source-in", maskComposite: "intersect" });
-      if (overflow > 0 && index === 3) {
-        return (0, import_react.createElement)("span", { key: "more", className: "bt-cluster-more", style: { ...style, width: s * 0.92, height: s * 0.92, margin: s * 0.04, fontSize: Math.max(8, Math.round(s * 0.36)) } }, `+${overflow}`);
-      }
-      const bot = people[index];
-      return (0, import_react.createElement)("span", { key: bot?.id ?? "you", style }, seat(bot, s));
-    })
+    { className: "bt-cluster", style: { height: size } },
+    shown.map((bot, index) => {
+      const style = { width: face, height: face, marginLeft: index === 0 ? 0 : step - face };
+      if (index < shown.length - 1) Object.assign(style, { WebkitMaskImage: hole, maskImage: hole });
+      return (0, import_react.createElement)("span", { key: bot?.id ?? "you", style }, bot ? (0, import_react.createElement)(BotMark, { bot, size: face }) : (0, import_react.createElement)("span", { className: "bt-cluster-you", style: { width: face * 0.92, height: face * 0.92, margin: face * 0.04 } }));
+    }),
+    people.length > shown.length ? (0, import_react.createElement)("span", { className: "bt-cluster-more", style: { fontSize: Math.max(10, Math.round(face * 0.46)) } }, `+${people.length - shown.length}`) : null
   );
 }, sameRoomAvatar, "RoomAvatar");
 
@@ -34829,13 +34808,10 @@ body[data-bt-motion=lively] :is(.bt-row,.bt-tile)>.bt-mark:hover .bt-badge-alert
 .bt-badge-main path{fill:var(--bt-star);stroke:var(--bt-sidebar);stroke-width:2.6;stroke-linejoin:round;paint-order:stroke}
 .bt-badge-alert{background:color-mix(in srgb,var(--bt-accent) 78%,var(--bt-sidebar));color:var(--bt-accent-ink,#fff);font-size:8.5px;line-height:12px;font-weight:600;font-family:var(--bt-font)}
 .bt-badge-working{background:color-mix(in srgb,var(--bt-green) 82%,var(--bt-sidebar));width:8px;height:8px;right:1px;bottom:1px}
-.bt-cluster{position:relative;display:inline-block;flex:none;line-height:0}
-.bt-cluster>*{position:absolute}
-.bt-cluster-more,.bt-cluster-you{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--bt-active);color:var(--bt-ink-3);font-family:var(--bt-font);font-weight:500;line-height:1;font-variant-numeric:tabular-nums}
-.bt-cluster-you{background:color-mix(in srgb,var(--bt-ink) 12%,transparent)}
-.bt-stack{display:inline-flex;align-items:center;flex:none;line-height:0}
-.bt-stack>*+*{margin-left:calc(var(--bt-stack-size) * -.3)}
-.bt-stack-more{font-size:11px;line-height:16px;color:var(--bt-ink-3);margin-left:3px!important}
+.bt-cluster{position:relative;display:inline-flex;align-items:center;flex:none;line-height:0}
+.bt-cluster>*{flex:none}
+.bt-cluster-you{display:inline-flex;border-radius:50%;background:color-mix(in srgb,var(--bt-ink) 12%,transparent)}
+.bt-cluster-more{margin-left:var(--bt-space-1);color:var(--bt-ink-3);font-family:var(--bt-font);font-weight:500;line-height:1;font-variant-numeric:tabular-nums}
 
 .bt-side{display:flex;flex-direction:column;min-height:0;flex:1 1 auto;gap:var(--bt-space-1);padding:0 0 var(--bt-space-2);color:var(--bt-ink);font-family:var(--bt-font)}
 .bt-side-top{display:flex;flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:2px;height:52px;box-sizing:border-box;flex:none;padding:0 0 0 4px}
@@ -56066,7 +56042,8 @@ var RoomRow = memo(function RoomRow2({ room: room2, roster, actions, useSessions
         actions.openMenu({ kind: "room", id, x: event.clientX, y: event.clientY });
       }
     },
-    (0, import_react52.createElement)(RoomAvatar, { room: room2, roster, size: wide ? 36 : 44 }),
+    // The rail's 56 px cell holds two faces and the count.
+    (0, import_react52.createElement)(RoomAvatar, { room: room2, roster, size: 36, seats: wide ? void 0 : 2 }),
     pinned && !wide ? (0, import_react52.createElement)(PinMark) : null,
     wide ? (0, import_react52.createElement)(
       "span",

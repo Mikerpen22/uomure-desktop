@@ -1,5 +1,6 @@
 // Modified for uomure: every Bot's character is drawn as a creature of uomure's 2D ink + wash
-// cast (cast.js), whose eyes follow the mark's state; only photos keep the live layer.
+// cast (cast.js), whose eyes follow the mark's state; only photos keep the live layer. A group
+// avatar is a short overlapping row of up to three creatures and a count, not a 2×2 grid.
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { fnv1a, lookOf, shapeId, shapeOf } from './characters.js'
 import { LiveMark } from './avatar/live.js'
@@ -236,22 +237,14 @@ export const BotAvatar = memo(function BotAvatar({ bot, size, state = 'idle', ma
   && a.gaze === b.gaze
   && a.pokeable === b.pokeable, 'BotAvatar')
 
-// A group avatar seats its members' characters in the frame: two on a
-// diagonal, three in a triangle, four in a grid, and past four three plus a "+N" seat.
-function clusterSeats(count, frame) {
-  if (count === 1) return [[0, 0, frame]]
-  if (count === 2) return [[0, 0, frame * 2 / 3], [frame / 3, frame / 3, frame * 2 / 3]]
-  if (count === 3) {
-    const size = frame * 5 / 9
-    const rest = frame - size
-    return [[rest / 2, 0, size], [0, rest, size], [rest, rest, size]]
-  }
-  const half = frame / 2
-  return [[0, 0, half], [half, 0, half], [0, half, half], [half, half, half]]
-}
+// A group avatar lines up to three members' characters in a short overlapping row and counts the
+// rest, so each character stays readable at sidebar size, where a 2×2 grid shrank it to a quarter.
+const CLUSTER_SEATS = 3
+// A face fills the frame's height up to 24 px, then two thirds of it, so the row stays short.
+const clusterFace = size => Math.max(Math.min(size, 24), Math.round(size * 2 / 3))
 
 function sameRoomAvatar(a, b) {
-  if (a.size !== b.size || a.room?.id !== b.room?.id || a.room?.avatar?.image !== b.room?.avatar?.image) return false
+  if (a.size !== b.size || a.seats !== b.seats || a.room?.id !== b.room?.id || a.room?.avatar?.image !== b.room?.avatar?.image) return false
   const am = a.room?.members ?? []
   const bm = b.room?.members ?? []
   const aById = a.roster?.byId
@@ -268,14 +261,14 @@ function sameRoomAvatar(a, b) {
     const bDone = bi >= bm.length
     if (aDone !== bDone) return false
     if (aDone) return true
-    if (visible < 4 && !sameBotLook(aBot, bBot)) return false
+    if (visible < CLUSTER_SEATS && !sameBotLook(aBot, bBot)) return false
     visible += 1
     ai += 1
     bi += 1
   }
 }
 
-export const RoomAvatar = memo(function RoomAvatar({ room, roster, size = 36 }) {
+export const RoomAvatar = memo(function RoomAvatar({ room, roster, size = 36, seats = CLUSTER_SEATS }) {
   const [broken, setBroken] = useState('')
   const image = room.avatar?.image
   if (image && image !== broken) return h('span', { className: 'bt-mark', style: { width: size, height: size }, 'aria-hidden': true },
@@ -283,32 +276,20 @@ export const RoomAvatar = memo(function RoomAvatar({ room, roster, size = 36 }) 
   const members = room.members.map(id => roster.byId[id]).filter(Boolean)
   // A group with one Bot left shows the user beside it.
   const people = members.length === 1 ? [members[0], null] : members
-  const seat = (bot, seatSize, key) => (bot
-    ? h(BotMark, { key, bot, size: seatSize })
-    : h('span', { key, className: 'bt-cluster-you', style: { width: seatSize * 0.92, height: seatSize * 0.92, margin: seatSize * 0.04 } }))
   if (people.length === 0) return h(BotMark, { size })
-  // Inline sizes have no room for a cluster, so the members line up instead.
-  if (size <= 20 && people.length > 1) {
-    return h('span', { className: 'bt-stack', style: { '--bt-stack-size': `${size}px` } },
-      people.slice(0, 3).map((bot, index) => seat(bot, size, bot?.id ?? `you-${index}`)),
-      people.length > 3 ? h('span', { className: 'bt-stack-more' }, `+${people.length - 3}`) : null)
-  }
-  const seats = clusterSeats(Math.min(people.length, 4), size)
-  const overflow = people.length > 4 ? people.length - 3 : 0
-  // A later seat cuts a gap of frame/14 into each seat it overlaps.
-  const gap = size / 14
-  const rings = seats.map(([x, y, s]) => ({ cx: x + s / 2, cy: y + s / 2, r: s * 0.48 + gap }))
-  return h('span', { className: 'bt-cluster', style: { width: size, height: size } },
-    seats.map(([x, y, s], index) => {
-      const holes = rings.slice(index + 1)
-        .filter(ring => Math.hypot(ring.cx - x - s / 2, ring.cy - y - s / 2) < ring.r + s * 0.46)
-        .map(ring => `radial-gradient(circle at ${ring.cx - x}px ${ring.cy - y}px,transparent ${ring.r}px,#000 ${ring.r + 0.5}px)`)
-      const style = { left: x, top: y, width: s, height: s }
-      if (holes.length > 0) Object.assign(style, { WebkitMaskImage: holes.join(','), maskImage: holes.join(','), WebkitMaskComposite: 'source-in', maskComposite: 'intersect' })
-      if (overflow > 0 && index === 3) {
-        return h('span', { key: 'more', className: 'bt-cluster-more', style: { ...style, width: s * 0.92, height: s * 0.92, margin: s * 0.04, fontSize: Math.max(8, Math.round(s * 0.36)) } }, `+${overflow}`)
-      }
-      const bot = people[index]
-      return h('span', { key: bot?.id ?? 'you', style }, seat(bot, s))
-    }))
+  const shown = people.slice(0, seats)
+  const face = clusterFace(size)
+  const step = Math.round(face * 0.75)
+  // Each face cuts a ring around the next one out of itself, so the row reads on any background.
+  const ring = face * 0.46 + face / 16
+  const hole = `radial-gradient(circle at ${step + face / 2}px ${face / 2}px,transparent ${ring}px,#000 ${ring + 0.5}px)`
+  return h('span', { className: 'bt-cluster', style: { height: size } },
+    shown.map((bot, index) => {
+      const style = { width: face, height: face, marginLeft: index === 0 ? 0 : step - face }
+      if (index < shown.length - 1) Object.assign(style, { WebkitMaskImage: hole, maskImage: hole })
+      return h('span', { key: bot?.id ?? 'you', style }, bot
+        ? h(BotMark, { bot, size: face })
+        : h('span', { className: 'bt-cluster-you', style: { width: face * 0.92, height: face * 0.92, margin: face * 0.04 } }))
+    }),
+    people.length > shown.length ? h('span', { className: 'bt-cluster-more', style: { fontSize: Math.max(10, Math.round(face * 0.46)) } }, `+${people.length - shown.length}`) : null)
 }, sameRoomAvatar, 'RoomAvatar')

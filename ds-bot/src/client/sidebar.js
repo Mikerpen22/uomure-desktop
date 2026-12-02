@@ -217,7 +217,8 @@ const RoomRow = memo(function RoomRow({ room, roster, actions, useSessions, useS
     onMouseEnter: wide ? nameIfCut : undefined, onClick: () => actions.openSession(id),
     onContextMenu: (event) => { event.preventDefault(); actions.openMenu({ kind: 'room', id, x: event.clientX, y: event.clientY }) },
   },
-  h(RoomAvatar, { room, roster, size: wide ? 36 : 44 }),
+  // The rail's 56 px cell holds two faces and the count.
+  h(RoomAvatar, { room, roster, size: 36, seats: wide ? undefined : 2 }),
   pinned && !wide ? h(PinMark) : null,
   wide ? h('span', { className: 'bt-row-body' },
     h('span', { className: 'bt-row-name' }, h('span', { className: 'bt-row-title' }, room.name), pinned ? h(PinMark) : null),
