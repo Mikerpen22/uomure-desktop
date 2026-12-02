@@ -21,11 +21,12 @@ import { ROLE_MAX } from '../constants.js'
 import { unpackedPath } from '../goal-skills.js'
 import { roomInvite } from '../room-message.js'
 import { serviceOf } from '../services.js'
-import { CONTEXT_BUDGET, SOLO, UNKNOWN_PERSON, USER, eventsOf, isChatLine, roomHistory, roomRole, speakersOf } from './context.js'
+import { CONTEXT_BUDGET, SOLO, UNKNOWN_PERSON, USER, eventsOf, isChatLine, roomHistory, roomRole, scopeOfLine, speakersOf } from './context.js'
 import {
   COMMIT_DESCRIPTION, COMMIT_EVIDENCE, COMMIT_PARAMETERS, COMMIT_TOOL, DEFAULT_UNIT,
   approvalLines, cleanUnit, gateLines, parseCommitArgs, reasonKind, reply, requestEvent, stampEvent,
 } from './gate.js'
+import { sealedFrom } from './gateway/view.js'
 import { lensOf } from './lens.js'
 import { findPython } from './python.js'
 import { readGroupChat } from './reading.js'
@@ -53,9 +54,10 @@ const ROOM_HEAD = 'The group, as uomure gives it to you (it replaces the transcr
 const ROOM_EMPTY = 'uomure has nothing from the group for you yet.'
 // Events per ingest when a room's whole history is sent again.
 const SYNC_BATCH = 1000
-// Messages whose departments are remembered from when they were sent until they are logged.
+// A room's latest messages whose departments and sender its chat shows.
 const SENT_KEPT = 256
-// Messages whose sender is remembered until they are logged: enough for every room's queue.
+// Messages whose departments and sender are remembered until they are logged: enough for
+// every room's queue, so no flood of other messages pushes one out before it is logged.
 const SENDERS_KEPT = 4096
 
 const isOn = room => room?.protocol === PROTOCOL
@@ -199,7 +201,9 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     await configure(room)
     // The room's whole recorded history: room.log keeps only the latest lines, and the
     // protocol must hold every directive, result and private message it ever had.
-    const { events, round } = roomEvents(room, await rt.groupLinesAfter?.(room.id, 0) ?? room.log ?? [])
+    const lines = await rt.groupLinesAfter?.(room.id, 0) ?? room.log ?? []
+    const { events, round } = roomEvents(room, lines)
+    if (notePrivate(room, lines.flatMap(scopeOfLine))) await rt.save()
     for (let start = 0; start < events.length; start += SYNC_BATCH) await ingest(room, events.slice(start, start + SYNC_BATCH))
     rounds.set(room.id, round)
     const stale = recordsOf(room).filter(record => record.outcome === 'held' && !waiting.has(record.id))
@@ -352,10 +356,21 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     if (!isOn(room) || line.kind !== undefined) return {}
     if (line.botId !== undefined) return threads.placeMember(room, line.botId)
     const sender = senders.get(line.messageId)
-    return threads.placePerson(room, line, seq, sent.get(line.messageId) ?? audienceOf(room, sender), readsAs(sender))
+    const placed = threads.placePerson(room, line, seq, sent.get(line.messageId) ?? audienceOf(room, sender), readsAs(sender))
+    sent.delete(line.messageId)
+    return placed
+  }
+  // The departments that ever had a department-only line in the room (see sealedFrom);
+  // true when one is new.
+  const notePrivate = (room, scope) => {
+    const known = settingsOf(room).privateDepartments ?? []
+    if (!scope.some(role => !known.includes(role))) return false
+    room.uomure = { ...settingsOf(room), privateDepartments: [...new Set([...known, ...scope])] }
+    return true
   }
   function scopeLine(room, line, seq) {
     const { threadId, scope = [] } = placeLine(room, line, seq)
+    notePrivate(room, scope)
     const scoped = { ...(threadId === undefined ? {} : { threadId }), ...(scope.length > 0 ? { scope } : {}), ...personOf(room, line) }
     const key = Number.isInteger(line.eventSeq) ? `${line.eventSession ?? room.id}:${line.eventSeq}` : line.messageId
     if (key === undefined) return scoped
@@ -374,7 +389,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     threads.noteMessage(message.source.rpcId, ids)
     const audience = audienceOf(room, person)
     for (const id of ids) sent.set(id, audience)
-    while (sent.size > SENT_KEPT) sent.delete(sent.keys().next().value)
+    while (sent.size > SENDERS_KEPT) sent.delete(sent.keys().next().value)
   }
 
   // A member's turn prompt: DS Bot's prompt with the protocol's compiled context in place of
@@ -531,7 +546,9 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     const nameOf = id => (id === you || (person === undefined && id === USER) ? 'you' : rt.botOf(id)?.name ?? team.people.person(id)?.name ?? 'A former member')
     const recordOf = id => recordsOf(room).find(record => record.id === id)
     const reads = person === undefined ? undefined : scope => canRead(person.departments, scope === 'org' ? [] : [scope])
-    return lensOf({ compiled, nameOf, recordOf, tokens: tokens.get(`${room.id}:${bot.id}`), reads })
+    const sealed = person === undefined ? [] : sealedFrom(room, person)
+    const isPerson = id => id === USER || id === UNKNOWN_PERSON || id === ownerOf().id || team.people.person(id) !== undefined
+    return lensOf({ compiled, nameOf, recordOf, tokens: tokens.get(`${room.id}:${bot.id}`), reads, sealed, isPerson })
   }
 
   const viewOf = (room, person) => {
@@ -547,7 +564,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
         lens: lensFor(room, bot, person),
       })),
       dropped: dropped.get(room.id)?.size ?? 0,
-      gate: gateLines({ records: recordsOf(room).filter(record => person === undefined || canRead(person.departments, record.role === '' ? [] : [record.role])), nameOf, limitOf: botId => limitOf(room, botId), unit: unitOf(room) }),
+      gate: gateLines({ records: recordsOf(room).filter(record => person === undefined || (canRead(person.departments, record.role === '' ? [] : [record.role]) && sealedFrom(room, person).length === 0)), nameOf, limitOf: botId => limitOf(room, botId), unit: unitOf(room) }),
     }
   }
 

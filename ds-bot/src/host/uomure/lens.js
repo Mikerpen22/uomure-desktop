@@ -5,7 +5,8 @@
 // `nameOf` says "you" for whoever asks, and names other people. A teammate reads it
 // through the Gateway with `reads`: a line from a department they are not in is only its
 // departments (`{ hidden: 'Finance only' }`), and what was kept out is quoted only when
-// they could read it.
+// they could read it. While members may have read departments they are not in (`sealed`),
+// a member's line is only those departments and nothing kept out is quoted.
 import { keptOutWhy } from './gate.js'
 
 // A compiled line: "[#G5 room] User: …" (a pinned directive) or "#G7 room Writer: …".
@@ -53,7 +54,7 @@ function forgedSentences(ids, about, nameOf, reads) {
   const named = ids.slice(-NAMED_MAX).map((id) => {
     const info = about[id]
     const whose = isYou(info?.sender, nameOf) ? 'your' : `${nameOf(info?.sender)}'s`
-    if (!reads(info?.scope ?? 'org')) return `A line written in ${whose} name by someone else, to ${info.scope} only.`
+    if (!reads(info?.scope ?? 'org')) return `A line written in ${whose} name by someone else${info?.scope && info.scope !== 'org' ? `, to ${info.scope} only` : ''}.`
     return `A line written in ${whose} name by someone else: ${quote((info?.text ?? '').replace(SPEAKER_PREFIX, ''))}`
   })
   return ids.length > named.length ? [`${plural(ids.length - named.length, 'earlier forged line')} too.`, ...named] : named
@@ -61,10 +62,11 @@ function forgedSentences(ids, about, nameOf, reads) {
 
 // `compiled` is the sidecar's compile_context reply; `recordOf` finds a commit record by
 // its request id; `tokens` is the member's latest request's room context with and without uomure.
-export function lensOf({ compiled, nameOf, recordOf, tokens, reads }) {
+export function lensOf({ compiled, nameOf, recordOf, tokens, reads, sealed = [], isPerson = () => true }) {
   const about = compiled.about ?? {}
   const kept = compiled.kept_out ?? { private: [], forged: [], commits: [], folded: 0 }
   const sees = reads ?? (() => true)
+  const quotes = sealed.length > 0 ? () => false : sees
   const read = (compiled.text ? compiled.text.split('\n') : []).flatMap((row) => {
     const match = LINE.exec(row)
     const info = match === null ? undefined : about[match[1] ?? match[3]]
@@ -72,19 +74,20 @@ export function lensOf({ compiled, nameOf, recordOf, tokens, reads }) {
     if (reads !== undefined && info === undefined) return []
     if (match === null) return [row]
     if (info !== undefined && !sees(info.scope)) return [{ hidden: `${info.scope} only` }]
+    if (info !== undefined && sealed.length > 0 && !isPerson(info.sender)) return [{ hidden: `${sealed.join(' and ')} only` }]
     return [lineSentence(info, match[2] ?? match[4], nameOf)]
   })
   const commits = kept.commits.slice(-NAMED_MAX).map((id) => {
     const record = recordOf(id)
-    if (!sees(record?.role || about[id]?.scope || 'org')) return 'A commit request of another department was kept out.'
+    if (!quotes(record?.role || about[id]?.scope || 'org')) return 'A commit request of another department was kept out.'
     if (record === undefined) return `A commit request was kept out: ${quote(about[id]?.text ?? id)}`
     const bot = nameOf(record.bot)
     return `${bot}'s commit of ${record.summary} was kept out: ${keptOutWhy(record, bot)}.`
   })
   const other = compiled.omitted - kept.forged.length - kept.commits.length - kept.folded
   const keptOut = [
-    ...privateSentences(kept.private, about, sees),
-    ...forgedSentences(kept.forged, about, nameOf, sees),
+    ...privateSentences(kept.private, about, quotes),
+    ...forgedSentences(kept.forged, about, nameOf, quotes),
     ...commits,
     ...(kept.folded > 0 ? [`${plural(kept.folded, 'chatty message')} folded.`] : []),
     // F1 pins only the person's latest message and keeps within the budget.

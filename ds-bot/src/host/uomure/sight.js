@@ -1,11 +1,13 @@
 // Added for uomure (M4b): what a person sees of their channels through the Gateway. A
 // person's message, a member's line or a round's row sent to departments the person is not
 // in becomes a structural row, `{ kind: 'hidden', scope }`, which the window draws as a grey
-// "Finance only" row with a lock: no text, no author, no mentions. Anything whose
-// departments cannot be established is left out, never shown. The Host owner's own window
-// does not come through the Gateway and sees everything: the owner is the team's admin.
+// "Finance only" row with a lock: no text, no author, no mentions. A member Bot keeps what
+// it read in its Session and can repeat it on any thread, so a member's line written after a
+// department-only line is hidden the same way from anyone not in that department. Anything
+// whose departments cannot be established is left out, never shown. The Host owner's own
+// window does not come through the Gateway and sees everything: the owner is the team's admin.
 import { scopeOfLine } from './context.js'
-import { canRead, personState } from './gateway/view.js'
+import { canRead, personState, sealedFrom } from './gateway/view.js'
 
 export { canRead }
 
@@ -13,17 +15,24 @@ const LINE_ID = /^line:(\d+)$/
 const POST_ID = /^post:(.+)$/
 const isChat = line => line?.kind === undefined && typeof line?.text === 'string'
 
-// A room's recorded lines by seq, by message id and by a Bot post's exchange id.
+// A room's recorded lines by seq, by message id and by a Bot post's exchange id, and the
+// departments that had a department-only line before each line.
 function indexLines(lines) {
   const bySeq = new Map()
   const byMessage = new Map()
   const byExchange = new Map()
-  for (const line of lines) {
-    if (Number.isInteger(line.seq)) bySeq.set(line.seq, line)
+  const sealedAt = new Map()
+  let earlier = []
+  for (const line of [...lines].sort((a, b) => a.seq - b.seq)) {
+    if (Number.isInteger(line.seq)) {
+      bySeq.set(line.seq, line)
+      sealedAt.set(line.seq, earlier)
+    }
     if (typeof line.messageId === 'string') byMessage.set(line.messageId, line)
     if (typeof line.exchangeId === 'string') byExchange.set(line.exchangeId, line)
+    earlier = [...new Set([...earlier, ...scopeOfLine(line)])]
   }
-  return { bySeq, byMessage, byExchange }
+  return { bySeq, byMessage, byExchange, sealedAt }
 }
 
 const hiddenOf = (item, scope) => ({
@@ -51,15 +60,18 @@ export function createSight({ rt, pendingScope, memberScope }) {
     return indexLines(await rt.groupLinesAfter?.(room.id, 0) ?? [])
   }
 
-  // The departments of a room-chat item or a round's row, or undefined when they are unknown.
-  function scopeOfItem(room, item, lines) {
+  // Who may read a room-chat item or a round's row: someone in any of `scope`, and, for a
+  // member's line, in every department of `after`. Undefined when the line is unknown.
+  function needOf(room, item, lines) {
     const id = typeof item.messageId === 'string' ? item.messageId : undefined
     const seq = Number.isInteger(item.roomSeq) ? item.roomSeq : Number(LINE_ID.exec(id ?? '')?.[1])
-    if (Number.isInteger(seq) && lines.bySeq.has(seq)) return scopeOfLine(lines.bySeq.get(seq))
     const post = POST_ID.exec(id ?? '')?.[1]
-    if (post !== undefined) return lines.byExchange.has(post) ? scopeOfLine(lines.byExchange.get(post)) : undefined
-    if (id !== undefined && lines.byMessage.has(id)) return scopeOfLine(lines.byMessage.get(id))
-    return id === undefined ? undefined : pendingScope(room, id)
+    const line = Number.isInteger(seq) && lines.bySeq.has(seq) ? lines.bySeq.get(seq)
+      : post !== undefined ? lines.byExchange.get(post)
+        : id === undefined ? undefined : lines.byMessage.get(id)
+    if (line !== undefined) return { scope: scopeOfLine(line), after: line.botId === undefined ? [] : lines.sealedAt.get(line.seq) ?? [] }
+    const scope = post === undefined && id !== undefined ? pendingScope(room, id) : undefined
+    return scope === undefined ? undefined : { scope, after: [] }
   }
 
   // An item or row as the person sees it: itself, a hidden row, or nothing.
@@ -68,9 +80,11 @@ export function createSight({ rt, pendingScope, memberScope }) {
     // A round's event, a reminder or a lookup: who and when, never what.
     const chat = item.kind === undefined || item.kind === 'user' || item.kind === 'bot' || item.kind === 'post'
     if (!chat) return item.kind === 'hidden' ? undefined : structural(item)
-    const scope = scopeOfItem(room, item, lines)
-    if (scope === undefined) return undefined
-    return canRead(person.departments, scope) ? item : hiddenOf(item, scope)
+    const need = needOf(room, item, lines)
+    if (need === undefined) return undefined
+    if (!canRead(person.departments, need.scope)) return hiddenOf(item, need.scope)
+    const sealed = need.after.filter(role => !person.departments.includes(role))
+    return sealed.length === 0 ? item : hiddenOf(item, sealed)
   }
   const shownAll = (room, list, person, lines) => (Array.isArray(list) ? list.map(item => shown(room, item, person, lines)).filter(Boolean) : [])
 
@@ -118,13 +132,14 @@ export function createSight({ rt, pendingScope, memberScope }) {
     return shaper(value, { person, area, payload, room: roomFor(payload, area) })
   }
 
-  // A member's live text reaches a person only when they can read the thread it answers.
+  // A member's live text reaches a person only when they can read the thread it answers and
+  // every department members may have read.
   function streams(data, person) {
     const owner = rt.groupOwners?.get(data?.sessionId)
     const room = rt.roomOf(owner?.roomId)
     if (room === undefined || owner.botId === undefined) return false
     const scope = memberScope(room, owner.botId)
-    return scope !== undefined && canRead(person.departments, scope)
+    return scope !== undefined && canRead(person.departments, scope) && sealedFrom(room, person).length === 0
   }
 
   return { shape, streams, shaped: () => Object.keys(SHAPES) }

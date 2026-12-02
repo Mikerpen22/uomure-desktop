@@ -7,8 +7,9 @@
 const THREAD = /^G\d{1,12}$/
 // Threads whose departments are remembered, newest last: far more than run at once.
 const THREADS_KEPT = 1024
-// Replies whose thread is remembered from `send` until the message reaches the room.
-const ASKED_KEPT = 512
+// Replies whose thread is remembered from `send` until the message is logged: enough for
+// every room's queue, so no flood of other replies pushes one out first.
+const ASKED_KEPT = 4096
 
 const trim = (map, max) => { while (map.size > max) map.delete(map.keys().next().value) }
 
@@ -56,6 +57,7 @@ export function createThreads({ settingsOf, isOn }) {
   // the room's current thread.
   function placePerson(room, line, seq, chosen, reads) {
     const placed = placeOf(room, line.messageId, chosen, reads)
+    replies.delete(line.messageId)
     const threadId = placed.threadId ?? `G${seq}`
     const kept = Object.entries(threadsOf(room)).filter(([id]) => id !== threadId).slice(-(THREADS_KEPT - 1))
     put(room, { thread: threadId, threads: Object.fromEntries([...kept, [threadId, { scope: placed.scope }]]) })

@@ -20,13 +20,20 @@ export const canRead = (departments, scope) => scope.length === 0 || scope.some(
 const readable = (person, scope) => canRead(person.departments, scope)
 const roleScope = role => (role === '' || role === 'org' || role === undefined ? [] : [role])
 const only = (entries, keep) => Object.fromEntries(Object.entries(entries ?? {}).filter(keep))
+// The departments that have had a department-only line in the room and the person is not
+// in. A member Bot keeps what it read in its Session and can repeat it on any thread, so
+// once this is not empty no word a member wrote reaches the person.
+export const sealedFrom = (room, person) => (room.uomure?.privateDepartments ?? []).filter(role => !person.departments.includes(role))
 
 // A uomure channel's settings as the person sees them: their own department selector; the
 // lock and the sender only on messages they can read; commits only of their departments;
 // nothing of other people's selectors or of the threads' departments. The channel's preview
-// is its latest line, or "Finance only" when that is a line they cannot read.
+// is its latest line, or "Finance only" when that is a line they cannot read. While members
+// may have read a department they are not in, its goal and commits, which members write,
+// are left out too.
 function roomOf(room, person, last) {
-  const { audience: _a, audiences, sentTo, sentBy, threads: _t, thread: _c, commits, ...uomure } = room.uomure ?? {}
+  const { audience: _a, audiences, sentTo, sentBy, threads: _t, thread: _c, privateDepartments: _p, commits, ...uomure } = room.uomure ?? {}
+  const sealed = sealedFrom(room, person)
   const seen = only(sentTo, ([, scope]) => readable(person, scope))
   const shown = room.uomure === undefined ? {} : {
     uomure: {
@@ -34,12 +41,15 @@ function roomOf(room, person, last) {
       audience: audiences?.[person.id] ?? [],
       sentTo: seen,
       sentBy: only(sentBy, ([key]) => sentTo?.[key] === undefined || seen[key] !== undefined),
-      ...(commits === undefined ? {} : { commits: commits.filter(record => readable(person, roleScope(record.role))) }),
+      ...(commits === undefined ? {} : { commits: sealed.length > 0 ? [] : commits.filter(record => readable(person, roleScope(record.role))) }),
     },
   }
   const scope = Array.isArray(last?.scope) ? last.scope : []
-  const preview = room.preview === undefined || readable(person, scope) ? {} : { preview: `${scope.join(' and ')} only` }
-  return { ...pick(room, ROOM_FIELDS), ...preview, ...shown }
+  const hidden = !readable(person, scope) ? scope : last?.botId === undefined ? [] : sealed
+  const preview = room.preview === undefined || hidden.length === 0 ? {} : { preview: `${hidden.join(' and ')} only` }
+  const fields = pick(room, ROOM_FIELDS)
+  const { goal: _g, ...ungoaled } = fields
+  return { ...(sealed.length > 0 ? ungoaled : fields), ...preview, ...shown }
 }
 
 // `value` is what DS Bot's `state` endpoint answered; `rooms` the ids of the person's
