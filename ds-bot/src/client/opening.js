@@ -1,6 +1,7 @@
+// Modified for uomure: the cover's creature carries the wait in its eyes: working while the
+// conversation opens, blocked when it cannot. Chief stands in for a group chat.
 import { createElement as h } from 'react'
-import { BotMark } from './mark.js'
-import { PeopleIcon } from './icons.js'
+import { BotMark, ChiefMark } from './mark.js'
 import { t } from './i18n.js'
 
 // -------------------------------------------------------------------------
@@ -124,11 +125,12 @@ export function OpeningCover({ model, column, onNewSession, onRetry, actions }) 
       : model.slow
         ? 'Still opening…'
         : 'Opening…'
+  const eyes = model.failed ? 'failed' : 'working'
   return h('div', {
     className: 'bt-opening', style: { left: `${column}px` }, role: 'status', 'aria-live': 'polite',
   },
   h('div', { className: 'bt-opening-card' },
-    h('span', { className: 'bt-opening-mark' }, model.bot ? h(BotMark, { bot: model.bot, size: 44 }) : h(PeopleIcon)),
+    h('span', { className: 'bt-opening-mark' }, model.bot ? h(BotMark, { bot: model.bot, size: 44, state: eyes }) : h(ChiefMark, { size: 44, state: eyes })),
     model.name ? h('span', { className: 'bt-opening-name' }, model.name) : null,
     h('span', { className: 'bt-opening-note' }, t(note)),
     controls))

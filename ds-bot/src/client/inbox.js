@@ -1,4 +1,5 @@
-// Modified for uomure: inbox cards and reply rows round on the shared corner scale.
+// Modified for uomure: inbox cards and reply rows round on the shared corner scale; an empty
+// inbox is Chief's done eyes and a line.
 // The inbox: one place for everything across Bots and group chats that waits on the
 // user. The host derives the list (src/host/inbox.js) and every surface reads it: the
 // sidebar trigger beside New…, this page, the sidebar's marks and the notifications.
@@ -11,6 +12,7 @@ import { Segmented } from './motion.js'
 import { useEscape } from './overlay-hooks.js'
 import { CheckIcon, ChevronRightIcon, CloseIcon, inkIcon } from './icons.js'
 import { Elapsed } from './cells.js'
+import { InkState } from './ink-state.js'
 import { ApprovalCard, ComputerAppApprovalCard } from './member-status.js'
 import { PendingQuestion } from './questions.js'
 import { PendingView } from './widget-cell.js'
@@ -303,11 +305,8 @@ function useLeaving(items) {
   return effective
 }
 
-function Empty({ text }) {
-  return h('div', { className: 'bt-ib-empty' },
-    h('span', { className: 'bt-ib-empty-mark', 'aria-hidden': true }, h(InboxIcon, { size: 22 })),
-    h('span', { className: 'bt-ib-empty-text' }, text))
-}
+// Nothing left for the user: Chief's eyes say it is all done.
+const Empty = ({ text, line }) => h('div', { className: 'bt-ib-empty' }, h(InkState, { state: 'done', title: text, line }))
 
 /**
  * The inbox page over the conversation column. Waiting for you: a single-column batch
@@ -446,7 +445,7 @@ export function InboxPane({ paneLeft, modal, roster, actions, useSessions, useWo
       h('div', { className: 'bt-ib-scroll' },
         tab === 'wait'
           ? (shown.length === 0
-              ? h(Empty, { text: t('Nothing waits for you') })
+              ? h(Empty, { text: t('Nothing waits for you'), line: t('Approvals and questions land here.') })
               : sections.map(({ group, title, rows }) => {
                   const left = rows.filter(item => !gone.has(item.id)).length
                   return h('section', { key: group, className: 'bt-ib-sec' },
@@ -549,8 +548,6 @@ export const INBOX_CSS = `
 .bt-ib-preview{font-size:13px;line-height:18px;color:var(--bt-ink-2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .bt-ib-go{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;color:var(--bt-ink-3);transition:color .12s ease}
 .bt-ib-reply-row:hover .bt-ib-go{color:var(--bt-ink-2)}
-.bt-ib-empty{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:108px!important;text-align:center}
-.bt-ib-empty-mark{width:48px;height:48px;border-radius:50%;corner-shape:round;display:inline-flex;align-items:center;justify-content:center;background:var(--bt-hover);color:var(--bt-ink-3)}
-.bt-ib-empty-text{font-size:14px;line-height:20px;font-weight:500;color:var(--bt-ink-2)}
+.bt-ib-empty{margin-top:72px!important}
 @media (prefers-reduced-motion:reduce){.bt-ib-pill,.bt-ib-row,.bt-ib-reply-row,.bt-ib-link,.bt-ib-go{transition:none}}
 `

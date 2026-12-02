@@ -1,4 +1,5 @@
-// Modified for uomure: user-visible text names uomure instead of DS Bot.
+// Modified for uomure: user-visible text names uomure instead of DS Bot, and Chief leads a toast,
+// its eyes blocked for a failure, open for a notice; only a failure links to its details.
 // Settings → Feedback: report a problem as a GitHub issue with the diagnostics filled
 // in, see the latest errors, and download the log. Also the toast for actions that
 // fail away from any form (menus, the palette).
@@ -6,7 +7,7 @@ import { createElement as h, useEffect, useState } from 'react'
 import { clearClientErrors, clientErrors, clientFacts, failureLabel, issueUrl, WHAT_MAX } from './diagnostics.js'
 import { dateLocale, t } from './i18n.js'
 import { CloseIcon, inkIcon } from './icons.js'
-import { SPRING_SHAPE } from './motion.js'
+import { ChiefMark } from './mark.js'
 import { reserveWindow } from './open-window.js'
 
 export const FeedbackIcon = inkIcon('feedback', 15)
@@ -151,8 +152,9 @@ export function ErrorToast({ useUi, actions }) {
     onFocus: () => setPaused(true),
     onBlur: (event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false) },
   },
+    h(ChiefMark, { size: 32, state: toast.failed ? 'failed' : 'idle' }),
     h('span', { className: 'bt-toast-text' }, toast.text),
-    h('button', { type: 'button', className: 'bt-toast-link', onClick: () => { actions.dismissToast(toast.token); actions.openSettings('feedback') } }, t('Details')),
+    toast.failed ? h('button', { type: 'button', className: 'bt-toast-link', onClick: () => { actions.dismissToast(toast.token); actions.openSettings('feedback') } }, t('Details')) : null,
     h('button', { type: 'button', className: 'bt-icon-btn bt-toast-close', 'aria-label': t('Dismiss'), onClick: () => setLeaving(true) }, h(CloseIcon)))
 }
 
@@ -173,14 +175,13 @@ export const FEEDBACK_CSS = `
 .bt-fb-text{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
 .bt-fb-code{flex:none;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px}
 .bt-event-error{color:var(--bt-danger,#e02135)}
-.bt-toast{position:fixed;left:50%;bottom:28px;z-index:1000;display:flex;align-items:center;gap:8px;max-width:min(560px,calc(100vw - 32px));padding:8px 8px 8px 14px;border-radius:var(--bt-radius-card);background:var(--bt-card,#fff);color:var(--bt-ink,#141414);border:1px solid var(--bt-line-2,rgba(0,0,0,.15));box-shadow:0 8px 28px rgba(0,0,0,.14);font-size:13px;line-height:18px;transform:translateX(-50%);animation:bt-toast-in ${SPRING_SHAPE.duration}ms ${SPRING_SHAPE.easing},bt-veil-in .2s ease-out}
+.bt-toast{position:fixed;left:50%;bottom:28px;z-index:1000;display:flex;align-items:center;gap:8px;max-width:min(560px,calc(100vw - 32px));padding:8px 8px 8px 10px;border-radius:var(--bt-radius-card);background:var(--bt-card,#fff);color:var(--bt-ink,#141414);border:1px solid var(--bt-line-2,rgba(0,0,0,.15));box-shadow:0 8px 28px rgba(0,0,0,.14);font-size:13px;line-height:18px;transform:translateX(-50%);animation:bt-toast-in .24s cubic-bezier(.2,0,0,1),bt-veil-in .2s ease-out}
 .bt-toast{bottom:calc(28px + env(safe-area-inset-bottom,0px))}
 .bt-toast[data-leaving]{opacity:0;transform:translate(-50%,6px) scale(.98);filter:blur(3px);transition:opacity .18s ease-in,transform .18s ease-in,filter .18s ease-in}
 .bt-toast-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
-.bt-toast-text::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;corner-shape:round;background:var(--bt-danger,#e02135);margin:0 8px 1px 0}
 .bt-toast-link{flex:none;border:0;background:none;color:var(--bt-ink-2);font:inherit;font-size:12px;cursor:pointer;padding:4px 6px;border-radius:6px}
 .bt-toast-link:hover{background:var(--bt-hover);color:var(--bt-ink)}
 .bt-toast-close{flex:none}
-@keyframes bt-toast-in{from{transform:translate(-50%,16px) scale(.94)}}
+@keyframes bt-toast-in{from{transform:translate(-50%,12px)}}
 @media (prefers-reduced-motion:reduce){.bt-toast{animation:none}.bt-toast[data-leaving]{transition:none}}
 `

@@ -1,6 +1,6 @@
 // Modified for uomure: the window title is uomure, update checks run only against an explicit feed,
 // in team mode (team-mode.mjs) the app joins a team's shared Host instead of starting its own, and
-// the tray's fish shows the team's state (IPC.teamState).
+// the tray's fish shows the team's state (IPC.teamState), and a notification carries its teammate.
 // Electron main process: a small start window while the app's own DSH Host boots, then one window
 // for the Bot team. The team window loads the Host's loopback address as DSH Web does: DSH's
 // sign-in sends the page's origin as the address the browser comes back to, and accepts only a
@@ -17,7 +17,7 @@ import { readEnvProxyConfig, readProxyPrefs, stripBrackets, toChromiumProxyConfi
 import { createWebFetchBridge } from './web-fetch.mjs'
 import { createComputerIndicator, indicatorHtml } from './computer-indicator.mjs'
 import { createComputerCursor } from './computer-cursor.mjs'
-import { badgeCount, createNotifications } from './notifications.mjs'
+import { badgeCount, createNotifications, noticeIcon } from './notifications.mjs'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
@@ -1155,7 +1155,7 @@ function handleIpc() {
   ipcMain.handle(IPC.notify, (event, notice) => {
     if (!fromWindow(event)) return false
     const sessionId = typeof notice?.sessionId === 'string' ? notice.sessionId : undefined
-    return notifications.show({ title: String(notice?.title ?? ''), body: String(notice?.body ?? '') }, {
+    return notifications.show({ title: String(notice?.title ?? ''), body: String(notice?.body ?? ''), icon: noticeIcon(notice?.image, nativeImage) }, {
       open: () => {
         toFront(mainWindow)
         mainWindow?.webContents.send(IPC.openSession, sessionId)

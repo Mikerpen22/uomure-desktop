@@ -1,4 +1,5 @@
-// Modified for uomure: the app is named uomure, with a credit line for DS Bot and a name for the fish.
+// Modified for uomure: the app is named uomure, with a credit line for DS Bot and a name for the fish;
+// an empty inbox says where approvals and questions land.
 // Spanish (es) localization for DS Bot client and DSH settings namespaces.
 
 export const ES = {
@@ -3048,6 +3049,7 @@ export const ES = {
   "Open in chat": "Ver en el chat",
   "Handled": "Resuelto",
   "Nothing waits for you": "No hay nada pendiente",
+  "Approvals and questions land here.": "Las aprobaciones y preguntas llegan aquí.",
   "No new replies": "No hay respuestas nuevas",
   "New replies": "Respuestas nuevas",
   "Filter by Bot or group chat": "Filtrar por Bot o chat de grupo",

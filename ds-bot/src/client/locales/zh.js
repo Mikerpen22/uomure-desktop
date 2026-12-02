@@ -1,4 +1,5 @@
-// Modified for uomure: the app is named uomure, with a credit line for DS Bot and a name for the fish.
+// Modified for uomure: the app is named uomure, with a credit line for DS Bot and a name for the fish;
+// an empty inbox says where approvals and questions land.
 // Simplified Chinese (zh) localization for DS Bot client and host messages.
 
 export const ZH = {
@@ -2795,6 +2796,7 @@ export const ZH = {
   "Open in chat": "在聊天中查看",
   "Handled": "已处理",
   "Nothing waits for you": "没有等你处理的事",
+  "Approvals and questions land here.": "审批和提问会出现在这里。",
   "No new replies": "没有新回复",
   "New replies": "新回复",
   'Filter by Bot or group chat': '按 Bot 或群聊筛选',

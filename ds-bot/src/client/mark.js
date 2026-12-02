@@ -2,11 +2,11 @@
 // cast (cast.js), whose eyes follow the mark's state; only photos keep the live layer. A group
 // avatar is two overlapping creatures in its square, or a short row of up to three and a count,
 // not a 2×2 grid; below the cast's 16 px floor it is its lead creature alone. A department is
-// drawn as its creature (DepartmentMark).
+// drawn as its creature (DepartmentMark), and Chief speaks for the team in a state (ChiefMark).
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { fnv1a, lookOf, shapeId, shapeOf } from './characters.js'
 import { LiveMark } from './avatar/live.js'
-import { CAST_FLOOR, castMarkup, creatureOf, departmentCreature, variantOf, watchDoze } from './cast.js'
+import { CAST_FLOOR, CHIEF_CREATURE, castMarkup, creatureOf, departmentCreature, variantOf, watchDoze } from './cast.js'
 import { MARK_STATES as STATES, avatarBadge, botState, isBrowserHandoff, isComputerHandoff, toolState } from './mark-states.js'
 import { memo } from './memo.js'
 import { currentPart, turnOutlineOf } from './text.js'
@@ -239,13 +239,17 @@ export const BotAvatar = memo(function BotAvatar({ bot, size, state = 'idle', ma
   && a.gaze === b.gaze
   && a.pokeable === b.pokeable, 'BotAvatar')
 
+// A creature with the eyes of a state, drawn without hooks.
+const castSpan = (creature, size, state) => h('span', { className: 'bt-mark', 'data-shape': creature, style: { width: size, height: size }, 'aria-hidden': true },
+  h('svg', { viewBox: '0 0 100 100', dangerouslySetInnerHTML: { __html: castMarkup(creature, { size, state }) } }))
+
 // A department's creature, drawn beside its name. Below the cast's floor the name stands alone.
 export function DepartmentMark({ name, size = CAST_FLOOR }) {
-  if (size < CAST_FLOOR) return null
-  const creature = departmentCreature(name)
-  return h('span', { className: 'bt-mark', 'data-shape': creature, style: { width: size, height: size }, 'aria-hidden': true },
-    h('svg', { viewBox: '0 0 100 100', dangerouslySetInnerHTML: { __html: castMarkup(creature, { size }) } }))
+  return size < CAST_FLOOR ? null : castSpan(departmentCreature(name), size, 'idle')
 }
+
+// Chief speaking for the team, its eyes saying why. Hook-free, so an error fallback can draw it.
+export const ChiefMark = ({ state = 'idle', size = 36 }) => castSpan(CHIEF_CREATURE, size, state)
 
 // A group avatar fits its size × size square by default, so it lines up with single Bots' marks:
 // two characters, each 0.6 of its side, overlap so the pair spans the square; at two thirds the

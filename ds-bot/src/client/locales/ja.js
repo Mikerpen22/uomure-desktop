@@ -1,4 +1,5 @@
-// Modified for uomure: the app is named uomure, with a credit line for DS Bot and a name for the fish.
+// Modified for uomure: the app is named uomure, with a credit line for DS Bot and a name for the fish;
+// an empty inbox says where approvals and questions land.
 // Japanese (ja) localization for DS Bot client and DSH settings namespaces.
 
 export const JA = {
@@ -3014,6 +3015,7 @@ export const JA = {
   "Open in chat": "チャットで表示",
   "Handled": "対応済み",
   "Nothing waits for you": "対応待ちはありません",
+  "Approvals and questions land here.": "承認や質問はここに届きます。",
   "No new replies": "新しい返信はありません",
   "New replies": "新しい返信",
   "Filter by Bot or group chat": "Bot またはグループチャットで絞り込む",

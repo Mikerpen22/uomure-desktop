@@ -1,4 +1,5 @@
-// Modified for uomure: the app is named uomure, with a credit line for DS Bot and a name for the fish.
+// Modified for uomure: the app is named uomure, with a credit line for DS Bot and a name for the fish;
+// an empty inbox says where approvals and questions land.
 // French (fr) localization for DS Bot client and DSH settings namespaces.
 
 export const FR = {
@@ -3014,6 +3015,7 @@ export const FR = {
   "Open in chat": "Voir dans la discussion",
   "Handled": "Traité",
   "Nothing waits for you": "Rien ne vous attend",
+  "Approvals and questions land here.": "Les approbations et les questions arrivent ici.",
   "No new replies": "Aucune nouvelle réponse",
   "New replies": "Nouvelles réponses",
   "Filter by Bot or group chat": "Filtrer par Bot ou discussion de groupe",

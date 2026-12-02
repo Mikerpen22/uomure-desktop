@@ -1,5 +1,6 @@
 // Modified for uomure: @mentions of a Bot wear its cast creature's silhouette in the text's ink; with no
-// Main Bot the window opens on its first shown Bot or channel.
+// Main Bot the window opens on its first shown Bot or channel. Chief's eyes carry the connection and
+// the Main Bot's setup.
 import { Component, createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { firstSubjectOf } from './first-subject.js'
 import { createPortal } from 'react-dom'
@@ -10,7 +11,8 @@ import { HeaderPill } from '../../../ds-bot/src/client/header.js'
 import { t } from '../../../ds-bot/src/client/i18n.js'
 import { SidebarIcon } from '../../../ds-bot/src/client/icons.js'
 import { PendingLearning } from '../../../ds-bot/src/client/learning-card.js'
-import { lookOf } from '../../../ds-bot/src/client/mark.js'
+import { ChiefMark, lookOf } from '../../../ds-bot/src/client/mark.js'
+import { InkState } from '../../../ds-bot/src/client/ink-state.js'
 import { DeepSeekSignIn } from '../../../ds-bot/src/client/model-menu.js'
 import { useLinger } from '../../../ds-bot/src/client/motion.js'
 import { coversConversation, Overlays } from '../../../ds-bot/src/client/overlays.js'
@@ -254,7 +256,7 @@ function ConnectionBanner({ useConnection, onReconnect }) {
     'data-tone': isError ? 'error' : 'warn',
     'data-leaving': leaving ? '' : undefined,
   },
-  h('span', { className: 'dsb-conn-dot', 'aria-hidden': true }),
+  h(ChiefMark, { size: 16, state: isError ? 'failed' : 'working' }),
   h('span', { className: 'dsb-conn-text' }, isError ? t('Live updates paused: message too large') : t('Reconnecting…')),
   isError && typeof onReconnect === 'function'
     ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm dsb-conn-btn', onClick: onReconnect }, t('Reconnect'))
@@ -906,7 +908,7 @@ export function App() {
         h(Chat, { key: chatKey, sessionId: shown, team, classic: Boolean(shownAgent), onViewingSubagentChange: setViewingSubagent })))
       : (inClassicMode
         ? h('div', { className: 'dsb-classic-none' }, h(AgentEmptyHero, { actions, readOnly, noSession: true }))
-        : (rosterReady ? h('div', { className: 'bt-empty' }, t('Setting up your Main Bot…')) : null)))),
+        : (rosterReady ? h(InkState, { state: 'working', title: t('Setting up your Main Bot…') }) : null)))),
   h(Contain, { onError: closeOverlays },
     h(Overlays, { ...views, useFrame: useOwnFrame, useSidebarPref: useOwnSidebarPref, workspace, dsh: dshBridge }),
     h(DeepSeekSignIn, views),

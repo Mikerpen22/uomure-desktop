@@ -1,4 +1,4 @@
-// Modified for uomure: the sidebar brand and its text name uomure; a teammate has no "New…" or Plugins, since only the Host owner adds Bots, channels and plugins; the ready report names the teammates' creatures, and the hand-off lands without a bounce; a tile's role is a word.
+// Modified for uomure: the sidebar brand and its text name uomure; a teammate has no "New…" or Plugins, since only the Host owner adds Bots, channels and plugins; the ready report names the teammates' creatures, and the hand-off lands without a bounce; a tile's role is a word; a team that could not start shows Chief's blocked eyes.
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { memo } from './memo.js'
@@ -11,7 +11,7 @@ import { orderedTeamEntries } from './sidebar-order.js'
 import { PlusIcon, SearchIcon, SidebarIcon, GaugeIcon, ClockIcon, GearIcon, PinMarkIcon, ConnectorIcon, PlugIcon, SwitchIcon, CloudDownloadIcon, SignInIcon, SignOutIcon, SlidersIcon, ChevronRightIcon, DotsIcon, FolderIcon } from './icons.js'
 import { lookOf, MAIN_LOOK } from './characters.js'
 import { CHIEF_CREATURE, creatureOf } from './cast.js'
-import { botState, lastTurnFailed, latestTurnOf, BotMark, BotAvatar, RoomAvatar } from './mark.js'
+import { botState, lastTurnFailed, latestTurnOf, BotMark, BotAvatar, ChiefMark, RoomAvatar } from './mark.js'
 export { botPendingOf } from './mark.js'
 import { AgentBadge } from './agent-badge.js'
 import { reducedMotion } from './activity-row.js'
@@ -572,6 +572,7 @@ const bootHint = () => {
 
 function BootFailed({ actions }) {
   return h('div', { className: 'bt-hint bt-boot-failed', role: 'alert' },
+    h(ChiefMark, { size: 32, state: 'failed' }),
     h('div', null, bootHint()),
     typeof actions.setSurface === 'function'
       ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => actions.setSurface('agent') }, t('Switch to classic Agent mode'))

@@ -1,4 +1,4 @@
-// Modified for uomure: no GitHub star count on the About page.
+// Modified for uomure: no GitHub star count on the About page; a toast knows whether it reports a failure.
 // Shared team action orchestration, update polling, Bot browser bridge actions,
 // navigation helpers, and computer-use desktop bridge shared by both hosts.
 import { createBotBrowsers, serveBrowserReads } from '../bot-browsers.js'
@@ -514,7 +514,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     // A failed action away from any form (a menu, the palette) shows as a toast.
     reportError: (error, where = 'action') => {
       noteClientError(where, error)
-      ui.set(state => ({ ...state, toast: { text: error?.message ?? String(error), token: Date.now() } }))
+      ui.set(state => ({ ...state, toast: { text: error?.message ?? String(error), token: Date.now(), failed: true } }))
     },
     // A message with no failure behind it (a review that expired, a window without the
     // column): a toast, but not in the client-error log.

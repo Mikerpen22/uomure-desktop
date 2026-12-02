@@ -1,6 +1,8 @@
+// Modified for uomure: a failed view leads with Chief's blocked eyes instead of a red dot.
 import { Component, Fragment, createElement as h } from 'react'
 import { noteClientError } from '../../../ds-bot/src/client/diagnostics.js'
 import { renderCardErrorFallback } from '../../../ds-bot/src/client/error-boundary.js'
+import { ChiefMark } from '../../../ds-bot/src/client/mark.js'
 import { t } from '../../../ds-bot/src/client/i18n.js'
 import { reloadWindowSafely } from './retryable-lazy.js'
 
@@ -129,7 +131,7 @@ export class ChatErrorBoundary extends Component {
         role: 'alert',
         'data-boundary': this.props?.name || 'card',
       },
-      h('span', { className: 'dsb-card-error-dot', 'aria-hidden': true }),
+      h(ChiefMark, { size: 16, state: 'failed' }),
       h('span', { className: 'dsb-card-error-text' }, message),
       h('div', { className: 'dsb-card-error-actions' },
         needsReload
@@ -144,7 +146,7 @@ export class ChatErrorBoundary extends Component {
     },
     h('div', { className: 'dsb-chat-error-card' },
       h('div', { className: 'dsb-chat-error-head' },
-        h('span', { className: 'dsb-card-error-dot', 'aria-hidden': true }),
+        h(ChiefMark, { size: 32, state: 'failed' }),
         h('span', { className: 'dsb-chat-error-text' }, message)),
       h('div', { className: 'dsb-chat-error-actions' },
         h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: this.retry }, t('Retry')),

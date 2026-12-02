@@ -1,5 +1,6 @@
 // Modified for uomure: in team mode the page gets only the bridges that draw the window; ready() also
-// reports the creatures of the team; setTeamState() gives the tray's fish the team's state.
+// reports the creatures of the team; setTeamState() gives the tray's fish the team's state; notify()
+// carries the speaking teammate's image.
 // Gives the page that the app's Host serves the app's own bridge, and the app's start page its
 // own, smaller one; each window's arguments name the one page that gets it. On Windows and
 // macOS it also marks the Host's page for the frameless window the way DSH Desktop's preload
@@ -66,6 +67,7 @@ if (startPage !== undefined) {
       if (notice === null || typeof notice !== 'object') return Promise.resolve(false)
       const clean = { title: String(notice.title ?? '').slice(0, 120), body: String(notice.body ?? '').slice(0, 200) }
       if (typeof notice.sessionId === 'string') clean.sessionId = notice.sessionId
+      if (typeof notice.image === 'string') clean.image = notice.image
       return ipcRenderer.invoke('ds-bot:notify', clean)
     },
     notifyStatus: () => ipcRenderer.invoke('ds-bot:notify-status'),

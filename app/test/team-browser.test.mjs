@@ -1,3 +1,4 @@
+// Modified for uomure: the stubbed mark.js also has the marks Chief's states draw with.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -894,7 +895,7 @@ test('App unmounts .dsb-mobile-menu while narrow drawer is open and restores foc
     'icons.js': 'export const SidebarIcon = () => ({ type: "svg", props: { children: [] } })',
     'inks.js': 'export const inkText = () => ""; export const paintCss = () => ""',
     'learning-card.js': 'export const PendingLearning = () => null',
-    'mark.js': 'export const lookOf = () => ({ color: "blue", icon: "", image: "" })',
+    'mark.js': 'export const lookOf = () => ({ color: "blue", icon: "", image: "" }); export const BotMark = () => null; export const ChiefMark = () => null',
     'model-menu.js': 'export const DeepSeekSignIn = () => null',
     'motion.js': 'export const useLinger = (v) => [v, false]',
     'overlays.js': 'export const Overlays = () => null; export const coversConversation = () => false',

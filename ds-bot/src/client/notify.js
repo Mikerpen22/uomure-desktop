@@ -1,4 +1,7 @@
-// Modified for uomure: a notification without a title names uomure; teamStateOf gives the tray's fish its eyes.
+// Modified for uomure: a notification without a title names uomure; teamStateOf gives the tray's fish its eyes;
+// noticeCast puts the teammate who speaks on a notification, its eyes saying why.
+import { creatureOf, variantOf } from './cast.js'
+import { lookOf } from './characters.js'
 import { t } from './i18n.js'
 
 // Notifications for a window the user is not looking at (#1504): which events deserve
@@ -89,6 +92,17 @@ export function badgeOf(rows) {
   let count = 0
   for (const row of rows ?? []) if (row.unread === true || row.pending === true) count += 1
   return count
+}
+
+/**
+ * The teammate a notification leads with: the Bot itself, or a group's admin, its eyes
+ * half-closed for a question and smiling for a finished reply. None for a photo.
+ */
+export function noticeCast({ row, roster, kind }) {
+  const bot = roster?.byId?.[row.group ? roster?.roomsById?.[row.id]?.admin : row.id]
+  const look = bot === undefined ? undefined : lookOf(bot)
+  if (look === undefined || look.image) return undefined
+  return { creature: creatureOf(look.shape), variant: variantOf(bot.id), state: kind === 'question' ? 'alert' : 'done' }
 }
 
 /**

@@ -1,4 +1,5 @@
-// Modified for uomure: the app is named uomure, with a credit line for DS Bot and a name for the fish.
+// Modified for uomure: the app is named uomure, with a credit line for DS Bot and a name for the fish;
+// an empty inbox says where approvals and questions land.
 // Korean (ko) localization for DS Bot client and DSH settings namespaces.
 
 export const KO = {
@@ -3048,6 +3049,7 @@ export const KO = {
   "Open in chat": "채팅에서 보기",
   "Handled": "처리됨",
   "Nothing waits for you": "확인할 항목이 없습니다",
+  "Approvals and questions land here.": "승인과 질문이 여기에 표시됩니다.",
   "No new replies": "새 답장이 없습니다",
   "New replies": "새 답장",
   "Filter by Bot or group chat": "Bot 또는 그룹 채팅으로 필터",

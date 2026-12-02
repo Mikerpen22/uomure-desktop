@@ -1,6 +1,7 @@
 // Modified for uomure: the wash of uomure's cast on dark themes, the eyes of dozing marks, and
 // group sender names in the secondary text ink, and the person who sent a message in team mode;
-// roles are words, not tags, and a department sits beside its creature.
+// roles are words, not tags, a department sits beside its creature, and an empty, loading or
+// failed view is a creature's eyes and a line (ink-state.js).
 import { scaleCss } from './css-scale.js'
 import { INKS } from './inks.js'
 import { DEFAULT_MASK } from './characters.js'
@@ -105,7 +106,12 @@ body[data-bt-motion=lively] :is(.bt-row,.bt-tile)>.bt-mark:hover .bt-badge-alert
 .bt-role{flex:none;max-width:160px;font-size:12px;line-height:16px;color:var(--bt-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt-dept{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .bt-dept-line{display:flex;flex-wrap:wrap;align-items:center;column-gap:4px}
-.bt-uscope{display:inline-flex;align-items:center;gap:3px;vertical-align:-3px}
+.bt-uvia.bt-uscope{display:inline-flex;align-items:center;gap:3px;vertical-align:-3px}
+.bt-ink-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px 16px;text-align:center;color:var(--bt-ink)}
+.bt-ink-state>.bt-mark{margin-bottom:4px}
+.bt-ink-state-title{font-size:15px;line-height:20px;font-weight:600}
+.bt-ink-state-line{max-width:260px;font-size:13px;line-height:18px;color:var(--bt-ink-2)}
+.bt-ink-state>button{margin-top:6px}
 .bt-row-preview{font-size:13px;line-height:18px;color:var(--bt-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt-row-preview-wait{color:var(--bt-warn);font-weight:500}
 .bt-unread{width:8px;height:8px;border-radius:50%;background:var(--bt-accent);flex:none;margin-right:2px;animation:bt-fade .13s cubic-bezier(.22,1,.36,1)}

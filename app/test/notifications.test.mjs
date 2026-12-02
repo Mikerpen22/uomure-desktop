@@ -1,8 +1,9 @@
 // A window that is not in front says a Bot answered, without taking focus (#1504).
+// Modified for uomure: the teammate who speaks is the notification's image.
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { describe, test } from 'node:test'
-import { badgeCount, createNotifications } from '../src/notifications.mjs'
+import { badgeCount, createNotifications, noticeIcon } from '../src/notifications.mjs'
 
 function harness({ authorizationStatus = 'authorized', supported = true } = {}) {
   const shown = []
@@ -30,6 +31,20 @@ describe('notifications', () => {
     assert.equal(opened, 1, 'the click opens the Session')
     shown[0].emit('click')
     assert.equal(opened, 1, 'a clicked banner opens once')
+  })
+
+  test('the teammate who speaks is its image, and only a PNG the page drew gets through', () => {
+    const { notifications, shown } = harness()
+    const nativeImage = { createFromDataURL: url => ({ url, isEmpty: () => url.endsWith(',') }) }
+    const png = 'data:image/png;base64,iVBORw0KGgo='
+    const icon = noticeIcon(png, nativeImage)
+    notifications.show({ title: 'Writer', body: 'Waiting for you', icon }, { focused: () => false })
+    assert.equal(shown[0].options.icon, icon)
+    for (const image of [undefined, 42, 'file:///etc/passwd', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,', `${png}${'A'.repeat(256 * 1024)}`]) {
+      assert.equal(noticeIcon(image, nativeImage), undefined, String(image).slice(0, 40))
+    }
+    notifications.show({ title: 'Writer', body: 'Hi', icon: undefined }, { focused: () => false })
+    assert.deepEqual(shown[1].options, { title: 'Writer', body: 'Hi', silent: false })
   })
 
   test('a window already in front is left alone', () => {

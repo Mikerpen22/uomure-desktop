@@ -1,7 +1,8 @@
-// Modified for uomure: the notification fallback names uomure; the team's state for the tray.
+// Modified for uomure: the notification fallback names uomure; the team's state for the tray; the
+// teammate a notification leads with.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { NOTIFY_KEY, badgeOf, noticeText, notificationRows, notifyKind, readNotifyPrefs, teamStateOf, writeNotifyPrefs } from '../src/client/notify.js'
+import { NOTIFY_KEY, badgeOf, noticeCast, noticeText, notificationRows, notifyKind, readNotifyPrefs, teamStateOf, writeNotifyPrefs } from '../src/client/notify.js'
 
 // #1504: a window the user is not looking at says a Bot answered, or a card waits on
 // them. What may leave the app is the conversation's name and one line, never the message.
@@ -117,4 +118,18 @@ test('the tray hears the team: waiting on the user beats running, which beats id
   assert.equal(teamStateOf(rows({ mina: { running: true }, finance: { running: false } })), 'working')
   assert.equal(teamStateOf(rows({ mina: { running: true }, theo: { pendingInteraction: { id: 'card-1' } } })), 'waiting')
   assert.equal(teamStateOf(notificationRows({ statuses: new Map(), roster: { ...roster, inbox: { items: [{ id: 'held-1', roomId: 'finance' }] } } })), 'waiting', 'an inbox item waits too')
+})
+
+test('a notification leads with the teammate who speaks, its eyes saying why', () => {
+  const roster = {
+    byId: { mina: { id: 'mina', avatar: { shape: 'daruma' } }, theo: { id: 'theo', avatar: { image: 'data:image/png;base64,AA' } } },
+    roomsById: { legal: { id: 'legal', admin: 'mina' }, empty: { id: 'empty' } },
+  }
+  const asks = noticeCast({ row: { id: 'mina', group: false }, roster, kind: 'question' })
+  assert.deepEqual({ ...asks, variant: undefined }, { creature: 'daruma', variant: undefined, state: 'alert' })
+  assert.equal(noticeCast({ row: { id: 'mina', group: false }, roster, kind: 'reply' }).state, 'done')
+  // A group speaks through its admin; a photo, or no one to speak, leaves the words alone.
+  assert.deepEqual(noticeCast({ row: { id: 'legal', group: true }, roster, kind: 'question' }), asks)
+  assert.equal(noticeCast({ row: { id: 'theo', group: false }, roster, kind: 'reply' }), undefined)
+  assert.equal(noticeCast({ row: { id: 'empty', group: true }, roster, kind: 'question' }), undefined)
 })

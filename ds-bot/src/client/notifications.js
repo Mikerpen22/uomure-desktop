@@ -1,11 +1,29 @@
-// Modified for uomure: user-visible text names uomure instead of DS Bot, and the tray's fish hears the team's state.
+// Modified for uomure: user-visible text names uomure instead of DS Bot, the tray's fish hears the team's state,
+// and a notification carries the teammate who speaks, its eyes saying why.
 // The window that is not being looked at says so: a Bot replied, or a card waits on the
 // user (#1504). The switches live beside the window, the shell decides whether it is in
 // front, and a click brings the window forward and opens that conversation.
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { Switch } from './bot-settings.js'
+import { castMarkup } from './cast.js'
 import { t } from './i18n.js'
-import { NOTIFY_KEY, badgeOf, noticeText, notificationRows, notifyKind, readNotifyPrefs, teamStateOf, writeNotifyPrefs } from './notify.js'
+import { NOTIFY_KEY, badgeOf, noticeCast, noticeText, notificationRows, notifyKind, readNotifyPrefs, teamStateOf, writeNotifyPrefs } from './notify.js'
+
+// An image cannot read the page's variables, so the creature is drawn in the theme's card,
+// ink and wash as they are now.
+const NOTICE_PX = 128
+// The base sheet always sets the card and the ink; only dark themes set the wash.
+const NOTICE_TOKENS = [['var(--bt-card)', '--bt-card'], ['var(--bt-cast-wash,1)', '--bt-cast-wash', '1'], ['var(--bt-ink)', '--bt-ink']]
+async function castPng({ creature, variant, state }) {
+  const style = getComputedStyle(document.body)
+  const art = NOTICE_TOKENS.reduce((markup, [from, token, unset]) => markup.replaceAll(from, style.getPropertyValue(token).trim() || (unset ?? '')), castMarkup(creature, { variant, state, size: NOTICE_PX }))
+  const image = new Image()
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${NOTICE_PX}" height="${NOTICE_PX}">${art}</svg>`)}`
+  await image.decode()
+  const canvas = Object.assign(document.createElement('canvas'), { width: NOTICE_PX, height: NOTICE_PX })
+  canvas.getContext('2d').drawImage(image, 0, 0)
+  return canvas.toDataURL('image/png')
+}
 
 const shellNotify = notice => Promise.resolve(bridge()?.notify?.(notice)).catch(() => {})
 const bridge = () => (typeof window === 'undefined' ? undefined : window.dsBotApp)
@@ -77,7 +95,11 @@ export function NotificationWatcher({ useSessions, useSessionStatus, useRoster, 
         group,
       })
       if (kind === undefined) continue
-      void shellNotify({ sessionId: id, ...noticeText({ title: name, kind }) })
+      const notice = { sessionId: id, ...noticeText({ title: name, kind }) }
+      const cast = noticeCast({ row, roster, kind })
+      // A creature that cannot be drawn leaves the notification as words alone.
+      void (cast === undefined ? Promise.resolve(undefined) : castPng(cast).catch(() => undefined))
+        .then(image => shellNotify(image === undefined ? notice : { ...notice, image }))
     }
     if (roster.ready !== false) seeded.current = true
     previous.current = next

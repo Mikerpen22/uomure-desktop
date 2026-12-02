@@ -1,3 +1,4 @@
+// Modified for uomure: a notification may carry the teammate who speaks, as its image.
 // System notifications from the shell's main process: the one thing a window that
 // is not in front can use to say a Bot has answered or a card is waiting (#1504).
 // The notification never takes focus; only a click brings the window forward and
@@ -5,6 +6,20 @@
 
 const MAX_LIVE = 50
 const LIVE_TTL_MS = 10 * 60_000
+// A 128 px creature as a PNG data URL is a few tens of kB; this bounds what a page may send.
+const NOTICE_IMAGE_MAX = 256 * 1024
+
+/**
+ * The teammate's creature, which the page drew and sent as a PNG data URL, as the
+ * notification's image. Anything else leaves the notification as words alone.
+ * @param {unknown} image what the page sent
+ * @param {{ createFromDataURL: (url: string) => { isEmpty: () => boolean } }} nativeImage
+ */
+export function noticeIcon(image, nativeImage) {
+  if (typeof image !== 'string' || !image.startsWith('data:image/png;base64,') || image.length > NOTICE_IMAGE_MAX) return undefined
+  const icon = nativeImage.createFromDataURL(image)
+  return icon.isEmpty() ? undefined : icon
+}
 
 /**
  * @param {{
@@ -41,7 +56,8 @@ export function createNotifications({ Notification, systemPreferences, platform 
 
   /**
    * Show one notification. A click runs `open`, exactly once, and closes the banner.
-   * @param {{ sessionId?: string, title: string, body: string }} notice
+   * @param {{ sessionId?: string, title: string, body: string, icon?: object }} notice `icon` is a
+   *   checked NativeImage of the teammate who speaks
    * @param {{ open?: () => void, focused?: () => boolean }} hooks `focused` answers
    *   whether the window is in front; a focused window needs no reminder
    * @returns {boolean} whether a notification was handed to the system
@@ -55,7 +71,7 @@ export function createNotifications({ Notification, systemPreferences, platform 
     if (title === '' && body === '') return false
     let notification
     try {
-      notification = new Notification({ title, body, silent: false })
+      notification = new Notification({ title, body, silent: false, ...(notice?.icon === undefined ? {} : { icon: notice.icon }) })
     } catch (error) {
       log.warn?.('ds-bot: notification failed: %s', error?.message ?? error)
       return false
