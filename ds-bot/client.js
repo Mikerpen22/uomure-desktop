@@ -81355,8 +81355,13 @@ function UomurePanel({ room: room2, roster, readOnly = false }) {
       "div",
       { className: "bt-members-head" },
       (0, import_react103.createElement)("div", { className: "bt-section-title" }, "uomure"),
-      owner ? (0, import_react103.createElement)(Switch, { on, label: "uomure protocol", disabled: readOnly || view === null, onChange: (next) => send("uomure-set", { on: next }).catch(() => {
-      }) }) : null
+      owner ? (0, import_react103.createElement)(Switch, {
+        on,
+        label: "uomure protocol",
+        disabled: readOnly || view === null,
+        onChange: (next) => send("uomure-set", next ? { on: true, transport: view?.transport === "f1" && room2.uomure?.transport === "f1" ? "f1" : "f2_1" } : { on: false }).catch(() => {
+        })
+      }) : null
     ),
     error ? (0, import_react103.createElement)("div", { className: "bt-secret-error", role: "alert" }, error) : null,
     on && STATUS_TEXT[view.status] ? (0, import_react103.createElement)("div", { className: "bt-kv", role: "status" }, (0, import_react103.createElement)("span", null, STATUS_TEXT[view.status])) : null,
@@ -81382,6 +81387,25 @@ function UomurePanel({ room: room2, roster, readOnly = false }) {
       ),
       lensOf === bot.id ? (0, import_react103.createElement)(Lens, { key: `lens-${bot.id}`, lens: bot.lens }) : null
     ]) : null,
+    on && owner ? (0, import_react103.createElement)(
+      "div",
+      { className: "bt-kv", style: { alignItems: "center", marginTop: 6 } },
+      (0, import_react103.createElement)("span", null, "Transport"),
+      (0, import_react103.createElement)(
+        "select",
+        {
+          className: "bt-input",
+          "aria-label": "uomure transport",
+          value: view.transport ?? "f1",
+          disabled: readOnly,
+          style: { width: 140, flex: "none", minWidth: 0 },
+          onChange: (event) => send("uomure-transport", { transport: event.target.value }).catch(() => {
+          })
+        },
+        (0, import_react103.createElement)("option", { value: "f2_1" }, "Prior-Free F2.1"),
+        (0, import_react103.createElement)("option", { value: "f1" }, "Legacy F1")
+      )
+    ) : null,
     on && owner ? (0, import_react103.createElement)(
       "div",
       { className: "bt-kv", style: { alignItems: "center", marginTop: 6 } },

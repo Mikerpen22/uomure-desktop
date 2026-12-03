@@ -23,7 +23,10 @@ import { unpackedPath } from '../goal-skills.js'
 import { roomInvite } from '../room-message.js'
 import { serviceOf } from '../services.js'
 import { covers, isPlaced } from './audience.js'
-import { CONTEXT_BUDGET, SOLO, UNKNOWN_PERSON, USER, eventsOf, isChatLine, isRoomTurn, roomHistory, roomRole, scopeOfLine, speakersOf, textOf } from './context.js'
+import {
+  CONTEXT_BUDGET, DEFAULT_TRANSPORT, PRIOR_FREE_BUDGET, SOLO, TRANSPORTS, UNKNOWN_PERSON, USER,
+  eventsOf, isChatLine, isRoomTurn, roomHistory, roomRole, scopeOfLine, speakersOf, textOf,
+} from './context.js'
 import {
   COMMIT_DESCRIPTION, COMMIT_EVIDENCE, COMMIT_PARAMETERS, COMMIT_TOOL, DEFAULT_UNIT,
   approvalLines, cleanUnit, gateLines, parseCommitArgs, reasonKind, reply, requestEvent, stampEvent,
@@ -85,6 +88,8 @@ const isOn = room => room?.protocol === PROTOCOL
 const settingsOf = room => room.uomure ?? {}
 const recordsOf = room => settingsOf(room).commits ?? []
 const unitOf = room => settingsOf(room).unit ?? DEFAULT_UNIT
+const transportOf = room => (settingsOf(room).transport === 'f2_1' ? 'f2_1' : DEFAULT_TRANSPORT)
+const budgetOf = room => (transportOf(room) === 'f2_1' ? PRIOR_FREE_BUDGET : CONTEXT_BUDGET)
 export const roleOf = (room, bot) => settingsOf(room).bots?.[bot.id]?.role ?? String(bot.role ?? '').trim().slice(0, ROLE_MAX)
 export const limitOf = (room, botId) => settingsOf(room).bots?.[botId]?.limit ?? 0
 // The departments a person can send a message to: the roles the room's members hold.
@@ -256,7 +261,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   })
   team = createTeam(rt, { isOn, settingsOf, save, sight })
 
-  const configure = room => sidecar.call('configure_room', { room: room.id, agents: agentsOf(room, membersOf(room), teamPeople()) })
+  const configure = room => sidecar.call('configure_room', { room: room.id, agents: agentsOf(room, membersOf(room), teamPeople()), transport: transportOf(room) })
 
   // A room the sidecar has not seen, or lost, gets its whole log again, then every commit
   // the gate decided. A request a person was asked about before uomure restarted lost its
@@ -488,7 +493,7 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     const whole = await withProtocol(room, signal, async () => {
       await ready(room)
       await knowPrivate(room)
-      return sidecar.call('compile_context', { room: room.id, agent: member.id, budget: CONTEXT_BUDGET })
+      return sidecar.call('compile_context', { room: room.id, agent: member.id, budget: budgetOf(room) })
     })
     const lines = whole === undefined ? new Map() : await linesNamed(room, whole)
     const compiled = whole === undefined ? undefined : threadView(whole, eventAllowed(room, view?.scope ?? null, seq => lines.get(seq)))
@@ -673,10 +678,12 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
 
   const viewOf = (room, person) => {
     const status = statusOf(room)
-    if (status === 'off') return { roomId: room.id, status, headline: null, unit: unitOf(room), bots: [], gate: null, dropped: 0 }
+    const transport = transportOf(room)
+    if (status === 'off') return { roomId: room.id, status, transport, headline: null, unit: unitOf(room), bots: [], gate: null, dropped: 0 }
     return {
       roomId: room.id,
       status,
+      transport,
       headline: status === 'live' ? headlines.get(room.id) ?? null : null,
       unit: unitOf(room),
       bots: membersOf(room).map(bot => ({
@@ -748,6 +755,10 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     if (person !== undefined && name !== 'room' && name !== 'audience') throw Object.assign(new Error('Only the Host owner can change this'), { code: 'bot/refused' })
     if (name === 'set') {
       if (typeof body.on !== 'boolean') throw invalid('on must be true or false')
+      if (body.transport !== undefined) {
+        if (!TRANSPORTS.includes(body.transport)) throw invalid(`transport must be one of ${TRANSPORTS.join(', ')}`)
+        room.uomure = { ...settingsOf(room), transport: body.transport }
+      }
       if (body.on) room.protocol = PROTOCOL
       else delete room.protocol
       await rt.save()
@@ -756,7 +767,19 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
       configured.delete(room.id)
       headlines.delete(room.id)
       scheduled.delete(room.id)
-      if (!body.on && sidecar?.available) enqueue(room, () => sidecar.call('drop_room', { room: room.id }))
+      if ((!body.on || body.transport !== undefined) && sidecar?.available) enqueue(room, () => sidecar.call('drop_room', { room: room.id }))
+    } else if (name === 'transport') {
+      if (!isOn(room)) throw Object.assign(new Error('This group does not run uomure'), { code: 'bot/refused' })
+      if (!TRANSPORTS.includes(body.transport)) throw invalid(`transport must be one of ${TRANSPORTS.join(', ')}`)
+      if (transportOf(room) !== body.transport) {
+        await save(room, { transport: body.transport })
+        clearTimeout(timers.get(room.id))
+        timers.delete(room.id)
+        configured.delete(room.id)
+        headlines.delete(room.id)
+        scheduled.delete(room.id)
+        if (sidecar?.available) enqueue(room, () => sidecar.call('drop_room', { room: room.id }))
+      }
     } else if (name === 'limits') {
       if (!isOn(room)) throw Object.assign(new Error('This group does not run uomure'), { code: 'bot/refused' })
       await setLimits(room, body)

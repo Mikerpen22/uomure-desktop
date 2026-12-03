@@ -18,8 +18,15 @@ them, copy the new files over and update this list and `F1_frozen.sha256` togeth
 | `uomure_v2/_sandbox_worker.py` | That child process. It never imports the guard. |
 | `uomure_v2/protocol.py` | The hand-written seed protocol the search started from. The sidecar does not run it. |
 | `uomure_v2/validator.py` | The research harness's candidate checks. The sidecar does not use it; its fixed test key never signs anything here. |
-| `protocols/F1_frozen.py` | F1, the evolved protocol the benchmarks measured, which the sidecar runs. |
+| `protocols/F1_frozen.py` | F1, the v2.0 evolved protocol the S4 benchmarks measured. |
 | `protocols/F1_frozen.sha256` | F1's sha256: `355d9d4ab5000d30d17b86422ce8f35d0d109df622508280d2beeec149ea7897`. |
+| `uomure_comm_v2/__init__.py` | Prior-free transport package exports. |
+| `uomure_comm_v2/types.py` | Prior-free mailbox, outgoing envelope, and wake DTOs. |
+| `uomure_comm_v2/guard.py` | `PriorFreeCommGuard` locality and token-budget shell. |
+| `uomure_comm_v2/sandbox.py` | `SandboxedCommV2Client`, running prior-free protocols in an isolated child process. |
+| `uomure_comm_v2/_sandbox_worker.py` | Isolated child worker for `uomure_comm_v2` protocols. |
+| `protocols/F2_1_prior_free_frozen.py` | F2.1, the evolved prior-free transport (lossless `TO`, delta-state peer indexing, `^` two-step return detector). |
+| `protocols/F2_1_prior_free_frozen.sha256` | F2.1's sha256: `82d8c799be9cebfd5f525fde3ebe2dfeb60f34a75f42349647d8b81f02417e32`. |
 
 ## Added for uomure desktop
 

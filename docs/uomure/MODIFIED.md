@@ -541,6 +541,21 @@ A member whose model is a local agent CLI (Claude Code, Codex, an ACP agent) res
 
 On a scripted two-thread day (six rounds, ten member requests, the Host's real request path), the history a member's request carries fell from 218 to 195 tokens per request. Switching a member between threads drops segments from the middle of its history, so the reusable prompt-cache prefix fell from 35 to 16 tokens per request; fresh tokens went from 182 to 178. The system prompt and tool list, which a provider caches ahead of the history, are unchanged within a mode; closing tools shortens them once.
 
+## M4d, Prior-Free F2.1 transport
+
+Each uomure channel can now run the frozen prior-free `F2.1` communication protocol (`transport: 'f2_1'`) alongside the legacy `F1` protocol (`transport: 'f1'`). Small rooms (`<= 2` non-commit visible events) pass through without unnecessary compression; busy rooms run the unmodified frozen `F2_1_prior_free_frozen.py` inside `SandboxedCommV2Client` and `EnvelopeGuard` with a `600`-token budget, recency-ordered directive slots, reserved peer-handoff budget, single-line sanitization, and `#<id>` per-event rows so M4c `threadView` and `lens.js` keep full thread-level sight isolation. Newly enabled rooms in the UI default to `Prior-Free F2.1`, while legacy callers that omit `transport` stay on `f1`.
+
+### Changed and added files
+
+| File | Purpose |
+| :--- | :--- |
+| `ds-bot/src/host/uomure/python/protocols/F2_1_prior_free_frozen.py`, `F2_1_prior_free_frozen.sha256` | Vendored read-only frozen `F2.1` prior-free protocol and its SHA-256 checksum (checked at sidecar startup and worker spawn; tampered files exit with code 3). |
+| `ds-bot/src/host/uomure/python/uomure_comm_v2/*` | Vendored stdlib-only `uomure_comm_v2` runtime (`guard.py`, `types.py`, `sandbox.py`, `_sandbox_worker.py`). |
+| `ds-bot/src/host/uomure/python/sidecar.py`, `README.md` | Dual-transport (`f1` and `f2_1`) sidecar with atomic live switching, small-room pass-through, busy-room recency window, empty-`authority_scope` refusal, `committed_stamps` filtering, and single-line payload flattening. |
+| `ds-bot/src/host/uomure/context.js`, `index.js` | Adds `PRIOR_FREE_BUDGET`, `TRANSPORTS`, `DEFAULT_TRANSPORT`, per-room transport persistence, and owner-only `uomure-transport` endpoint (blocked for Gateway teammates). |
+| `ds-bot/src/client/uomure-panel.js`, `ds-bot/client.js` | Defaults newly enabled rooms in the UI to `Prior-Free F2.1` and adds an owner-only `Transport` selector (`Prior-Free F2.1` / `Legacy F1`); rebuilt `client.js`. |
+| `ds-bot/test/uomure/test_sidecar.py`, `ds-bot/test/uomure-f2-1.test.js` | Unit and end-to-end coverage for integrity checks, carry-over, alert folding, peer handoffs, scope/forgery rejection, atomic transport switching, M4c thread isolation, and Gateway teammate access control. |
+
 ## Files added by uomure
 
 | File | Purpose |
