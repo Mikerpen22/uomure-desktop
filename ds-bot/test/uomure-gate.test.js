@@ -142,6 +142,11 @@ test('the gate commits once per topic and keeps out a duplicate and a member wit
       'Sales\'s PO-BETA at $41.8k ($41.8k) was kept out: "vendor_po" already has a commit.',
     ],
   })
+  assert.deepEqual(shown.ledger, [
+    { id: 'C3', state: 'kept', bot: 'Intern', summary: 'Coffee machine', amount: '$1k', why: 'Intern has no authority to commit (no role is set)' },
+    { id: 'C2', state: 'kept', bot: 'Sales', summary: 'PO-BETA at $41.8k', amount: '$41.8k', why: '"vendor_po" already has a commit' },
+    { id: 'C1', state: 'committed', bot: 'Procurement', summary: 'PO-ALPHA at $41.5k with CLAUSE-4B', amount: '$41.5k', why: null },
+  ])
   assert.equal(await headline(rt), 'Round 1: 1 committed, 0 pending, 2 blocked')
   assert.deepEqual(rt.warnings, [])
 })
@@ -156,6 +161,7 @@ test('over the limit waits for a person: approving commits it, denying does not'
   assert.equal(card.request.reason, 'ADDON-PO for GPUs\n$52k\nAbove Procurement\'s $45k limit')
   assert.equal(card.evidence.kind, COMMIT_EVIDENCE)
   assert.deepEqual((await view(rt)).gate.waiting, ['Procurement asks to commit ADDON-PO for GPUs ($52k), above Procurement\'s $45k limit.'])
+  assert.deepEqual((await view(rt)).ledger.map(row => [row.state, row.why]), [['waiting', 'Above Procurement\'s $45k limit']])
   assert.equal(await headline(rt), 'Round 1: 0 committed, 1 pending, 0 blocked')
   await assert.rejects(limits(rt, { botId: 'proc', limit: 60 }), { code: 'bot/refused' }, 'a higher limit would commit the held request unasked')
   card.answer('allowed-once')

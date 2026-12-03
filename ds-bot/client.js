@@ -34778,6 +34778,10 @@ ${Object.entries(INKS).map(([name, [, dark]]) => `body[data-ds-dark-theme]{--bt-
    dialogs. A corner nested at an inset is the outer one less the inset (sheet 24 - 12 = field,
    card 16 - 4 = field). The px corners follow the appearance's --bt-r, as scaleCss does for px. */
 body{--bt-space-1:4px;--bt-space-2:8px;--bt-space-3:12px;--bt-space-4:16px;--bt-space-5:24px;--bt-space-6:32px;--bt-inset:var(--bt-space-4);--bt-radius-field:calc(12px*var(--bt-r,1));--bt-radius-card:calc(16px*var(--bt-r,1));--bt-radius-sheet:calc(24px*var(--bt-r,1));--bt-radius-pill:999px}
+/* Added for uomure: text weight. DSH turns off macOS's stroke darkening (antialiased), which
+   leaves 400 looking thin at 12–15px, so plain copy sits at 450 and names, headings and key
+   numbers at 600; the system font is variable, so both render as real cuts. */
+body{--bt-weight-text:450;--bt-weight-strong:600;font-weight:var(--bt-weight-text)}
 .bt-mark{display:inline-block;flex:none;position:relative;line-height:0}
 .bt-mark svg{width:100%;height:100%;overflow:visible}
 /* uomure's cast (cast.js) keeps its wash light on a dark theme, and a dozing mark's eyes close. */
@@ -34844,9 +34848,9 @@ body[data-bt-motion=lively] :is(.bt-row,.bt-tile)>.bt-mark:hover .bt-badge-alert
 .bt-row[aria-current=page]{background:var(--bt-active)}
 /* Inset: the .bt-list scroll box clips anything drawn outside the row. */
 .bt-row:focus-visible{outline:2px solid var(--bt-accent);outline-offset:-2px}
-.bt-row[aria-current=page] .bt-row-name{font-weight:500}
+.bt-row[aria-current=page] .bt-row-name{font-weight:var(--bt-weight-strong)}
 .bt-row-body{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
-.bt-row-name{display:flex;align-items:center;gap:6px;min-width:0;font-size:14px;line-height:20px;font-weight:400}
+.bt-row-name{display:flex;align-items:center;gap:6px;min-width:0;font-size:14px;line-height:20px;font-weight:var(--bt-weight-strong)}
 .bt-row-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt-tag{flex:none;max-width:96px;font-size:12px;line-height:16px;font-weight:400;padding:1px 6px;border-radius:var(--bt-radius-pill);background:var(--bt-tag-bg);color:var(--bt-tag-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt-row-preview{font-size:13px;line-height:18px;color:var(--bt-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -35244,6 +35248,62 @@ html[data-windows-titlebar] body[data-bt-os=macos] .bt-panel [data-window-drag] 
 .bt-swatch[aria-pressed=true]{border-color:var(--bt-ink);box-shadow:inset 0 0 0 2px var(--bt-card)}
 .bt-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .bt-kv{display:flex;justify-content:space-between;gap:8px;font-size:12px;line-height:20px;color:var(--bt-ink-2)}
+/* Added for uomure: the uomure panel (uomure-panel.js) reads like a departures board. Weight,
+   tabular figures and spacing carry the hierarchy; color appears only where a count or a row
+   means something: green committed, amber waiting on a person, red blocked, blue the share of
+   room context the model got. */
+.bt-uomure{--bt-uo-ok:color-mix(in srgb,var(--bt-green) 68%,var(--bt-ink));display:flex;flex-direction:column;gap:var(--bt-space-4);font-size:13px;line-height:18px;color:var(--bt-ink)}
+.bt-uomure>.bt-members-head{margin-bottom:calc(-1 * var(--bt-space-2))}
+.bt-uo-num{font-variant-numeric:tabular-nums}
+.bt-uo-dim{font-size:12px;line-height:16px;color:var(--bt-ink-2)}
+.bt-uo-strong{font-weight:var(--bt-weight-strong)}
+.bt-uo-line{display:flex;align-items:baseline;justify-content:space-between;gap:var(--bt-space-2);min-width:0}
+.bt-uo-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--bt-space-2)}
+.bt-uo-metric{display:flex;flex-direction:column;gap:2px;min-width:0}
+.bt-uo-count{font-size:20px;line-height:24px;font-weight:650;color:var(--bt-ink-2)}
+.bt-uo-metric[data-state=committed] .bt-uo-count{color:var(--bt-uo-ok)}
+.bt-uo-metric[data-state=waiting] .bt-uo-count{color:var(--bt-warn)}
+.bt-uo-metric[data-state=kept] .bt-uo-count{color:var(--bt-danger)}
+.bt-uo-saved{display:flex;flex-direction:column;gap:6px}
+.bt-uo-big{font-size:15px;line-height:20px;font-weight:650}
+.bt-uo-bar{height:4px;border-radius:var(--bt-radius-pill);background:var(--bt-line-2);overflow:hidden}
+.bt-uo-bar>span{display:block;height:100%;border-radius:inherit;background:var(--bt-accent)}
+.bt-uo-dot{flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
+.bt-uo-alert{display:flex;align-items:center;gap:var(--bt-space-2);font-weight:var(--bt-weight-strong);color:var(--bt-danger)}
+.bt-uo-feed{display:flex;flex-direction:column;gap:var(--bt-space-3)}
+.bt-uo-entry{display:grid;grid-template-columns:6px minmax(0,1fr) auto;column-gap:var(--bt-space-2);align-items:start}
+.bt-uo-entry>.bt-uo-dot{margin-top:6px}
+.bt-uo-entry[data-state=committed]>.bt-uo-dot{color:var(--bt-uo-ok)}
+.bt-uo-entry[data-state=waiting]>.bt-uo-dot{color:var(--bt-warn)}
+.bt-uo-entry[data-state=kept]>.bt-uo-dot{color:var(--bt-danger)}
+.bt-uo-what{display:flex;flex-direction:column;min-width:0}
+.bt-uo-what>.bt-uo-line{justify-content:flex-start}
+.bt-uo-who{flex:none;font-weight:var(--bt-weight-strong)}
+.bt-uo-summary{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-uo-why{font-size:12px;line-height:16px;color:var(--bt-ink-2)}
+.bt-uo-amount{font-weight:650}
+.bt-uo-team{display:flex;flex-direction:column;gap:var(--bt-space-1)}
+.bt-uo-row{display:flex;align-items:center;gap:var(--bt-space-2);min-height:36px}
+.bt-uo-open{display:flex;align-items:center;gap:var(--bt-space-2);flex:1 1 auto;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.bt-uo-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:var(--bt-weight-strong)}
+.bt-uo-chevron{flex:none;display:inline-flex;color:var(--bt-ink-3);transition:transform .2s cubic-bezier(.22,1,.36,1),color .12s ease}
+.bt-uo-open:hover>.bt-uo-chevron{color:var(--bt-ink-2)}
+.bt-uo-open[aria-expanded=true]>.bt-uo-chevron{transform:rotate(90deg);color:var(--bt-ink)}
+.bt-uo-field{flex:none;box-sizing:border-box;height:30px;min-width:0;padding:0 var(--bt-space-2);border:.5px solid transparent;border-radius:var(--bt-radius-field);background:var(--bt-hover);color:var(--bt-ink);font:inherit;font-size:13px;outline:none;transition:background-color .14s ease,border-color .14s ease}
+.bt-uo-field:hover{background:var(--bt-active)}
+.bt-uo-field:focus{background:var(--bt-card);border-color:var(--bt-accent)}
+.bt-uo-field::placeholder{color:var(--bt-ink-3)}
+.bt-uo-role{width:104px;color:var(--bt-ink-2)}
+span.bt-uo-role{flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-uo-limit{width:76px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield}
+.bt-uo-limit::-webkit-inner-spin-button,.bt-uo-limit::-webkit-outer-spin-button{appearance:none;margin:0}
+.bt-uo-lens{display:flex;flex-direction:column;gap:var(--bt-space-3);padding:var(--bt-space-1) 0 var(--bt-space-3) var(--bt-space-6)}
+.bt-uo-group{display:flex;flex-direction:column;gap:6px}
+.bt-uo-label{font-size:12px;line-height:16px;font-weight:var(--bt-weight-strong);color:var(--bt-ink)}
+.bt-uo-blocked{padding-left:var(--bt-space-2);border-left:2px solid var(--bt-danger);font-size:12px;line-height:17px;overflow-wrap:anywhere}
+.bt-uo-read{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:17px;overflow-wrap:anywhere}
+.bt-uo-setting{display:flex;align-items:center;justify-content:space-between;gap:var(--bt-space-2)}
+.bt-uo-setting>.bt-seg button{font-size:12px}
 .bt-kv span:last-child{color:var(--bt-ink);font-variant-numeric:tabular-nums}
 .bt-run-stats{display:flex;flex-wrap:wrap;justify-content:center;gap:0 6px;margin-top:-6px;font-size:12px;line-height:18px;color:var(--bt-ink-2);font-variant-numeric:tabular-nums}
 .bt-run-sep{color:var(--bt-ink-3)}
@@ -54736,7 +54796,7 @@ var MEMBER_CSS = `
 .bt-member-open>.bt-mark{flex:none}
 .bt-member-text{display:flex;flex-direction:column;min-width:0;gap:1px}
 .bt-member-line{display:flex;align-items:center;gap:6px;min-width:0}
-.bt-member-name{min-width:0;font-size:14px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-member-name{min-width:0;font-size:14px;line-height:20px;font-weight:var(--bt-weight-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-member-line>.bt-tag{font-size:11px;line-height:15px;padding:0 5px}
 .bt-member-state{display:flex;min-width:0;font-size:12px;line-height:16px;color:var(--bt-ink-3);white-space:nowrap}
 .bt-member-what{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -81269,28 +81329,89 @@ var TASK_CSS = `
 // src/client/uomure-panel.js
 var import_react103 = require("react");
 var POLL_MS3 = 2e3;
-var LIMIT_WIDTH = { width: 64, flex: "none", minWidth: 0 };
-var ROLE_WIDTH = { width: 112, flex: "none", minWidth: 0 };
-var NAME = { flex: "1 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", padding: 0, border: 0, background: "none", color: "inherit", font: "inherit", textAlign: "left", cursor: "pointer" };
-var LENS = { display: "grid", gap: 2, margin: "4px 0 8px", paddingLeft: 10, borderLeft: "2px solid var(--bt-line)" };
-var LENS_LINE = { overflowWrap: "anywhere" };
 var STATUS_TEXT = {
   paused: "Paused: the uomure protocol is not running, so members wait and nothing is committed.",
   refused: "Stopped: the protocol file does not match the version that was benchmarked."
 };
-function Lens({ lens }) {
-  if (lens === null) return (0, import_react103.createElement)("div", { style: LENS }, (0, import_react103.createElement)("span", { className: "bt-note" }, "No turn yet."));
+var CHEVRON = (0, import_react103.createElement)("svg", { width: 12, height: 12, viewBox: "0 0 12 12", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" }, (0, import_react103.createElement)("path", { d: "m4.5 2.5 3.5 3.5-3.5 3.5" }));
+var METRICS = [["committed", "Committed"], ["waiting", "Waiting"], ["kept", "Blocked"]];
+var plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+var savedShare = ({ uomure, without }) => Math.round((1 - uomure / without) * 100);
+function SavedBar({ uomure, without }) {
   return (0, import_react103.createElement)(
     "div",
-    { style: LENS },
-    (0, import_react103.createElement)("span", null, lens.head),
-    lens.read.map((line, index) => typeof line === "string" ? (0, import_react103.createElement)("span", { key: `r${index}`, style: LENS_LINE }, line) : (0, import_react103.createElement)("span", { key: `r${index}`, className: "bt-note" }, (0, import_react103.createElement)(LockIcon2), line.hidden)),
-    lens.keptOut.length > 0 ? (0, import_react103.createElement)("span", { className: "bt-note", style: { marginTop: 4 } }, "Kept out") : null,
-    lens.keptOut.map((line, index) => (0, import_react103.createElement)("span", { key: `k${index}`, style: LENS_LINE }, line)),
-    lens.model ? (0, import_react103.createElement)("span", { className: "bt-note", style: { marginTop: 4 } }, lens.model) : null
+    { className: "bt-uo-bar", "aria-hidden": true },
+    (0, import_react103.createElement)("span", { style: { width: `${Math.max(2, Math.min(100, uomure / without * 100))}%` } })
   );
 }
-function SavedInput({ value, label, placeholder, type = "text", style, disabled, onSave }) {
+function Saved({ bots }) {
+  const live = bots.map((bot) => bot.tokens).filter((tokens) => tokens !== null && tokens.without > tokens.uomure);
+  if (live.length === 0) return null;
+  const total = live.reduce((sum, tokens) => ({ uomure: sum.uomure + tokens.uomure, without: sum.without + tokens.without }), { uomure: 0, without: 0 });
+  return (0, import_react103.createElement)(
+    "div",
+    { className: "bt-uo-saved" },
+    (0, import_react103.createElement)(
+      "div",
+      { className: "bt-uo-line" },
+      (0, import_react103.createElement)("span", { className: "bt-uo-big" }, `−${savedShare(total)}% context`),
+      (0, import_react103.createElement)("span", { className: "bt-uo-num bt-uo-dim" }, `${total.uomure.toLocaleString("en-US")} / ${total.without.toLocaleString("en-US")} tok`)
+    ),
+    (0, import_react103.createElement)(SavedBar, total)
+  );
+}
+function Ledger({ rows: rows2 }) {
+  return (0, import_react103.createElement)("div", { className: "bt-uo-feed" }, rows2.map((row) => (0, import_react103.createElement)(
+    "div",
+    { key: row.id, className: "bt-uo-entry", "data-state": row.state },
+    (0, import_react103.createElement)("span", { className: "bt-uo-dot", "aria-hidden": true }),
+    (0, import_react103.createElement)(
+      "span",
+      { className: "bt-uo-what" },
+      (0, import_react103.createElement)(
+        "span",
+        { className: "bt-uo-line" },
+        (0, import_react103.createElement)("span", { className: "bt-uo-who" }, row.bot),
+        (0, import_react103.createElement)("span", { className: "bt-uo-summary", title: row.summary }, row.summary)
+      ),
+      row.why ? (0, import_react103.createElement)("span", { className: "bt-uo-why" }, row.why) : null
+    ),
+    row.amount ? (0, import_react103.createElement)("span", { className: "bt-uo-num bt-uo-amount" }, row.amount) : null
+  )));
+}
+function Lens({ lens, tokens }) {
+  if (lens === null) return (0, import_react103.createElement)("div", { className: "bt-uo-lens" }, (0, import_react103.createElement)("span", { className: "bt-uo-dim" }, "No turn yet."));
+  const blocked = new Set(lens.blocked);
+  return (0, import_react103.createElement)(
+    "div",
+    { className: "bt-uo-lens" },
+    tokens && tokens.without > 0 ? (0, import_react103.createElement)(
+      "div",
+      { className: "bt-uo-saved" },
+      (0, import_react103.createElement)(
+        "div",
+        { className: "bt-uo-line" },
+        (0, import_react103.createElement)("span", { className: "bt-uo-num bt-uo-strong" }, `${tokens.uomure.toLocaleString("en-US")} vs ${tokens.without.toLocaleString("en-US")} tokens`),
+        tokens.without > tokens.uomure ? (0, import_react103.createElement)("span", { className: "bt-uo-num bt-uo-strong" }, `−${savedShare(tokens)}%`) : null
+      ),
+      (0, import_react103.createElement)(SavedBar, tokens)
+    ) : null,
+    (0, import_react103.createElement)("span", { className: "bt-uo-num bt-uo-dim" }, `${plural(lens.lines, "line")} · ${lens.used}/${lens.budget} budget`),
+    lens.keptOut.length > 0 ? (0, import_react103.createElement)(
+      "div",
+      { className: "bt-uo-group" },
+      (0, import_react103.createElement)("span", { className: "bt-uo-label" }, "Kept out"),
+      lens.keptOut.map((line, index) => (0, import_react103.createElement)("span", { key: `k${index}`, className: blocked.has(line) ? "bt-uo-blocked" : "bt-uo-dim" }, line))
+    ) : null,
+    lens.read.length > 0 ? (0, import_react103.createElement)(
+      "div",
+      { className: "bt-uo-group" },
+      (0, import_react103.createElement)("span", { className: "bt-uo-label" }, "Context read"),
+      lens.read.map((line, index) => typeof line === "string" ? (0, import_react103.createElement)("span", { key: `r${index}`, className: "bt-uo-read" }, line) : (0, import_react103.createElement)("span", { key: `r${index}`, className: "bt-uo-dim" }, (0, import_react103.createElement)(LockIcon2), line.hidden))
+    ) : null
+  );
+}
+function SavedInput({ value, label, placeholder, type = "text", className, disabled, onSave }) {
   const [draft, setDraft] = (0, import_react103.useState)(value);
   (0, import_react103.useEffect)(() => {
     setDraft(value);
@@ -81299,13 +81420,12 @@ function SavedInput({ value, label, placeholder, type = "text", style, disabled,
     if (draft !== value) onSave(draft).catch(() => setDraft(value));
   };
   return (0, import_react103.createElement)("input", {
-    className: "bt-input",
+    className,
     type,
     value: draft,
     placeholder,
     "aria-label": label,
     disabled,
-    style,
     ...type === "number" ? { min: 0, step: "any", inputMode: "decimal" } : {},
     onChange: (event) => setDraft(event.target.value),
     onBlur: commit,
@@ -81345,9 +81465,9 @@ function UomurePanel({ room: room2, roster, readOnly = false }) {
     }
   );
   const on = view !== null && view.status !== "off";
-  const gate = view?.gate;
-  const lines = gate ? [...gate.waiting, ...gate.committed, ...gate.kept] : [];
+  const ledger = view?.ledger ?? [];
   const owner = roster?.uomurePerson === void 0;
+  const transport = view?.transport ?? "f1";
   return (0, import_react103.createElement)(
     "div",
     { className: "bt-uomure" },
@@ -81355,38 +81475,86 @@ function UomurePanel({ room: room2, roster, readOnly = false }) {
       "div",
       { className: "bt-members-head" },
       (0, import_react103.createElement)("div", { className: "bt-section-title" }, "uomure"),
-      owner ? (0, import_react103.createElement)(Switch, { on, label: "uomure protocol", disabled: readOnly || view === null, onChange: (next) => send("uomure-set", { on: next }).catch(() => {
-      }) }) : null
+      owner ? (0, import_react103.createElement)(Switch, {
+        on,
+        label: "uomure protocol",
+        disabled: readOnly || view === null,
+        onChange: (next) => send("uomure-set", next ? { on: true, transport: view?.transport === "f1" && room2.uomure?.transport === "f1" ? "f1" : "f2_1" } : { on: false }).catch(() => {
+        })
+      }) : null
     ),
     error ? (0, import_react103.createElement)("div", { className: "bt-secret-error", role: "alert" }, error) : null,
-    on && STATUS_TEXT[view.status] ? (0, import_react103.createElement)("div", { className: "bt-kv", role: "status" }, (0, import_react103.createElement)("span", null, STATUS_TEXT[view.status])) : null,
-    on && view.status === "live" && view.headline ? (0, import_react103.createElement)("div", { className: "bt-kv" }, (0, import_react103.createElement)("span", null, view.headline)) : null,
-    lines.map((line) => (0, import_react103.createElement)("div", { key: line, className: "bt-kv" }, (0, import_react103.createElement)("span", null, line))),
-    on && view.dropped > 0 ? (0, import_react103.createElement)("div", { className: "bt-kv" }, (0, import_react103.createElement)("span", null, `Dropped ${view.dropped} ${view.dropped === 1 ? "line" : "lines"} claiming another sender.`)) : null,
-    on ? view.bots.map((bot) => [
-      (0, import_react103.createElement)(
+    on && STATUS_TEXT[view.status] ? (0, import_react103.createElement)("div", { className: "bt-uo-dim", role: "status" }, STATUS_TEXT[view.status]) : null,
+    on ? (0, import_react103.createElement)("div", { className: "bt-uo-board", role: "status" }, METRICS.map(([state, label]) => {
+      const count = ledger.filter((row) => row.state === state).length;
+      return (0, import_react103.createElement)(
         "div",
-        { key: bot.id, className: "bt-kv", style: { alignItems: "center", marginTop: 6 } },
-        (0, import_react103.createElement)(BotMark, { bot: roster?.byId?.[bot.id] ?? bot, size: 20 }),
-        (0, import_react103.createElement)("button", { type: "button", style: NAME, "aria-expanded": lensOf === bot.id, title: `What ${bot.name} read`, onClick: () => setLensOf(lensOf === bot.id ? null : bot.id) }, bot.name),
-        owner ? (0, import_react103.createElement)(SavedInput, { value: bot.role, label: `${bot.name}'s role`, placeholder: "No role", style: ROLE_WIDTH, disabled: readOnly, onSave: (role) => send("uomure-limits", { botId: bot.id, role }) }) : (0, import_react103.createElement)("span", null, bot.role),
-        owner ? (0, import_react103.createElement)(SavedInput, {
-          value: bot.limit === 0 ? "" : String(bot.limit),
-          type: "number",
-          label: `${bot.name}'s limit in ${view.unit}`,
-          placeholder: "Always ask",
-          style: LIMIT_WIDTH,
-          disabled: readOnly,
-          onSave: (limit) => send("uomure-limits", { botId: bot.id, limit: limit === "" ? 0 : Number(limit) })
-        }) : null
-      ),
-      lensOf === bot.id ? (0, import_react103.createElement)(Lens, { key: `lens-${bot.id}`, lens: bot.lens }) : null
-    ]) : null,
+        { key: state, className: "bt-uo-metric", "data-state": count > 0 ? state : void 0 },
+        (0, import_react103.createElement)("span", { className: "bt-uo-num bt-uo-count" }, count),
+        (0, import_react103.createElement)("span", { className: "bt-uo-dim" }, label)
+      );
+    })) : null,
+    on ? (0, import_react103.createElement)(Saved, { bots: view.bots }) : null,
+    on && view.dropped > 0 ? (0, import_react103.createElement)(
+      "div",
+      { className: "bt-uo-alert", role: "status" },
+      (0, import_react103.createElement)("span", { className: "bt-uo-dot", "aria-hidden": true }),
+      `${plural(view.dropped, "spoofed line")} blocked`
+    ) : null,
+    on && ledger.length > 0 ? (0, import_react103.createElement)(Ledger, { rows: ledger }) : null,
+    on ? (0, import_react103.createElement)("div", { className: "bt-uo-team" }, view.bots.map((bot) => {
+      const open = lensOf === bot.id;
+      return (0, import_react103.createElement)(
+        "div",
+        { key: bot.id, className: "bt-uo-member" },
+        (0, import_react103.createElement)(
+          "div",
+          { className: "bt-uo-row" },
+          (0, import_react103.createElement)(
+            "button",
+            { type: "button", className: "bt-uo-open", "aria-expanded": open, title: `What ${bot.name} read`, onClick: () => setLensOf(open ? null : bot.id) },
+            (0, import_react103.createElement)(BotMark, { bot: roster?.byId?.[bot.id] ?? bot, size: 24 }),
+            (0, import_react103.createElement)("span", { className: "bt-uo-name" }, bot.name),
+            (0, import_react103.createElement)("span", { className: "bt-uo-chevron", "aria-hidden": true }, CHEVRON)
+          ),
+          owner ? (0, import_react103.createElement)(SavedInput, { value: bot.role, className: "bt-uo-field bt-uo-role", label: `${bot.name}'s role`, placeholder: "No role", disabled: readOnly, onSave: (role) => send("uomure-limits", { botId: bot.id, role }) }) : (0, import_react103.createElement)("span", { className: "bt-uo-role bt-uo-dim" }, bot.role),
+          owner ? (0, import_react103.createElement)(SavedInput, {
+            value: bot.limit === 0 ? "" : String(bot.limit),
+            type: "number",
+            className: "bt-uo-field bt-uo-limit",
+            label: `${bot.name}'s limit in ${view.unit}`,
+            placeholder: "Ask",
+            disabled: readOnly,
+            onSave: (limit) => send("uomure-limits", { botId: bot.id, limit: limit === "" ? 0 : Number(limit) })
+          }) : null
+        ),
+        open ? (0, import_react103.createElement)(Lens, { lens: bot.lens, tokens: bot.tokens }) : null
+      );
+    })) : null,
     on && owner ? (0, import_react103.createElement)(
       "div",
-      { className: "bt-kv", style: { alignItems: "center", marginTop: 6 } },
-      (0, import_react103.createElement)("span", null, "Limits in"),
-      (0, import_react103.createElement)(SavedInput, { value: view.unit, label: "Limit unit", style: LIMIT_WIDTH, disabled: readOnly, onSave: (unit) => send("uomure-limits", { unit }) })
+      { className: "bt-uo-setting" },
+      (0, import_react103.createElement)("span", { className: "bt-uo-dim" }, "Transport"),
+      (0, import_react103.createElement)(
+        Segmented,
+        { label: "uomure transport", value: transport },
+        [["f2_1", "Prior-Free F2.1"], ["f1", "Legacy F1"]].map(([value, text]) => (0, import_react103.createElement)("button", {
+          key: value,
+          type: "button",
+          "aria-pressed": transport === value,
+          disabled: readOnly,
+          onClick: () => {
+            if (transport !== value) send("uomure-transport", { transport: value }).catch(() => {
+            });
+          }
+        }, text))
+      )
+    ) : null,
+    on && owner ? (0, import_react103.createElement)(
+      "div",
+      { className: "bt-uo-setting" },
+      (0, import_react103.createElement)("span", { className: "bt-uo-dim" }, "Limits in"),
+      (0, import_react103.createElement)(SavedInput, { value: view.unit, className: "bt-uo-field bt-uo-limit", label: "Limit unit", disabled: readOnly, onSave: (unit) => send("uomure-limits", { unit }) })
     ) : null
   );
 }

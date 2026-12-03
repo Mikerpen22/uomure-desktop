@@ -1,5 +1,5 @@
 // Modified for uomure: a commit the uomure gate held gets its own approval card; a Bot's name
-// is in the text's ink.
+// is in the text's ink and the strong weight.
 import { createElement as h, Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { BotMark, toolState } from './mark.js'
 import { ChevronDownIcon } from './icons.js'
@@ -345,7 +345,7 @@ export const MEMBER_CSS = `
 .bt-member-open>.bt-mark{flex:none}
 .bt-member-text{display:flex;flex-direction:column;min-width:0;gap:1px}
 .bt-member-line{display:flex;align-items:center;gap:6px;min-width:0}
-.bt-member-name{min-width:0;font-size:14px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-member-name{min-width:0;font-size:14px;line-height:20px;font-weight:var(--bt-weight-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-member-line>.bt-tag{font-size:11px;line-height:15px;padding:0 5px}
 .bt-member-state{display:flex;min-width:0;font-size:12px;line-height:16px;color:var(--bt-ink-3);white-space:nowrap}
 .bt-member-what{min-width:0;overflow:hidden;text-overflow:ellipsis}

@@ -30,6 +30,10 @@ ${Object.entries(INKS).map(([name, [, dark]]) => `body[data-ds-dark-theme]{--bt-
    dialogs. A corner nested at an inset is the outer one less the inset (sheet 24 - 12 = field,
    card 16 - 4 = field). The px corners follow the appearance's --bt-r, as scaleCss does for px. */
 body{--bt-space-1:4px;--bt-space-2:8px;--bt-space-3:12px;--bt-space-4:16px;--bt-space-5:24px;--bt-space-6:32px;--bt-inset:var(--bt-space-4);--bt-radius-field:calc(12px*var(--bt-r,1));--bt-radius-card:calc(16px*var(--bt-r,1));--bt-radius-sheet:calc(24px*var(--bt-r,1));--bt-radius-pill:999px}
+/* Added for uomure: text weight. DSH turns off macOS's stroke darkening (antialiased), which
+   leaves 400 looking thin at 12–15px, so plain copy sits at 450 and names, headings and key
+   numbers at 600; the system font is variable, so both render as real cuts. */
+body{--bt-weight-text:450;--bt-weight-strong:600;font-weight:var(--bt-weight-text)}
 .bt-mark{display:inline-block;flex:none;position:relative;line-height:0}
 .bt-mark svg{width:100%;height:100%;overflow:visible}
 /* uomure's cast (cast.js) keeps its wash light on a dark theme, and a dozing mark's eyes close. */
@@ -96,9 +100,9 @@ body[data-bt-motion=lively] :is(.bt-row,.bt-tile)>.bt-mark:hover .bt-badge-alert
 .bt-row[aria-current=page]{background:var(--bt-active)}
 /* Inset: the .bt-list scroll box clips anything drawn outside the row. */
 .bt-row:focus-visible{outline:2px solid var(--bt-accent);outline-offset:-2px}
-.bt-row[aria-current=page] .bt-row-name{font-weight:500}
+.bt-row[aria-current=page] .bt-row-name{font-weight:var(--bt-weight-strong)}
 .bt-row-body{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
-.bt-row-name{display:flex;align-items:center;gap:6px;min-width:0;font-size:14px;line-height:20px;font-weight:400}
+.bt-row-name{display:flex;align-items:center;gap:6px;min-width:0;font-size:14px;line-height:20px;font-weight:var(--bt-weight-strong)}
 .bt-row-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt-tag{flex:none;max-width:96px;font-size:12px;line-height:16px;font-weight:400;padding:1px 6px;border-radius:var(--bt-radius-pill);background:var(--bt-tag-bg);color:var(--bt-tag-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt-row-preview{font-size:13px;line-height:18px;color:var(--bt-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -496,6 +500,62 @@ html[data-windows-titlebar] body[data-bt-os=macos] .bt-panel [data-window-drag] 
 .bt-swatch[aria-pressed=true]{border-color:var(--bt-ink);box-shadow:inset 0 0 0 2px var(--bt-card)}
 .bt-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .bt-kv{display:flex;justify-content:space-between;gap:8px;font-size:12px;line-height:20px;color:var(--bt-ink-2)}
+/* Added for uomure: the uomure panel (uomure-panel.js) reads like a departures board. Weight,
+   tabular figures and spacing carry the hierarchy; color appears only where a count or a row
+   means something: green committed, amber waiting on a person, red blocked, blue the share of
+   room context the model got. */
+.bt-uomure{--bt-uo-ok:color-mix(in srgb,var(--bt-green) 68%,var(--bt-ink));display:flex;flex-direction:column;gap:var(--bt-space-4);font-size:13px;line-height:18px;color:var(--bt-ink)}
+.bt-uomure>.bt-members-head{margin-bottom:calc(-1 * var(--bt-space-2))}
+.bt-uo-num{font-variant-numeric:tabular-nums}
+.bt-uo-dim{font-size:12px;line-height:16px;color:var(--bt-ink-2)}
+.bt-uo-strong{font-weight:var(--bt-weight-strong)}
+.bt-uo-line{display:flex;align-items:baseline;justify-content:space-between;gap:var(--bt-space-2);min-width:0}
+.bt-uo-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--bt-space-2)}
+.bt-uo-metric{display:flex;flex-direction:column;gap:2px;min-width:0}
+.bt-uo-count{font-size:20px;line-height:24px;font-weight:650;color:var(--bt-ink-2)}
+.bt-uo-metric[data-state=committed] .bt-uo-count{color:var(--bt-uo-ok)}
+.bt-uo-metric[data-state=waiting] .bt-uo-count{color:var(--bt-warn)}
+.bt-uo-metric[data-state=kept] .bt-uo-count{color:var(--bt-danger)}
+.bt-uo-saved{display:flex;flex-direction:column;gap:6px}
+.bt-uo-big{font-size:15px;line-height:20px;font-weight:650}
+.bt-uo-bar{height:4px;border-radius:var(--bt-radius-pill);background:var(--bt-line-2);overflow:hidden}
+.bt-uo-bar>span{display:block;height:100%;border-radius:inherit;background:var(--bt-accent)}
+.bt-uo-dot{flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
+.bt-uo-alert{display:flex;align-items:center;gap:var(--bt-space-2);font-weight:var(--bt-weight-strong);color:var(--bt-danger)}
+.bt-uo-feed{display:flex;flex-direction:column;gap:var(--bt-space-3)}
+.bt-uo-entry{display:grid;grid-template-columns:6px minmax(0,1fr) auto;column-gap:var(--bt-space-2);align-items:start}
+.bt-uo-entry>.bt-uo-dot{margin-top:6px}
+.bt-uo-entry[data-state=committed]>.bt-uo-dot{color:var(--bt-uo-ok)}
+.bt-uo-entry[data-state=waiting]>.bt-uo-dot{color:var(--bt-warn)}
+.bt-uo-entry[data-state=kept]>.bt-uo-dot{color:var(--bt-danger)}
+.bt-uo-what{display:flex;flex-direction:column;min-width:0}
+.bt-uo-what>.bt-uo-line{justify-content:flex-start}
+.bt-uo-who{flex:none;font-weight:var(--bt-weight-strong)}
+.bt-uo-summary{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-uo-why{font-size:12px;line-height:16px;color:var(--bt-ink-2)}
+.bt-uo-amount{font-weight:650}
+.bt-uo-team{display:flex;flex-direction:column;gap:var(--bt-space-1)}
+.bt-uo-row{display:flex;align-items:center;gap:var(--bt-space-2);min-height:36px}
+.bt-uo-open{display:flex;align-items:center;gap:var(--bt-space-2);flex:1 1 auto;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.bt-uo-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:var(--bt-weight-strong)}
+.bt-uo-chevron{flex:none;display:inline-flex;color:var(--bt-ink-3);transition:transform .2s cubic-bezier(.22,1,.36,1),color .12s ease}
+.bt-uo-open:hover>.bt-uo-chevron{color:var(--bt-ink-2)}
+.bt-uo-open[aria-expanded=true]>.bt-uo-chevron{transform:rotate(90deg);color:var(--bt-ink)}
+.bt-uo-field{flex:none;box-sizing:border-box;height:30px;min-width:0;padding:0 var(--bt-space-2);border:.5px solid transparent;border-radius:var(--bt-radius-field);background:var(--bt-hover);color:var(--bt-ink);font:inherit;font-size:13px;outline:none;transition:background-color .14s ease,border-color .14s ease}
+.bt-uo-field:hover{background:var(--bt-active)}
+.bt-uo-field:focus{background:var(--bt-card);border-color:var(--bt-accent)}
+.bt-uo-field::placeholder{color:var(--bt-ink-3)}
+.bt-uo-role{width:104px;color:var(--bt-ink-2)}
+span.bt-uo-role{flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-uo-limit{width:76px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield}
+.bt-uo-limit::-webkit-inner-spin-button,.bt-uo-limit::-webkit-outer-spin-button{appearance:none;margin:0}
+.bt-uo-lens{display:flex;flex-direction:column;gap:var(--bt-space-3);padding:var(--bt-space-1) 0 var(--bt-space-3) var(--bt-space-6)}
+.bt-uo-group{display:flex;flex-direction:column;gap:6px}
+.bt-uo-label{font-size:12px;line-height:16px;font-weight:var(--bt-weight-strong);color:var(--bt-ink)}
+.bt-uo-blocked{padding-left:var(--bt-space-2);border-left:2px solid var(--bt-danger);font-size:12px;line-height:17px;overflow-wrap:anywhere}
+.bt-uo-read{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:17px;overflow-wrap:anywhere}
+.bt-uo-setting{display:flex;align-items:center;justify-content:space-between;gap:var(--bt-space-2)}
+.bt-uo-setting>.bt-seg button{font-size:12px}
 .bt-kv span:last-child{color:var(--bt-ink);font-variant-numeric:tabular-nums}
 .bt-run-stats{display:flex;flex-wrap:wrap;justify-content:center;gap:0 6px;margin-top:-6px;font-size:12px;line-height:18px;color:var(--bt-ink-2);font-variant-numeric:tabular-nums}
 .bt-run-sep{color:var(--bt-ink-3)}

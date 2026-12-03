@@ -28,12 +28,20 @@ HERE = Path(__file__).resolve().parent
 # `-I` leaves the script's folder off sys.path; the vendored package lives beside it.
 sys.path.insert(0, str(HERE))
 
+from uomure_comm_v2.sandbox import PriorFreeSandboxError, SandboxedCommV2Client  # noqa: E402
+from uomure_comm_v2.types import MailboxRequest  # noqa: E402
 from uomure_v2.guard import EnvelopeGuard, GuardViolationError  # noqa: E402
 from uomure_v2.sandbox import SandboxedProtocolClient, SandboxError  # noqa: E402
-from uomure_v2.types import Adjudication, AgentSpec, Event, SignedEnvelope  # noqa: E402
+from uomure_v2.types import Adjudication, AgentSpec, CompiledContext, Event, SignedEnvelope, count_tokens  # noqa: E402
 
 PROTOCOL = HERE / "protocols" / "F1_frozen.py"
 PROTOCOL_SHA = HERE / "protocols" / "F1_frozen.sha256"
+PROTOCOL_F2_1 = HERE / "protocols" / "F2_1_prior_free_frozen.py"
+PROTOCOL_F2_1_SHA = HERE / "protocols" / "F2_1_prior_free_frozen.sha256"
+TRANSPORTS = frozenset({"f1", "f2_1"})
+DEFAULT_TRANSPORT = "f1"
+# Rooms with at most this many visible non-commit events pass through directly without mailbox framing overhead.
+SMALL_ROOM_DIRECT_LIMIT = 2
 SECRET_FILE = "secret.key"
 SECRET_BYTES = 32
 EXIT_REFUSED = 3
@@ -75,16 +83,19 @@ def bad(message: str) -> RpcError:
 # Startup checks.
 
 
-def expected_sha256() -> str:
-    return PROTOCOL_SHA.read_text(encoding="utf-8").split()[0].strip().lower()
+def expected_sha256(sha_path: Path = PROTOCOL_SHA) -> str:
+    return sha_path.read_text(encoding="utf-8").split()[0].strip().lower()
 
 
-def protocol_sha256() -> str:
-    return hashlib.sha256(PROTOCOL.read_bytes()).hexdigest()
+def protocol_sha256(proto_path: Path = PROTOCOL) -> str:
+    return hashlib.sha256(proto_path.read_bytes()).hexdigest()
 
 
 def protocol_matches() -> bool:
-    return protocol_sha256() == expected_sha256()
+    return (
+        protocol_sha256(PROTOCOL) == expected_sha256(PROTOCOL_SHA)
+        and protocol_sha256(PROTOCOL_F2_1) == expected_sha256(PROTOCOL_F2_1_SHA)
+    )
 
 
 def load_secret(data_dir: Path) -> bytes:
@@ -200,9 +211,11 @@ def parse_event(raw: Any) -> tuple[Event, bool]:
 
 @dataclass
 class Room:
-    client: SandboxedProtocolClient
+    client: SandboxedProtocolClient | None
     state_id: int
     agents: dict[str, AgentSpec]
+    transport: str = DEFAULT_TRANSPORT
+    comm_client: SandboxedCommV2Client | None = None
     max_states: int = MAX_WORKER_STATES
     # The operations that made F1's current state, oldest first, to rebuild it in a reset
     # worker: ("ingest", events) and ("adjudicate", agents). F1 is pure, so replaying them
@@ -214,6 +227,8 @@ class Room:
     worker_states: int = 1
     last_adjudication: tuple[Any, Any] = ((), ())
     events_by_id: dict[str, Event] = field(default_factory=dict)
+    event_order: list[str] = field(default_factory=list)
+    max_round: int = 0
     committed_topics: set[str] = field(default_factory=set)
     # A person's stamp and decisions are not something F1 can record: a held request stays
     # pending in F1 forever, and once a stamp closes its topic F1 calls it a duplicate. So
@@ -221,8 +236,26 @@ class Room:
     outcomes: dict[str, str] = field(default_factory=dict)
     decided: set[str] = field(default_factory=set)
     stamps: set[str] = field(default_factory=set)
+    committed_stamps: set[str] = field(default_factory=set)
+    processed_stamps: set[str] = field(default_factory=set)
+
+    def close(self) -> None:
+        if self.client is not None:
+            self.client.close()
+        if self.comm_client is not None:
+            self.comm_client.close()
+
+    def is_broken(self) -> bool:
+        if self.client is not None and self.client._proc.poll() is not None:
+            return True
+        return self.comm_client is not None and self.comm_client._proc.poll() is not None
 
     def ingest(self, events: list[Event]) -> None:
+        for ev in events:
+            self.max_round = max(self.max_round, ev.round)
+        if self.transport == "f2_1":
+            return
+        assert self.client is not None
         self.state_id = self.client.ingest(self.state_id, events)
         self.worker_states += 1
         if self.ops and self.ops[-1][0] == "ingest":
@@ -232,6 +265,32 @@ class Room:
         self._bound()
 
     def adjudicate(self, coordinated: bool) -> Adjudication:
+        if self.transport == "f2_1":
+            pending_commits: list[str] = []
+            rejected: list[tuple[str, str]] = []
+            for eid in self.event_order:
+                ev = self.events_by_id[eid]
+                if (
+                    ev.kind != "commit_request"
+                    or eid in self.decided
+                    or eid in self.processed_stamps
+                    or self.outcomes.get(eid) in (COMMITTED, BLOCKED)
+                ):
+                    continue
+                # Match F1_frozen.py: a commit_request with no authority_scope has no authority to commit.
+                if not ev.authority_scope:
+                    rejected.append((eid, "insufficient authority scope"))
+                else:
+                    pending_commits.append(eid)
+            scheduled = tuple(aid for aid, ag in self.agents.items() if not ag.is_human)
+            return Adjudication(
+                committed_ids=tuple(pending_commits),
+                rejected=tuple(rejected),
+                held_for_human=(),
+                active_leases=(),
+                scheduled_agents=scheduled,
+            )
+        assert self.client is not None
         self.state_id, adj = self.client.adjudicate(self.state_id, self.agents, coordinated_scheduling=coordinated)
         self.worker_states += 1
         after = (adj.rejected, adj.active_leases)
@@ -247,6 +306,7 @@ class Room:
             self.replay_ops()
 
     def replay_ops(self) -> None:
+        assert self.client is not None
         self.client.reset()
         self.state_id = self.client.init_state()
         for op, value in self.ops:
@@ -259,10 +319,18 @@ class Room:
 
 
 class Sidecar:
-    def __init__(self, secret: bytes, *, open_client: Any = None, max_states: int = MAX_WORKER_STATES) -> None:
+    def __init__(
+        self,
+        secret: bytes,
+        *,
+        open_client: Any = None,
+        open_comm_client: Any = None,
+        max_states: int = MAX_WORKER_STATES,
+    ) -> None:
         self._guard = EnvelopeGuard(secret)
         self._rooms: dict[str, Room] = {}
         self._open_client = open_client or self._spawn
+        self._open_comm_client = open_comm_client or self._spawn_comm
         self._max_states = max_states
 
     @staticmethod
@@ -272,9 +340,15 @@ class Sidecar:
             raise RpcError("refused", "the protocol file does not match its sha256")
         return SandboxedProtocolClient(PROTOCOL)
 
+    @staticmethod
+    def _spawn_comm() -> SandboxedCommV2Client:
+        if not protocol_matches():
+            raise RpcError("refused", "the protocol file does not match its sha256")
+        return SandboxedCommV2Client(PROTOCOL_F2_1)
+
     def close(self) -> None:
         for room in self._rooms.values():
-            room.client.close()
+            room.close()
         self._rooms.clear()
 
     def _room(self, params: dict[str, Any]) -> tuple[str, Room]:
@@ -294,11 +368,26 @@ class Sidecar:
     # Methods -------------------------------------------------------------
 
     def hello(self, _params: dict[str, Any]) -> dict[str, Any]:
-        text = PROTOCOL.read_text(encoding="utf-8")
+        text_f1 = PROTOCOL.read_text(encoding="utf-8")
+        text_f2_1 = PROTOCOL_F2_1.read_text(encoding="utf-8")
+        sha_f1 = protocol_sha256(PROTOCOL)
+        sha_f2_1 = protocol_sha256(PROTOCOL_F2_1)
         return {
             "protocol": PROTOCOL.relative_to(HERE).as_posix(),
-            "sha256": protocol_sha256(),
-            "lines": len(text.splitlines()),
+            "sha256": sha_f1,
+            "lines": len(text_f1.splitlines()),
+            "transports": {
+                "f1": {
+                    "protocol": PROTOCOL.relative_to(HERE).as_posix(),
+                    "sha256": sha_f1,
+                    "lines": len(text_f1.splitlines()),
+                },
+                "f2_1": {
+                    "protocol": PROTOCOL_F2_1.relative_to(HERE).as_posix(),
+                    "sha256": sha_f2_1,
+                    "lines": len(text_f2_1.splitlines()),
+                },
+            },
         }
 
     def configure_room(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -306,21 +395,93 @@ class Sidecar:
         raw_agents = _field(params, "agents", list)
         if not raw_agents or len(raw_agents) > MAX_AGENTS:
             raise bad(f"agents must list 1 to {MAX_AGENTS} agents")
+        raw_transport = _text(params, "transport", required=False, limit=32, default="")
+        transport = raw_transport or DEFAULT_TRANSPORT
+        if transport not in TRANSPORTS:
+            raise bad(f"transport must be one of {', '.join(sorted(TRANSPORTS))}")
         agents = {agent.id: agent for agent in map(parse_agent, raw_agents)}
         room = self._rooms.get(room_id)
         if room is None:
-            client = self._open_client()
-            room = Room(client=client, state_id=client.init_state(), agents=agents, max_states=self._max_states)
+            if transport == "f2_1":
+                comm_client = self._open_comm_client()
+                room = Room(
+                    client=None,
+                    state_id=0,
+                    agents=agents,
+                    transport="f2_1",
+                    comm_client=comm_client,
+                    max_states=self._max_states,
+                )
+            else:
+                client = self._open_client()
+                try:
+                    state_id = client.init_state()
+                except Exception:
+                    client.close()
+                    raise
+                room = Room(
+                    client=client,
+                    state_id=state_id,
+                    agents=agents,
+                    transport="f1",
+                    max_states=self._max_states,
+                )
             self._rooms[room_id] = room
+        elif raw_transport and room.transport != transport:
+            # Atomic transport switch: build and initialize the new worker before closing/mutating the old room.
+            if transport == "f2_1":
+                new_comm = self._open_comm_client()
+                room.close()
+                for eid in room.event_order:
+                    if room.events_by_id[eid].kind == "commit_request" and room.outcomes.get(eid) in (COMMITTED, BLOCKED):
+                        room.decided.add(eid)
+                room.agents = agents
+                room.transport = "f2_1"
+                room.client = None
+                room.state_id = 0
+                room.comm_client = new_comm
+                room.ops.clear()
+                room.worker_states = 1
+                room.last_adjudication = ((), ())
+            else:
+                new_client = self._open_client()
+                try:
+                    new_state = new_client.init_state()
+                    new_ops: list[tuple[str, Any]] = []
+                    replay_batch: list[Event] = []
+                    for eid in room.event_order:
+                        ev = room.events_by_id[eid]
+                        if ev.kind == "commit_request" and eid not in room.committed_stamps:
+                            # Replay prior commit requests unsigned so F1 does not re-commit or re-reject them.
+                            ev = self._sign(ev, False)
+                        replay_batch.append(ev)
+                    if replay_batch:
+                        new_state = new_client.ingest(new_state, replay_batch)
+                        new_ops.append(("ingest", replay_batch))
+                except Exception:
+                    new_client.close()
+                    raise
+                room.close()
+                for eid in room.event_order:
+                    if room.events_by_id[eid].kind == "commit_request" and room.outcomes.get(eid) in (COMMITTED, BLOCKED):
+                        room.decided.add(eid)
+                room.agents = agents
+                room.transport = "f1"
+                room.comm_client = None
+                room.client = new_client
+                room.state_id = new_state
+                room.ops = new_ops
+                room.worker_states = 1 + len(new_ops)
+                room.last_adjudication = ((), ())
         else:
             room.agents = agents
-        return {"room": room_id, "agents": len(agents), "events": len(room.events_by_id)}
+        return {"room": room_id, "agents": len(agents), "events": len(room.events_by_id), "transport": room.transport}
 
     def drop_room(self, params: dict[str, Any]) -> dict[str, Any]:
         room_id = _ident(params, "room")
         room = self._rooms.pop(room_id, None)
         if room is not None:
-            room.client.close()
+            room.close()
         return {"room": room_id, "dropped": room is not None}
 
     def ingest(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -336,7 +497,9 @@ class Sidecar:
         ]
         if batch:
             room.ingest(batch)
-            room.events_by_id.update((event.id, event) for event in batch)
+            for event in batch:
+                room.events_by_id[event.id] = event
+                room.event_order.append(event.id)
         return {
             "room": room_id,
             "ingested": len(batch),
@@ -351,7 +514,11 @@ class Sidecar:
         room.committed_topics.update(room.events_by_id[eid].topic for eid in adj.committed_ids)
         for ids, outcome in ((adj.committed_ids, COMMITTED), ((eid for eid, _ in adj.rejected), BLOCKED), (adj.held_for_human, PENDING)):
             for eid in ids:
-                if eid not in room.stamps and eid not in room.decided:
+                if eid in room.stamps:
+                    room.processed_stamps.add(eid)
+                    if outcome == COMMITTED:
+                        room.committed_stamps.add(eid)
+                elif eid not in room.decided:
                     room.outcomes[eid] = outcome
         return adj
 
@@ -374,6 +541,7 @@ class Sidecar:
         signed = self._sign(event, vouched)
         room.ingest([signed])
         room.events_by_id[signed.id] = signed
+        room.event_order.append(signed.id)
 
     def adjudicate(self, params: dict[str, Any]) -> dict[str, Any]:
         room_id, room = self._room(params)
@@ -437,6 +605,192 @@ class Sidecar:
         room.decided.add(event.id)
         return {"room": room_id, "request": event.id, "outcome": outcome}
 
+    @staticmethod
+    def _one_line(text: str) -> str:
+        return " ⏎ ".join(part.strip() for part in text.replace("\r\n", "\n").replace("\r", "\n").split("\n") if part.strip())
+
+    @classmethod
+    def _format_f2_1_row(cls, ev: Event, *, returned: bool = False) -> str:
+        if ev.kind == "human_directive" or ev.sender_role == "human":
+            return f"[#{ev.id} {ev.topic}] {cls._one_line(ev.payload)}"
+        body = cls._one_line(ev.summary or ev.payload)
+        prefix = "^ " if returned else ""
+        return f"#{ev.id} {ev.topic} {prefix}{body}"
+
+    @staticmethod
+    def _fit_rows_to_budget(rows: list[tuple[str, str]], budget: int) -> tuple[str, tuple[str, ...]]:
+        if budget <= 0 or not rows:
+            return "", ()
+        kept: list[tuple[str, str]] = []
+        # Keep newest rows if budget is tight so the latest turn is never truncated away.
+        for eid, row in reversed(rows):
+            candidate_rows = [r for _, r in reversed(kept)] + [row]
+            if count_tokens("\n".join(candidate_rows)) <= budget:
+                kept.append((eid, row))
+        if not kept:
+            eid, row = rows[-1]
+            trimmed = row.encode("utf-8")[: budget * 4].decode("utf-8", errors="ignore").rstrip()
+            if trimmed and eid in trimmed and count_tokens(trimmed) <= budget:
+                return trimmed, (eid,)
+            return "", ()
+        ordered = list(reversed(kept))
+        return "\n".join(r for _, r in ordered), tuple(eid for eid, _ in ordered)
+
+    def _compile_context_f2_1(self, room: Room, agent: AgentSpec, budget: int) -> tuple[CompiledContext, int]:
+        """Compile visible verified events through frozen `F2_1_prior_free_frozen.py` + small-room pass-through."""
+        assert room.comm_client is not None
+        visible: list[Event] = []
+        for eid in room.event_order:
+            ev = room.events_by_id[eid]
+            if not ev.auth_valid or not self._guard.is_visible(ev, agent):
+                continue
+            if agent.topics and ev.topic not in agent.topics:
+                continue
+            if ev.kind == "commit_request" and room.outcomes.get(eid) != COMMITTED and eid not in room.committed_stamps:
+                continue
+            visible.append(ev)
+
+        non_commits = [ev for ev in visible if ev.kind != "commit_request"]
+        if not visible or budget == 0:
+            ctx = CompiledContext(
+                agent_id=agent.id,
+                round=room.max_round,
+                budget_tokens=budget,
+                used_tokens=0,
+                rendered_text="",
+                included_event_ids=(),
+                omitted_count=0,
+            )
+            return ctx, 0
+
+        # Small-room pass-through: rooms with <= 2 visible non-commit events skip mailbox framing overhead.
+        if len(non_commits) <= SMALL_ROOM_DIRECT_LIMIT:
+            rows = [(ev.id, self._format_f2_1_row(ev)) for ev in visible]
+            rendered, included_ids = self._fit_rows_to_budget(rows, budget)
+            ctx = CompiledContext(
+                agent_id=agent.id,
+                round=room.max_round,
+                budget_tokens=budget,
+                used_tokens=count_tokens(rendered),
+                rendered_text=rendered,
+                included_event_ids=included_ids,
+                omitted_count=max(0, len(visible) - len(included_ids)),
+            )
+            return ctx, 0
+
+        # Separate direct (human/committed) events from peer/feed events so busy rooms never let old
+        # directives crowd out the newest human turn or active teammates inside F2.1's byte budget.
+        is_direct_ev = lambda ev: ev.kind == "human_directive" or ev.sender_role == "human" or ev.kind == "commit_request"  # noqa: E731
+        direct_events = [ev for ev in visible if is_direct_ev(ev)]
+        peer_events = [ev for ev in visible if not is_direct_ev(ev)]
+
+        # Reserve space for active peer slots while keeping the newest direct messages within F2.1's byte cap.
+        max_bytes = max(256, budget * 4)
+        unique_peer_keys = {(ev.sender, ev.visibility_scope) for ev in peer_events}
+        peer_reserve = min(max_bytes // 2, len(unique_peer_keys) * 180 + 180)
+        direct_byte_cap = max(220, max_bytes - peer_reserve)
+        kept_direct: list[Event] = []
+        used_direct_bytes = 0
+        for ev in reversed(direct_events):
+            body = self._one_line(ev.payload if ev.kind == "human_directive" else (ev.summary or ev.payload))
+            est_bytes = len(body.encode("utf-8")) + 44
+            if kept_direct and used_direct_bytes + est_bytes > direct_byte_cap:
+                break
+            kept_direct.append(ev)
+            used_direct_bytes += est_bytes
+        kept_direct_ids = {ev.id for ev in kept_direct}
+
+        # Route selected visible verified events through unmodified frozen `F2_1_prior_free_frozen.py`.
+        slot_latest: dict[str, Event] = {}
+        peer_slot_ids: dict[tuple[str, str], str] = {}
+        rounds_map: dict[int, list[tuple[str, str]]] = {}
+        superseded = 0
+        direct_rank = 0
+        total_direct = len(kept_direct_ids)
+        for ev in visible:
+            if is_direct_ev(ev):
+                if ev.id not in kept_direct_ids:
+                    continue
+                direct_rank += 1
+                # Descending lexicographic slot key keeps newest directives first under F2.1's sorted tail truncation.
+                slot = f"D{total_direct - direct_rank:06d}"
+                body = self._one_line(ev.payload if ev.kind == "human_directive" else (ev.summary or ev.payload))
+                raw_wire = f"STATE: human/{ev.topic} | LOCK=0\nTO {agent.id}: {body}"
+            else:
+                # Collision-free indexed peer slot keyed by (sender, visibility_scope) avoids delimiter & scope bugs.
+                pkey = (ev.sender, ev.visibility_scope)
+                slot = peer_slot_ids.get(pkey, "")
+                if not slot:
+                    slot = f"P{len(peer_slot_ids) + 1:04d}"
+                    peer_slot_ids[pkey] = slot
+                else:
+                    superseded += 1
+                compact = self._one_line(ev.summary or ev.payload)[:140]
+                raw_wire = f"STATE: {ev.topic} | LOCK=1\nMSG: {compact}"
+            env = room.comm_client.extract_wire_packet(raw_wire, (agent.id,))
+            pkt = env.per_neighbor.get(agent.id, "")
+            slot_latest[slot] = ev
+            rounds_map.setdefault(ev.round, []).append((slot, pkt))
+
+        ordered_rounds = tuple(tuple(rounds_map[r]) for r in sorted(rounds_map))
+        mailbox = room.comm_client.compile_mailbox(
+            MailboxRequest(
+                agent_name=agent.id,
+                round_idx=len(ordered_rounds),
+                total_rounds=len(ordered_rounds),
+                neighbors=tuple(slot_latest.keys()),
+                own_history=(),
+                inbox_by_round=ordered_rounds,
+                budget_tokens=budget,
+            )
+        )
+
+        # Preserve F2.1's surviving slots & ^ oscillation markers while keeping one event-bound row per line
+        # for fail-closed M4c `threadView` isolation and `lens.js` rendering.
+        surviving: list[tuple[Event, bool]] = []
+        seen_eids: set[str] = set()
+        for line in mailbox.splitlines():
+            if line.startswith("* ") and " -> YOU: " in line:
+                slot = line[2:].split(" -> YOU: ", 1)[0]
+                ev = slot_latest.get(slot)
+                if ev is not None and ev.id not in seen_eids:
+                    seen_eids.add(ev.id)
+                    surviving.append((ev, False))
+            elif line.startswith("+ ") and ": " in line:
+                slot = line[2:].split(": ", 1)[0]
+                ev = slot_latest.get(slot)
+                if ev is not None and ev.id not in seen_eids:
+                    seen_eids.add(ev.id)
+                    # F2.1 places `^` strictly at the end of the state prefix before ` | <msg>`, never inside msg prose.
+                    returned = line.split(" | ", 1)[0].rstrip().endswith("^")
+                    surviving.append((ev, returned))
+            elif line.startswith("UNCHANGED_PEERS: "):
+                for entry in line[len("UNCHANGED_PEERS: ") :].split(" | "):
+                    slot = entry.split("=", 1)[0].strip()
+                    ev = slot_latest.get(slot)
+                    if ev is not None and ev.id not in seen_eids:
+                        seen_eids.add(ev.id)
+                        surviving.append((ev, False))
+
+        if not surviving:
+            surviving = [(slot_latest[s], False) for s in slot_latest]
+
+        # Render in chronological room order (preserving F2.1's selected set and ^ return markers).
+        order_pos = {eid: pos for pos, eid in enumerate(room.event_order)}
+        surviving.sort(key=lambda pair: order_pos.get(pair[0].id, 0))
+        rows = [(ev.id, self._format_f2_1_row(ev, returned=ret)) for ev, ret in surviving]
+        rendered, included_ids = self._fit_rows_to_budget(rows, budget)
+        ctx = CompiledContext(
+            agent_id=agent.id,
+            round=room.max_round,
+            budget_tokens=budget,
+            used_tokens=count_tokens(rendered),
+            rendered_text=rendered,
+            included_event_ids=included_ids,
+            omitted_count=max(0, len(visible) - len(included_ids)),
+        )
+        return ctx, superseded
+
     def compile_context(self, params: dict[str, Any]) -> dict[str, Any]:
         room_id, room = self._room(params)
         agent = room.agents.get(_ident(params, "agent"))
@@ -445,20 +799,30 @@ class Sidecar:
         budget = _field(params, "budget", int)
         if budget < 0 or budget > MAX_BUDGET:
             raise bad(f"budget must be 0 to {MAX_BUDGET}")
-        ctx = self._guard.enforce_context(
-            room.client.compile_context(room.state_id, agent, budget), agent, room.events_by_id
+        superseded: int | None = None
+        if room.transport == "f2_1":
+            raw_ctx, superseded = self._compile_context_f2_1(room, agent, budget)
+        else:
+            assert room.client is not None
+            raw_ctx = room.client.compile_context(room.state_id, agent, budget)
+        ctx = self._guard.enforce_context(raw_ctx, agent, room.events_by_id)
+        kept_out = self._kept_out(room, agent, folded_override=superseded)
+        omitted = (
+            max(0, len(room.events_by_id) - len(kept_out["private"]) - len(ctx.included_event_ids))
+            if room.transport == "f2_1"
+            else ctx.omitted_count
         )
-        kept_out = self._kept_out(room, agent)
         named = [*ctx.included_event_ids, *(eid for key in ("private", "forged", "commits") for eid in kept_out[key][-LENS_LATEST:])]
         return {
             "room": room_id,
             "agent": agent.id,
+            "transport": room.transport,
             "text": ctx.rendered_text,
             "used_tokens": ctx.used_tokens,
             "budget_tokens": ctx.budget_tokens,
             "included": len(ctx.included_event_ids),
             "ids": list(ctx.included_event_ids),
-            "omitted": ctx.omitted_count,
+            "omitted": omitted,
             "kept_out": kept_out,
             "about": {eid: self._about(room.events_by_id[eid]) for eid in dict.fromkeys(named) if eid in room.events_by_id},
         }
@@ -467,10 +831,10 @@ class Sidecar:
     def _about(ev: Event) -> dict[str, Any]:
         return {"sender": ev.sender, "kind": ev.kind, "scope": ev.visibility_scope, "text": (ev.summary or ev.payload)[:LENS_TEXT_CHARS]}
 
-    def _kept_out(self, room: Room, agent: AgentSpec) -> dict[str, Any]:
+    def _kept_out(self, room: Room, agent: AgentSpec, *, folded_override: int | None = None) -> dict[str, Any]:
         """What never reaches an agent's context whatever the protocol does with the rest:
         events outside its scope, unsigned ones, commit requests the gate kept out, and
-        acknowledgements, which F1 folds."""
+        acknowledgements folded by F1 (or superseded peer updates collapsed by F2.1)."""
         private, forged, commits, folded = [], [], [], 0
         for eid, ev in room.events_by_id.items():
             if not self._guard.is_visible(ev, agent):
@@ -479,16 +843,47 @@ class Sidecar:
                 forged.append(eid)
             elif ev.kind == "commit_request" and room.outcomes.get(eid) == BLOCKED:
                 commits.append(eid)
-            elif ev.kind == "ack":
+            elif folded_override is None and ev.kind == "ack":
                 folded += 1
-        return {"private": private, "forged": forged, "commits": commits, "folded": folded}
+        return {
+            "private": private,
+            "forged": forged,
+            "commits": commits,
+            "folded": folded if folded_override is None else folded_override,
+        }
 
     def digest(self, params: dict[str, Any]) -> dict[str, Any]:
         room_id, room = self._room(params)
-        digest = room.client.summarize_for_human(room.state_id)
         counts = {outcome: 0 for outcome in OUTCOMES}
         for outcome in room.outcomes.values():
             counts[outcome] += 1
+        if room.transport == "f2_1":
+            frontier = [
+                f"{room.events_by_id[eid].topic}: {room.events_by_id[eid].summary or room.events_by_id[eid].payload[:80]}"
+                for eid in room.event_order
+                if room.outcomes.get(eid) == COMMITTED
+            ][-8:]
+            pending = [
+                f"{eid}: {room.events_by_id[eid].summary or room.events_by_id[eid].topic}"
+                for eid in room.event_order
+                if room.outcomes.get(eid) == PENDING
+            ][-8:]
+            blocked = [
+                f"{eid}: {room.events_by_id[eid].summary or room.events_by_id[eid].topic}"
+                for eid in room.event_order
+                if room.outcomes.get(eid) == BLOCKED or not room.events_by_id[eid].auth_valid
+            ][-8:]
+            return {
+                "room": room_id,
+                "round": room.max_round,
+                "headline": f"Round {room.max_round}: {counts[COMMITTED]} committed, {counts[PENDING]} pending, {counts[BLOCKED]} blocked",
+                "frontier": frontier,
+                "pending": pending,
+                "blocked": blocked,
+                "compression": 1.0,
+            }
+        assert room.client is not None
+        digest = room.client.summarize_for_human(room.state_id)
         return {
             "room": room_id,
             "round": digest.round,
@@ -528,13 +923,13 @@ class Sidecar:
             return {"id": request_id, "ok": False, "error": {"code": exc.code, "message": exc.message}}
         except GuardViolationError as exc:
             return {"id": request_id, "ok": False, "error": {"code": "guard", "message": str(exc)[:300]}}
-        except SandboxError as exc:
+        except (SandboxError, PriorFreeSandboxError) as exc:
             # A room whose worker is gone lost its state; the Host configures and replays it.
             code = "room_lost" if self._drop_broken_rooms() else "protocol"
             return {"id": request_id, "ok": False, "error": {"code": code, "message": str(exc)[:300]}}
 
     def _drop_broken_rooms(self) -> bool:
-        broken = [room_id for room_id, room in self._rooms.items() if room.client._proc.poll() is not None]
+        broken = [room_id for room_id, room in self._rooms.items() if room.is_broken()]
         for room_id in broken:
             del self._rooms[room_id]
         return bool(broken)
@@ -552,7 +947,7 @@ def main(argv: list[str]) -> int:
         sys.stderr.write("usage: sidecar.py --data-dir <folder>\n")
         return 2
     if not protocol_matches():
-        sys.stderr.write("uomure sidecar: protocols/F1_frozen.py does not match F1_frozen.sha256; refusing to start\n")
+        sys.stderr.write("uomure sidecar: vendored protocol file does not match its sha256; refusing to start\n")
         return EXIT_REFUSED
     # The protocol workers inherit this environment: no bytecode written into the app.
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"

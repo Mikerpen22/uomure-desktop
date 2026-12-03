@@ -21,6 +21,10 @@ export const TOPIC = 'room'
 const USER_LABEL = 'User'
 // The per-agent budget the benchmark compiled context with (bench_v2 s4_enterprise_live.py).
 export const CONTEXT_BUDGET = 220
+// Ceiling for Prior-Free F2.1 transport (bench_tanuki_comm); small rooms emit only active lines.
+export const PRIOR_FREE_BUDGET = 600
+export const TRANSPORTS = ['f1', 'f2_1']
+export const DEFAULT_TRANSPORT = 'f1'
 // A line break inside a line, kept visible in the one row the protocol renders per event.
 const BREAK = ' ⏎ '
 const SPEAKER = /^\s*\**\s*([^:：*\n]{1,60}?)\s*\**\s*[:：]\s*(.*)$/
