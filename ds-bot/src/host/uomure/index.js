@@ -536,12 +536,16 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
   }
   // A message that opens a segment of a member's history (history.js): a room turn uomure
   // built, with its thread's departments, or anything else that reached the member, whose
-  // thread is not known. A message with no source goes with the turn before it.
+  // thread is not known. Stateless DSH turn-context attachments (`runtime-context`,
+  // `skill-catalog`, `time-context`) follow a room turn inside the same request and carry
+  // no cross-thread chat text, so they stay with the opening turn like unsourced messages.
+  const TURN_CONTEXT_KINDS = new Set(['runtime-context', 'skill-catalog', 'time-context'])
   const labelOf = (room, sessionId) => (message) => {
     if (isRoomTurn(message, room.id)) {
       const turn = builtTurn(sessionId, textOf(message))
       return Array.isArray(turn?.scope) ? { scope: turn.scope, threadId: turn.threadId } : null
     }
+    if (TURN_CONTEXT_KINDS.has(message.source?.kind)) return undefined
     return message.source !== undefined && message.source !== null ? null : undefined
   }
   function rewriteRequest(options, next) {

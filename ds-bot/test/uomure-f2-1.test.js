@@ -140,3 +140,34 @@ test('F2.1 enforces commit gate limits and human approval cards end-to-end', nee
   assert.equal(view.gate.committed.length, 2)
   assert.equal(view.gate.kept.length, 1)
 })
+
+test('trailing DSH turn-context attachments keep the room prompt and Lens tokens intact', needsPython, async (t) => {
+  const { rt, call, say, relay, answer, nextTurn, team, request, streamed } = start(t)
+  const { room, chief } = await team('TurnContext')
+  await call('uomure-set', { roomId: room.id, on: true, transport: 'f2_1' })
+  await say(room.id, '@Chief confirm KOB-2 rollback scope')
+  const running = relay(room.id)
+  const turn = await nextTurn(1)
+  const chiefSession = rt.roomOf(room.id).sessions[chief]
+
+  // Simulate DSH 0.2.2 appending runtime-context, skill-catalog, and time-context after the room turn.
+  const messages = [
+    { role: 'user', content: [{ type: 'text', text: 'stale memory snapshot' }], source: { kind: 'ds-bot-group-memory', form: 'snapshot' } },
+    turn.message,
+    { role: 'user', content: [{ type: 'text', text: 'Current working directory: /tmp' }], source: { kind: 'runtime-context', form: 'snapshot' } },
+    { role: 'user', content: [{ type: 'text', text: 'Available skills' }], source: { kind: 'skill-catalog', form: 'catalog' } },
+    { role: 'user', content: [{ type: 'text', text: 'Time sampled while preparing turn 1' }], source: { kind: 'time-context', form: 'snapshot' } },
+  ]
+  await request(chiefSession, messages)
+
+  const sent = streamed.at(-1).messages
+  assert.doesNotMatch(JSON.stringify(sent), /stale memory snapshot/, 'memory snapshot stays dropped')
+  assert.match(JSON.stringify(sent), /confirm KOB-2 rollback scope/, 'room prompt survives trailing time-context')
+
+  const view = await call('uomure-room', { roomId: room.id })
+  const chiefView = view.bots.find(bot => bot.id === chief)
+  assert.ok(chiefView.tokens.uomure > 0, `expected non-zero Lens model tokens, got ${JSON.stringify(chiefView.tokens)}`)
+
+  await answer(turn, 'Confirmed KOB-2 only.')
+  await running
+})
