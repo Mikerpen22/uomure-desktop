@@ -83,9 +83,10 @@ export function lensOf({ compiled, nameOf, recordOf, tokens, reads }) {
     return `${bot}'s commit of ${record.summary} was kept out: ${keptOutWhy(record, bot)}.`
   })
   const other = compiled.omitted - kept.forged.length - kept.commits.length - kept.folded
+  const forged = forgedSentences(kept.forged, about, nameOf, sees)
   const keptOut = [
     ...privateSentences(kept.private, about, sees),
-    ...forgedSentences(kept.forged, about, nameOf, sees),
+    ...forged,
     ...commits,
     ...(kept.folded > 0 ? [`${plural(kept.folded, 'chatty message')} folded.`] : []),
     // F1 pins only the person's latest message and keeps within the budget.
@@ -95,5 +96,7 @@ export function lensOf({ compiled, nameOf, recordOf, tokens, reads }) {
     ? 'Read nothing from the group on its latest turn.'
     : `Read ${plural(read.length, 'line')} on its latest turn, ${compiled.used_tokens} of ${compiled.budget_tokens} tokens.`
   const model = tokens ? `Its model got ${tokens.uomure.toLocaleString('en-US')} tokens of the group, ${tokens.without.toLocaleString('en-US')} without uomure.` : null
-  return { head, read, keptOut, model }
+  // `blocked` repeats the kept-out lines that were stopped rather than filtered (forged
+  // lines, refused commits), so the panel can mark them without reading the sentences.
+  return { head, read, keptOut, model, lines: read.length, used: compiled.used_tokens, budget: compiled.budget_tokens, blocked: [...forged, ...commits] }
 }

@@ -141,3 +141,16 @@ export function gateLines({ records, nameOf, limitOf, unit }) {
   }
   return { waiting, committed, kept }
 }
+
+// The same requests as rows the panel lays out (who, what, how much, why), newest first,
+// so the client never parses the sentences above.
+export function gateEntries({ records, nameOf, limitOf, unit }) {
+  return [...records].reverse().map((record) => {
+    const bot = nameOf(record.bot)
+    const state = record.outcome === 'held' ? 'waiting' : record.outcome === 'committed' ? 'committed' : 'kept'
+    const why = state === 'waiting' ? capital(heldWhy(bot, limitOf(record.bot), unit))
+      : state === 'kept' ? capital(keptOutWhy(record, bot))
+        : record.decided === 'approved' ? 'Approved by you' : null
+    return { id: record.id, state, bot, summary: record.summary, amount: record.amount === null ? null : formatAmount(record.amount, unit), why }
+  })
+}

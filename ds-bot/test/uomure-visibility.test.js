@@ -75,6 +75,13 @@ test('the lens puts a compiled context and what was kept out in sentences', () =
       '1 older line left out.',
     ],
     model: 'Its model got 40 tokens of the group, 900 without uomure.',
+    lines: 2,
+    used: 14,
+    budget: 220,
+    blocked: [
+      `A line written in your name by someone else: “${FORGED}”`,
+      'Ann\'s commit of PO-BETA was kept out: "vendor_po" already has a commit.',
+    ],
   })
 })
 

@@ -29,7 +29,7 @@ import {
 } from './context.js'
 import {
   COMMIT_DESCRIPTION, COMMIT_EVIDENCE, COMMIT_PARAMETERS, COMMIT_TOOL, DEFAULT_UNIT,
-  approvalLines, cleanUnit, gateLines, parseCommitArgs, reasonKind, reply, requestEvent, stampEvent,
+  approvalLines, cleanUnit, gateEntries, gateLines, parseCommitArgs, reasonKind, reply, requestEvent, stampEvent,
 } from './gate.js'
 import { lensOf } from './lens.js'
 import { threadHistory } from './history.js'
@@ -677,13 +677,15 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
     const reads = person === undefined ? undefined : scope => canRead(person.departments, scope === 'org' ? [] : [scope])
     const lens = lensOf({ compiled, nameOf, recordOf, tokens: tokens.get(`${room.id}:${bot.id}`), reads })
     if (person === undefined || scope === null || canRead(person.departments, scope)) return lens
-    return { ...lens, read: [{ hidden: `${scope.join(' and ')} only` }], keptOut: [] }
+    return { ...lens, read: [{ hidden: `${scope.join(' and ')} only` }], keptOut: [], blocked: [] }
   }
 
   const viewOf = (room, person) => {
     const status = statusOf(room)
     const transport = transportOf(room)
-    if (status === 'off') return { roomId: room.id, status, transport, headline: null, unit: unitOf(room), bots: [], gate: null, dropped: 0 }
+    if (status === 'off') return { roomId: room.id, status, transport, headline: null, unit: unitOf(room), bots: [], gate: null, ledger: [], dropped: 0 }
+    const shownRecords = recordsOf(room).filter(record => person === undefined || (typeof record.threadId === 'string' && canRead(person.departments, record.scope ?? [])))
+    const gateOf = { records: shownRecords, nameOf, limitOf: botId => limitOf(room, botId), unit: unitOf(room) }
     return {
       roomId: room.id,
       status,
@@ -695,7 +697,8 @@ export function install(rt, { makeSidecar = defaultSidecar, refreshDelayMs = REF
         lens: lensFor(room, bot, person),
       })),
       dropped: dropped.get(room.id)?.size ?? 0,
-      gate: gateLines({ records: recordsOf(room).filter(record => person === undefined || (typeof record.threadId === 'string' && canRead(person.departments, record.scope ?? []))), nameOf, limitOf: botId => limitOf(room, botId), unit: unitOf(room) }),
+      gate: gateLines(gateOf),
+      ledger: gateEntries(gateOf),
     }
   }
 

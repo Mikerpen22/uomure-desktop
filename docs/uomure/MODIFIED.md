@@ -556,6 +556,16 @@ Each uomure channel can now run the frozen prior-free `F2.1` communication proto
 | `ds-bot/src/client/uomure-panel.js`, `ds-bot/client.js` | Defaults newly enabled rooms in the UI to `Prior-Free F2.1` and adds an owner-only `Transport` selector (`Prior-Free F2.1` / `Legacy F1`); rebuilt `client.js`. |
 | `ds-bot/test/uomure/test_sidecar.py`, `ds-bot/test/uomure-f2-1.test.js` | Unit and end-to-end coverage for integrity checks, carry-over, alert folding, peer handoffs, scope/forgery rejection, atomic transport switching, M4c thread isolation, and Gateway teammate access control. |
 
+### Panel hierarchy and text weight
+
+| File | Purpose |
+| :--- | :--- |
+| `ds-bot/src/client/styles.js` | Plain text at weight 450 and names, headings and key numbers at 600 (`--bt-weight-text`, `--bt-weight-strong`), since DSH's antialiased smoothing leaves 400 thin; sidebar names, the open one included, take the strong weight. The `.bt-uo-*` rules lay out the uomure panel. |
+| `ds-bot/src/client/uomure-panel.js`, `ds-bot/client.js` | The panel reads like a departures board: Committed / Waiting / Blocked counts, the room context saved, one line for spoofed lines blocked, one row per commit request, member rows with a disclosure chevron and a 76px limit field, a lens that leads with tokens and marks blocked lines, and the transport as a segmented control. |
+| `ds-bot/src/client/member-status.js` | Member names in a group's details take the strong weight. |
+| `ds-bot/src/host/uomure/gate.js`, `index.js` | `gateEntries` gives the panel each request as a row (who, what, amount, why) in the view's `ledger`, next to the existing sentences. |
+| `ds-bot/src/host/uomure/lens.js` | The lens also carries its line count, budget use and the kept-out lines that were blocked rather than filtered. |
+
 ## Files added by uomure
 
 | File | Purpose |
